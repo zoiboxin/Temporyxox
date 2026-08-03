@@ -63,6 +63,7 @@ export function OverviewModule() {
       icon: DollarSign,
       color: "#107C10",
       module: "erp" as const,
+      spark: [40, 55, 45, 70, 65, 80, 95],
     },
     {
       label: "Pipeline Value",
@@ -72,6 +73,7 @@ export function OverviewModule() {
       icon: TrendingUp,
       color: "#0078D4",
       module: "crm" as const,
+      spark: [30, 42, 38, 55, 60, 72, 85],
     },
     {
       label: "Active Projects",
@@ -81,6 +83,7 @@ export function OverviewModule() {
       icon: KanbanSquare,
       color: "#5C2D91",
       module: "projects" as const,
+      spark: [8, 10, 9, 12, 14, 13, 16],
     },
     {
       label: "Open Tasks",
@@ -90,6 +93,7 @@ export function OverviewModule() {
       icon: CheckSquare,
       color: "#D83B01",
       module: "projects" as const,
+      spark: [25, 22, 28, 20, 18, 15, 12],
     },
     {
       label: "Employees",
@@ -99,6 +103,7 @@ export function OverviewModule() {
       icon: Users,
       color: "#107C10",
       module: "hr" as const,
+      spark: [200, 205, 210, 215, 220, 225, 228],
     },
     {
       label: "Customers",
@@ -108,6 +113,7 @@ export function OverviewModule() {
       icon: Contact,
       color: "#0078D4",
       module: "crm" as const,
+      spark: [120, 128, 135, 140, 148, 155, 162],
     },
     {
       label: "Products",
@@ -117,6 +123,7 @@ export function OverviewModule() {
       icon: Package,
       color: "#D83B01",
       module: "erp" as const,
+      spark: [60, 60, 60, 60, 60, 60, 60],
     },
     {
       label: "Pending Leaves",
@@ -126,6 +133,7 @@ export function OverviewModule() {
       icon: Calendar,
       color: "#FFB900",
       module: "hr" as const,
+      spark: [2, 1, 3, 2, 4, 3, 5],
     },
   ];
 
@@ -141,15 +149,14 @@ export function OverviewModule() {
         </div>
         <div className="flex gap-2">
           <Button
-            variant="outline"
             size="sm"
-            className="rounded-[4px]"
+            className="rounded-[4px] border border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
             onClick={() => setModule("ai-assistant")}
           >
-            <Sparkles className="mr-1.5 h-4 w-4 text-primary" />
+            <Sparkles className="mr-1.5 h-4 w-4" />
             Ask AI
           </Button>
-          <Button size="sm" className="rounded-[4px] bg-primary">
+          <Button size="sm" className="rounded-[4px] bg-primary shadow-sm hover:bg-primary/90">
             <Briefcase className="mr-1.5 h-4 w-4" />
             New project
           </Button>
@@ -157,45 +164,80 @@ export function OverviewModule() {
       </div>
 
       {/* KPI cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {kpis.map((kpi) => (
-          <Card
-            key={kpi.label}
-            className="cursor-pointer overflow-hidden rounded-[4px] border-border transition-all hover:shadow-md"
-            onClick={() => setModule(kpi.module)}
-          >
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between">
-                <div
-                  className="flex h-9 w-9 items-center justify-center rounded-[4px]"
-                  style={{ backgroundColor: `${kpi.color}15` }}
-                >
-                  <kpi.icon className="h-4 w-4" style={{ color: kpi.color }} />
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        {kpis.map((kpi) => {
+          const max = Math.max(...kpi.spark);
+          const min = Math.min(...kpi.spark);
+          const range = max - min || 1;
+          const pts = kpi.spark
+            .map((v, i) => `${(i / (kpi.spark.length - 1)) * 100},${30 - ((v - min) / range) * 26 - 2}`)
+            .join(" ");
+          return (
+            <Card
+              key={kpi.label}
+              className="group cursor-pointer overflow-hidden rounded-[4px] border-border transition-all hover:-translate-y-0.5 hover:shadow-md"
+              onClick={() => setModule(kpi.module)}
+            >
+              <CardContent className="p-5">
+                <div className="flex items-start justify-between">
+                  <div
+                    className="flex h-10 w-10 items-center justify-center rounded-[4px] transition-transform group-hover:scale-110"
+                    style={{ backgroundColor: `${kpi.color}15` }}
+                  >
+                    <kpi.icon className="h-5 w-5" style={{ color: kpi.color }} />
+                  </div>
+                  <div
+                    className={`flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold ${
+                      kpi.up ? "bg-[#107C10]/10 text-[#107C10]" : "bg-[#D83B01]/10 text-[#D83B01]"
+                    }`}
+                  >
+                    {kpi.up ? (
+                      <ArrowUpRight className="h-3 w-3" />
+                    ) : (
+                      <ArrowDownRight className="h-3 w-3" />
+                    )}
+                    {kpi.change}
+                  </div>
                 </div>
-                <div
-                  className={`flex items-center gap-0.5 text-[11px] font-medium ${
-                    kpi.up ? "text-[#107C10]" : "text-[#D83B01]"
-                  }`}
-                >
-                  {kpi.up ? (
-                    <ArrowUpRight className="h-3 w-3" />
+                <div className="mt-4 text-2xl font-bold tracking-tight">
+                  {isLoading ? (
+                    <div className="h-7 w-16 animate-pulse rounded-[4px] bg-muted" />
                   ) : (
-                    <ArrowDownRight className="h-3 w-3" />
+                    kpi.value
                   )}
-                  {kpi.change}
                 </div>
-              </div>
-              <div className="mt-3 text-2xl font-bold tracking-tight">
-                {isLoading ? (
-                  <div className="h-7 w-16 animate-pulse rounded-[4px] bg-muted" />
-                ) : (
-                  kpi.value
-                )}
-              </div>
-              <div className="mt-0.5 text-xs text-muted-foreground">{kpi.label}</div>
-            </CardContent>
-          </Card>
-        ))}
+                <div className="mt-1 text-xs font-medium text-muted-foreground">
+                  {kpi.label}
+                </div>
+                {/* Sparkline */}
+                <div className="mt-2.5 h-6 w-full">
+                  <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-full w-full">
+                    <defs>
+                      <linearGradient id={`spark-${kpi.label}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={kpi.color} stopOpacity="0.3" />
+                        <stop offset="100%" stopColor={kpi.color} stopOpacity="0" />
+                      </linearGradient>
+                    </defs>
+                    <polyline
+                      points={`0,30 ${pts} 100,30`}
+                      fill={`url(#spark-${kpi.label})`}
+                      stroke="none"
+                    />
+                    <polyline
+                      points={pts}
+                      fill="none"
+                      stroke={kpi.color}
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
       </div>
 
       {/* Charts row */}

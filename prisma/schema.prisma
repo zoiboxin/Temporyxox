@@ -42,6 +42,10 @@ model Tenant {
   notifications Notification[]
   auditLogs     AuditLog[]
   activities    Activity[]
+  invoices      Invoice[]
+  expenses      Expense[]
+  transactions  Transaction[]
+  events        CalendarEvent[]
 }
 
 model User {
@@ -467,6 +471,104 @@ model Message {
 
   @@index([channelId])
   @@index([userId])
+}
+
+// ============================================================
+// FINANCE MODULE
+// ============================================================
+
+model Invoice {
+  id          String       @id @default(cuid())
+  tenantId    String
+  invoiceNo   String
+  customerId  String?
+  supplierId  String?
+  type        String       @default("sales") // sales | purchase
+  status      String       @default("draft") // draft | sent | paid | overdue | cancelled
+  issueDate   DateTime     @default(now())
+  dueDate     DateTime?
+  subtotal    Float        @default(0)
+  taxRate     Float        @default(0)
+  taxAmount   Float        @default(0)
+  discount    Float        @default(0)
+  total       Float        @default(0)
+  paidAmount  Float        @default(0)
+  currency    String       @default("USD")
+  notes       String?
+  itemsJson   String? // JSON array of line items
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  tenantId    String
+  category    String   // utilities | travel | office | software | marketing | payroll | other
+  description String
+  amount      Float
+  currency    String   @default("USD")
+  date        DateTime @default(now())
+  vendor      String?
+  status      String   @default("pending") // pending | approved | reimbursed | rejected
+  receiptUrl  String?
+  submittedBy String?
+  createdAt   DateTime @default(now())
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([category])
+  @@index([status])
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  tenantId    String
+  type        String   // income | expense | transfer
+  category    String
+  description String
+  amount      Float
+  currency    String   @default("USD")
+  date        DateTime @default(now())
+  account     String   @default("main") // main | savings | payroll | tax
+  reference   String?
+  createdAt   DateTime @default(now())
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([type])
+  @@index([date])
+}
+
+// ============================================================
+// CALENDAR / EVENTS MODULE
+// ============================================================
+
+model CalendarEvent {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  description String?
+  type        String   @default("meeting") // meeting | task | reminder | milestone | holiday
+  start       DateTime
+  end         DateTime?
+  allDay      Boolean  @default(false)
+  location    String?
+  organizerId String?
+  color       String   @default("#0078D4")
+  attendeesJson String? // JSON array of user ids
+  createdAt   DateTime @default(now())
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([start])
 }
 
 // ============================================================

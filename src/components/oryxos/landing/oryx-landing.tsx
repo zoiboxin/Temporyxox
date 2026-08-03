@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import { useAppStore } from "@/stores/app-store";
 import { OryxLogo } from "@/components/oryxos/shared/oryx-logo";
 import { Icon } from "@/components/oryxos/shared/icon";
@@ -132,27 +133,59 @@ export function OryxLanding() {
         <section className="relative overflow-hidden border-b border-border">
           <div className="absolute inset-0 bg-mesh" />
           <div className="absolute inset-0 bg-grid-pattern opacity-40" />
+          {/* Animated floating orbs */}
+          <motion.div
+            className="absolute left-1/4 top-20 h-72 w-72 rounded-full bg-primary/10 blur-3xl"
+            animate={{ x: [0, 30, 0], y: [0, -20, 0], opacity: [0.3, 0.5, 0.3] }}
+            transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+          />
+          <motion.div
+            className="absolute right-1/4 bottom-20 h-72 w-72 rounded-full bg-[#5C2D91]/10 blur-3xl"
+            animate={{ x: [0, -40, 0], y: [0, 20, 0], opacity: [0.2, 0.4, 0.2] }}
+            transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
+          />
           <div className="relative mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
             <div className="mx-auto max-w-3xl text-center">
-              <Badge
-                variant="secondary"
-                className="mb-6 gap-1.5 rounded-[4px] border border-primary/20 bg-primary/5 px-3 py-1 text-primary"
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5 }}
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                AI-powered multi-tenant business OS
-              </Badge>
-              <h1 className="text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl">
+                <Badge
+                  variant="secondary"
+                  className="mb-6 gap-1.5 rounded-[4px] border border-primary/20 bg-primary/5 px-3 py-1 text-primary"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  AI-powered multi-tenant business OS
+                </Badge>
+              </motion.div>
+              <motion.h1
+                className="text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl"
+                initial={{ opacity: 0, y: 30 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.1 }}
+              >
                 One platform to run your{" "}
                 <span className="bg-gradient-to-r from-[#0078D4] via-[#5C2D91] to-[#D83B01] bg-clip-text text-transparent">
                   entire business
                 </span>
-              </h1>
-              <p className="mx-auto mt-6 max-w-2xl text-balance text-lg text-muted-foreground">
+              </motion.h1>
+              <motion.p
+                className="mx-auto mt-6 max-w-2xl text-balance text-lg text-muted-foreground"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.2 }}
+              >
                 OryxOS unifies HR, ERP, CRM, Projects, and Collaboration in a
                 single secure, AI-driven workspace. Built on scalable
                 microservices for teams of every size.
-              </p>
-              <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              </motion.p>
+              <motion.div
+                className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.6, delay: 0.3 }}
+              >
                 <Button
                   size="lg"
                   onClick={() => navigate("signup")}
@@ -170,14 +203,24 @@ export function OryxLanding() {
                   <Lock className="mr-2 h-4 w-4" />
                   Live demo
                 </Button>
-              </div>
-              <p className="mt-4 text-xs text-muted-foreground">
+              </motion.div>
+              <motion.p
+                className="mt-4 text-xs text-muted-foreground"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.6, delay: 0.4 }}
+              >
                 No credit card required · 14-day enterprise trial · Cancel anytime
-              </p>
+              </motion.p>
             </div>
 
             {/* Floating preview */}
-            <div className="relative mx-auto mt-14 max-w-5xl">
+            <motion.div
+              className="relative mx-auto mt-14 max-w-5xl"
+              initial={{ opacity: 0, y: 40 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.8, delay: 0.5 }}
+            >
               <div className="overflow-hidden rounded-[4px] border border-border bg-card shadow-2xl ring-1 ring-black/5">
                 <div className="flex items-center gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
                   <div className="flex gap-1.5">
@@ -309,7 +352,7 @@ export function OryxLanding() {
                   <span className="text-xs font-medium">99.99% uptime</span>
                 </div>
               </div>
-            </div>
+            </motion.div>
           </div>
         </section>
 
@@ -357,9 +400,13 @@ export function OryxLanding() {
                 (m, i) => {
                   const Ic = ICONS[m.icon] || Layers;
                   return (
-                    <div
+                    <motion.div
                       key={m.id}
                       className="group relative overflow-hidden rounded-[4px] border border-border bg-card p-6 transition-all hover:-translate-y-1 hover:shadow-lg"
+                      initial={{ opacity: 0, y: 30 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, margin: "-50px" }}
+                      transition={{ duration: 0.4, delay: i * 0.08 }}
                     >
                       <div
                         className="absolute inset-x-0 top-0 h-1"
@@ -388,7 +435,7 @@ export function OryxLanding() {
                       <div className="mt-4 flex items-center gap-1 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
                         Learn more <ArrowRight className="h-3.5 w-3.5" />
                       </div>
-                    </div>
+                    </motion.div>
                   );
                 }
               )}

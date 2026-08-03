@@ -265,3 +265,80 @@ Unresolved / Next Steps:
 - The collaboration WebSocket only works through the Caddy gateway (port 81), not direct localhost:3000 — this is by design (XTransformPort mechanism)
 - Could add: file uploads in collaboration, email notifications via notification service, more AI automation workflows, billing/Stripe integration, SSO/SAML, audit log detail views
 - Cron job set up for iterative 15-minute reviews
+
+---
+Task ID: CRON-REVIEW-1
+Agent: orchestrator (cron review)
+Task: QA testing, visual improvements, new Finance + Calendar modules, Command Palette, landing animations
+
+## Current Project Status Assessment
+OryxOS was in a stable, functional state from the previous round. All 6 modules (HR, CRM, ERP, Projects, Collaboration, AI Assistant) + cpanel were working. Services running: Next.js (3000), notification-service (3001), messaging-service (3003). 0 lint errors.
+
+## Goals / Completed Modifications / Verification Results
+
+### 1. QA Testing (agent-browser + VLM)
+- Tested all pages through Caddy gateway (port 81): landing, auth, dashboard, HR, CRM, ERP, Projects, Collaboration (Connected ✓), AI Assistant, cpanel, settings
+- **No functional bugs found** — all modules working, no console errors
+- VLM visual analysis of dashboard: 8/10 polish (identified card spacing, button contrast, notification badge issues)
+
+### 2. Visual Improvements (Dashboard Overview)
+- **KPI cards enhanced**: increased padding (p-4→p-5), added SVG sparkline mini-charts with gradient fills to each card, icon hover scale animation, change indicators now have colored pill backgrounds
+- **"Ask AI" button**: changed from outline to tinted primary style (bg-primary/10 text-primary border-primary/30) for better visual distinction
+- **Card hover**: added -translate-y-0.5 lift effect on hover
+- VLM re-evaluated dashboard: **9/10** (up from 8/10) — "sparklines added, Ask AI button distinct, padding improved"
+
+### 3. New Feature: Finance Module (#008575 Office teal)
+- **Prisma schema**: added Invoice, Expense, Transaction models with tenantId scoping + indexes
+- **Seed data**: 7 invoices, 10 expenses, 12 transactions
+- **API routes**: 
+  - /api/finance/overview (GET: aggregated stats, monthly trend, expense categories, account balances)
+  - /api/finance/invoices (GET with status/type filter, POST with auto-invoiceNo + auto-totals)
+  - /api/finance/expenses (GET with category/status filter, POST, PATCH approve)
+  - /api/finance/transactions (GET with type filter, POST)
+- **UI**: 4 KPI cards (Revenue, Expenses, Net Income, Outstanding A/R), Income vs Expenses bar chart, Expense Breakdown pie chart, Account Balances grid (4 accounts), 3 tabs (Invoices table with status filter, Expenses table with approve action + add dialog, Transactions table with color-coded amounts)
+
+### 4. New Feature: Calendar Module (#0078D4 Office blue)
+- **Prisma schema**: added CalendarEvent model (title, type, start/end, allDay, location, color, attendees)
+- **Seed data**: 11 events (meetings, tasks, reminders, milestones, holidays) across current month
+- **API route**: /api/calendar/events (GET with date range filter, POST, PATCH, DELETE)
+- **UI**: Full month calendar grid with weekday headers, event chips colored by type, today highlight, click-to-add on any day, month/list view toggle, prev/next/today navigation, upcoming events sidebar, add-event dialog with type/date/time/duration/location fields, delete event on hover
+
+### 5. New Feature: Command Palette (Cmd+K)
+- **Keyboard shortcut**: Cmd/Ctrl+K opens palette globally in dashboard
+- **Search input** with real-time filtering by label/description/keywords
+- **Grouped results**: Navigate (all modules), Actions (cpanel, settings, theme toggle, sign out)
+- **Keyboard navigation**: ↑↓ to navigate, Enter to select, Escape to close
+- **Active item** highlighted with primary color, auto-scroll into view
+- **Footer**: shows keyboard hints
+- Search bar in top bar now triggers command palette instead of plain input
+
+### 6. Landing Page Animations (framer-motion)
+- **Hero section**: staggered reveal animations (badge → h1 → p → buttons → subtitle) with opacity+translateY
+- **Floating orbs**: 2 animated background blobs with infinite x/y/opacity loop (8s and 10s durations)
+- **Dashboard preview**: fade-in-up animation with 0.5s delay
+- **Module cards**: scroll-triggered whileInView animations with staggered delay (0.08s per card)
+- VLM rating: **8.5/10** — "hits the Stripe/Vercel/Linear design standard"
+
+### 7. Module Constants Updated
+- Added Finance (Wallet icon, #008575) and Calendar (CalendarDays icon, #0078D4) to MODULES array
+- Updated DashboardModule type in app-store.ts
+- DashboardShell renders FinanceModule + CalendarModule + CommandPalette
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 3 services healthy: Next.js (200), notification-service (ok), messaging-service (socket.io handshake OK) ✓
+- agent-browser verified: Finance module renders with charts + tabs, Calendar renders with month grid + events, Command Palette opens with Cmd+K + search works, dashboard sparklines visible ✓
+- Dev server crashed once during editing (OOM) — restarted successfully ✓
+
+## Unresolved Issues / Risks / Next Steps
+- **Dev server OOM**: Next.js dev server crashed once during heavy editing in the memory-constrained sandbox (~4GB). Restarted with `bun run dev`. The cron job should monitor this.
+- **Collaboration WebSocket**: only works through Caddy gateway (port 81), not direct localhost:3000 — by design (XTransformPort mechanism)
+- **Next steps recommended**:
+  1. Add file uploads to Collaboration (message attachments)
+  2. Add email notification integration via notification-service
+  3. Add billing/Stripe integration in Finance module
+  4. Add SSO/SAML in Settings
+  5. Add audit log detail views in cpanel
+  6. Add AI automation workflows (e.g., auto-generate invoices, smart expense categorization)
+  7. Add reports/export functionality in Finance
+  8. Add recurring events support in Calendar

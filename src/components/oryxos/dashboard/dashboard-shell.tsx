@@ -64,6 +64,10 @@ import { ProjectsModule } from "@/components/oryxos/modules/projects-module";
 import { CollaborationModule } from "@/components/oryxos/modules/collaboration-module";
 import { AiAssistantModule } from "@/components/oryxos/modules/ai-assistant-module";
 import { SettingsModule } from "@/components/oryxos/modules/settings-module";
+import { FinanceModule } from "@/components/oryxos/modules/finance-module";
+import { CalendarModule } from "@/components/oryxos/modules/calendar-module";
+import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
+import { Wallet, CalendarDays } from "lucide-react";
 
 const ICON_MAP: Record<string, any> = {
   LayoutDashboard,
@@ -73,6 +77,8 @@ const ICON_MAP: Record<string, any> = {
   KanbanSquare,
   MessagesSquare,
   Sparkles,
+  Wallet,
+  CalendarDays,
 };
 
 export function DashboardShell() {
@@ -84,12 +90,25 @@ export function DashboardShell() {
     sidebarCollapsed,
     toggleSidebar,
     setUser,
+    commandOpen,
+    setCommandOpen,
   } = useAppStore();
   const { theme, setTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
+
+  // Cmd/Ctrl+K to open command palette
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        setCommandOpen(true);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [setCommandOpen]);
 
   useEffect(() => {
     api.get("/api/notifications").then((d) => setNotifications(d.items || [])).catch(() => {});
@@ -123,6 +142,10 @@ export function DashboardShell() {
         return <ProjectsModule />;
       case "collaboration":
         return <CollaborationModule />;
+      case "finance":
+        return <FinanceModule />;
+      case "calendar":
+        return <CalendarModule />;
       case "ai-assistant":
         return <AiAssistantModule />;
       case "settings":
@@ -197,19 +220,17 @@ export function DashboardShell() {
           <span className="text-sm font-semibold">{currentModule.label}</span>
         </div>
 
-        {/* Search */}
-        <div className="relative ml-auto hidden max-w-xs flex-1 md:block">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search anything…"
-            className="h-9 rounded-[4px] pl-9 pr-12"
-          />
-          <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[4px] border border-border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+        {/* Search / Command Palette trigger */}
+        <button
+          onClick={() => setCommandOpen(true)}
+          className="relative ml-auto hidden h-9 w-full max-w-xs items-center rounded-[4px] border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted md:flex"
+        >
+          <Search className="mr-2 h-4 w-4 shrink-0" />
+          <span className="flex-1 text-left">Search or jump to…</span>
+          <kbd className="rounded-[4px] border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium">
             ⌘K
           </kbd>
-        </div>
+        </button>
 
         <div className="ml-auto flex items-center gap-1 md:ml-2">
           <Button
@@ -436,6 +457,7 @@ export function DashboardShell() {
           </footer>
         </main>
       </div>
+      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
     </div>
   );
 }
