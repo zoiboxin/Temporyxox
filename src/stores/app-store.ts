@@ -17,6 +17,7 @@ export type DashboardModule =
   | "collaboration"
   | "finance"
   | "calendar"
+  | "reports"
   | "ai-assistant"
   | "settings";
 

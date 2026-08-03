@@ -14,6 +14,7 @@ import {
   Sparkles,
   Wallet,
   CalendarDays,
+  BarChart3,
   Settings,
   Shield,
   LogOut,
@@ -38,6 +39,7 @@ const ICONS: Record<string, any> = {
   Sparkles,
   Wallet,
   CalendarDays,
+  BarChart3,
 };
 
 interface CommandItem {

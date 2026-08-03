@@ -66,8 +66,10 @@ import { AiAssistantModule } from "@/components/oryxos/modules/ai-assistant-modu
 import { SettingsModule } from "@/components/oryxos/modules/settings-module";
 import { FinanceModule } from "@/components/oryxos/modules/finance-module";
 import { CalendarModule } from "@/components/oryxos/modules/calendar-module";
+import { ReportsModule } from "@/components/oryxos/modules/reports-module";
 import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
-import { Wallet, CalendarDays } from "lucide-react";
+import { OnboardingWizard } from "@/components/oryxos/onboarding/onboarding-wizard";
+import { Wallet, CalendarDays, BarChart3 } from "lucide-react";
 
 const ICON_MAP: Record<string, any> = {
   LayoutDashboard,
@@ -79,6 +81,7 @@ const ICON_MAP: Record<string, any> = {
   Sparkles,
   Wallet,
   CalendarDays,
+  BarChart3,
 };
 
 export function DashboardShell() {
@@ -97,6 +100,17 @@ export function DashboardShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+
+  // Show onboarding wizard for new users (not yet onboarded)
+  useEffect(() => {
+    if (user && !(user as any).onboarded) {
+      const dismissed = typeof window !== "undefined" && localStorage.getItem("oryxos-onboarded");
+      if (!dismissed) {
+        setShowOnboarding(true);
+      }
+    }
+  }, [user]);
 
   // Cmd/Ctrl+K to open command palette
   useEffect(() => {
@@ -146,6 +160,8 @@ export function DashboardShell() {
         return <FinanceModule />;
       case "calendar":
         return <CalendarModule />;
+      case "reports":
+        return <ReportsModule />;
       case "ai-assistant":
         return <AiAssistantModule />;
       case "settings":
@@ -250,82 +266,124 @@ export function DashboardShell() {
               <Button variant="ghost" size="icon" className="relative rounded-[4px]">
                 <Bell className="h-4 w-4" />
                 {unread > 0 && (
-                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white">
+                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white ring-2 ring-card">
                     {unread}
                   </span>
                 )}
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-80 rounded-[4px] p-0">
-              <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
-                <span className="text-sm font-semibold">Notifications</span>
+            <DropdownMenuContent align="end" className="w-96 rounded-[4px] p-0">
+              <div className="flex items-center justify-between border-b border-border bg-gradient-to-r from-primary/5 to-transparent px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Bell className="h-4 w-4 text-primary" />
+                  <span className="text-sm font-semibold">Notifications</span>
+                  {unread > 0 && (
+                    <Badge className="rounded-[4px] bg-primary/10 px-1.5 py-0 text-[10px] text-primary">
+                      {unread} new
+                    </Badge>
+                  )}
+                </div>
                 {unread > 0 && (
-                  <Badge className="rounded-[4px] bg-primary/10 text-[10px] text-primary">
-                    {unread} new
-                  </Badge>
+                  <button
+                    onClick={async () => {
+                      try {
+                        await api.patch("/api/notifications", { id: "all", read: true });
+                        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+                        toast.success("All notifications marked as read");
+                      } catch {}
+                    }}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    Mark all read
+                  </button>
                 )}
               </div>
-              <div className="max-h-80 overflow-y-auto scrollbar-thin">
+              <div className="max-h-96 overflow-y-auto scrollbar-thin">
                 {notifications.length === 0 ? (
-                  <div className="px-3 py-8 text-center text-sm text-muted-foreground">
-                    No notifications yet
+                  <div className="px-4 py-10 text-center">
+                    <Bell className="mx-auto h-8 w-8 text-muted-foreground/30" />
+                    <p className="mt-2 text-sm text-muted-foreground">No notifications yet</p>
+                    <p className="text-xs text-muted-foreground/60">You're all caught up!</p>
                   </div>
                 ) : (
-                  notifications.slice(0, 8).map((n) => (
-                    <div
-                      key={n.id}
-                      className="flex gap-3 border-b border-border px-3 py-2.5 last:border-0 hover:bg-accent/50"
-                    >
+                  notifications.slice(0, 10).map((n) => {
+                    const iconColor =
+                      n.type === "success" ? "#107C10" :
+                      n.type === "warning" ? "#D83B01" :
+                      n.type === "error" ? "#A4262C" :
+                      n.type === "message" ? "#6264A7" :
+                      n.type === "task" ? "#5C2D91" : "#0078D4";
+                    const iconBg =
+                      n.type === "success" ? "#DFF6DD" :
+                      n.type === "warning" ? "#FFF4CE" :
+                      n.type === "error" ? "#FDE7E9" :
+                      n.type === "message" ? "#E5E6F7" :
+                      n.type === "task" ? "#EAE3F2" : "#DEECF9";
+                    return (
                       <div
-                        className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px]"
-                        style={{
-                          backgroundColor:
-                            n.type === "success"
-                              ? "#DFF6DD"
-                              : n.type === "warning"
-                              ? "#FFF4CE"
-                              : n.type === "error"
-                              ? "#FDE7E9"
-                              : "#DEECF9",
-                        }}
+                        key={n.id}
+                        className={`group flex gap-3 border-b border-border px-4 py-3 transition-colors last:border-0 hover:bg-accent/50 ${
+                          !n.read ? "bg-primary/[0.02]" : ""
+                        }`}
                       >
-                        <Icon
-                          name={
-                            n.type === "success"
-                              ? "CheckCircle2"
-                              : n.type === "warning"
-                              ? "AlertTriangle"
-                              : n.type === "message"
-                              ? "MessageSquare"
-                              : n.type === "task"
-                              ? "CheckSquare"
-                              : "Info"
-                          }
-                          className="h-4 w-4"
-                        />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium">
-                            {n.title}
-                          </span>
-                          {!n.read && (
-                            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                          )}
+                        <div
+                          className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px]"
+                          style={{ backgroundColor: iconBg }}
+                        >
+                          <Icon
+                            name={
+                              n.type === "success" ? "CheckCircle2" :
+                              n.type === "warning" ? "AlertTriangle" :
+                              n.type === "error" ? "XCircle" :
+                              n.type === "message" ? "MessageSquare" :
+                              n.type === "task" ? "CheckSquare" : "Info"
+                            }
+                            className="h-4 w-4"
+                          />
                         </div>
-                        {n.body && (
-                          <p className="truncate text-xs text-muted-foreground">
-                            {n.body}
-                          </p>
-                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-semibold">
+                              {n.title}
+                            </span>
+                            {!n.read && (
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+                            )}
+                          </div>
+                          {n.body && (
+                            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                              {n.body}
+                            </p>
+                          )}
+                          <div className="mt-1 flex items-center gap-2">
+                            <span className="text-[10px] text-muted-foreground/60">
+                              {timeAgo(n.createdAt)}
+                            </span>
+                            {!n.read && (
+                              <button
+                                onClick={async () => {
+                                  try {
+                                    await api.patch("/api/notifications", { id: n.id, read: true });
+                                    setNotifications((prev) =>
+                                      prev.map((x) => (x.id === n.id ? { ...x, read: true } : x))
+                                    );
+                                  } catch {}
+                                }}
+                                className="text-[10px] font-medium text-primary opacity-0 transition-opacity hover:underline group-hover:opacity-100"
+                              >
+                                Mark read
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
               <DropdownMenuSeparator className="m-0" />
-              <button className="w-full rounded-b-[4px] px-3 py-2 text-center text-xs font-medium text-primary hover:bg-accent">
-                View all notifications
+              <button className="w-full rounded-b-[4px] px-4 py-2.5 text-center text-xs font-semibold text-primary transition-colors hover:bg-accent">
+                View all notifications →
               </button>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -458,8 +516,31 @@ export function DashboardShell() {
         </main>
       </div>
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+      {showOnboarding && (
+        <OnboardingWizard
+          onComplete={() => {
+            setShowOnboarding(false);
+            if (typeof window !== "undefined") {
+              localStorage.setItem("oryxos-onboarded", "1");
+            }
+          }}
+        />
+      )}
     </div>
   );
+}
+
+function timeAgo(date: string | Date): string {
+  const d = new Date(date);
+  const seconds = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function SidebarContent({

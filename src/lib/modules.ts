@@ -84,6 +84,15 @@ export const MODULES: ModuleDef[] = [
     colorVar: "var(--module-crm)",
   },
   {
+    id: "reports",
+    label: "Reports & Analytics",
+    shortLabel: "Reports",
+    description: "Cross-module insights & exportable dashboards",
+    icon: "BarChart3",
+    color: "#008575",
+    colorVar: "var(--module-finance)",
+  },
+  {
     id: "ai-assistant",
     label: "AI Assistant",
     shortLabel: "AI",
