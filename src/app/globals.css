@@ -1,0 +1,227 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  /* OryxOS module accent colors - Office 365 palette */
+  --color-module-hr: var(--module-hr);
+  --color-module-erp: var(--module-erp);
+  --color-module-crm: var(--module-crm);
+  --color-module-projects: var(--module-projects);
+  --color-module-collab: var(--module-collab);
+  --color-module-cpanel: var(--module-cpanel);
+  --color-module-finance: var(--module-finance);
+  /* All radii forced to 4px per design spec */
+  --radius-sm: 4px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+}
+
+:root {
+  /* OryxOS — Microsoft Office 365 inspired theme */
+  --radius: 4px;
+  --background: #ffffff;
+  --foreground: #201F1E;
+  --card: #ffffff;
+  --card-foreground: #201F1E;
+  --popover: #ffffff;
+  --popover-foreground: #201F1E;
+  /* Office Communication Blue */
+  --primary: #0078D4;
+  --primary-foreground: #ffffff;
+  --secondary: #F3F2F1;
+  --secondary-foreground: #201F1E;
+  --muted: #F3F2F1;
+  --muted-foreground: #605E5C;
+  --accent: #EFF6FC;
+  --accent-foreground: #0078D4;
+  --destructive: #A4262C;
+  --border: #EDEBE9;
+  --input: #EDEBE9;
+  --ring: #0078D4;
+  --chart-1: #0078D4;
+  --chart-2: #107C10;
+  --chart-3: #D83B01;
+  --chart-4: #5C2D91;
+  --chart-5: #FFB900;
+  --sidebar: #FAF9F8;
+  --sidebar-foreground: #201F1E;
+  --sidebar-primary: #0078D4;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #EFF6FC;
+  --sidebar-accent-foreground: #0078D4;
+  --sidebar-border: #EDEBE9;
+  --sidebar-ring: #0078D4;
+  /* Module accent colors */
+  --module-hr: #107C10;
+  --module-erp: #D83B01;
+  --module-crm: #0078D4;
+  --module-projects: #5C2D91;
+  --module-collab: #6264A7;
+  --module-cpanel: #605E5C;
+  --module-finance: #008575;
+}
+
+.dark {
+  --radius: 4px;
+  --background: #1b1a19;
+  --foreground: #f3f2f1;
+  --card: #252423;
+  --card-foreground: #f3f2f1;
+  --popover: #252423;
+  --popover-foreground: #f3f2f1;
+  --primary: #2B88D8;
+  --primary-foreground: #ffffff;
+  --secondary: #323130;
+  --secondary-foreground: #f3f2f1;
+  --muted: #323130;
+  --muted-foreground: #C8C6C4;
+  --accent: #2a3344;
+  --accent-foreground: #62b5e8;
+  --destructive: #F1707B;
+  --border: #323130;
+  --input: #323130;
+  --ring: #2B88D8;
+  --chart-1: #2B88D8;
+  --chart-2: #107C10;
+  --chart-3: #D83B01;
+  --chart-4: #5C2D91;
+  --chart-5: #FFB900;
+  --sidebar: #201F1E;
+  --sidebar-foreground: #f3f2f1;
+  --sidebar-primary: #2B88D8;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #2a3344;
+  --sidebar-accent-foreground: #62b5e8;
+  --sidebar-border: #323130;
+  --sidebar-ring: #2B88D8;
+  --module-hr: #107C10;
+  --module-erp: #D83B01;
+  --module-crm: #2B88D8;
+  --module-projects: #5C2D91;
+  --module-collab: #6264A7;
+  --module-cpanel: #605E5C;
+  --module-finance: #008575;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
+/* OryxOS custom utilities */
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb {
+    background-color: var(--border);
+    border-radius: 4px;
+  }
+  .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+    background-color: var(--muted-foreground);
+  }
+  .bg-grid-pattern {
+    background-image:
+      linear-gradient(to right, rgba(0,120,212,0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,120,212,0.06) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+  .bg-mesh {
+    background-image:
+      radial-gradient(at 20% 20%, rgba(0,120,212,0.12) 0px, transparent 50%),
+      radial-gradient(at 80% 0%, rgba(92,45,145,0.10) 0px, transparent 50%),
+      radial-gradient(at 0% 80%, rgba(16,124,16,0.08) 0px, transparent 50%),
+      radial-gradient(at 80% 80%, rgba(216,59,1,0.08) 0px, transparent 50%);
+  }
+  .glass {
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+  .dark .glass {
+    background: rgba(37, 36, 35, 0.7);
+  }
+}
+
+/* Force 4px radius on all interactive + container elements per design spec */
+@layer components {
+  [data-slot="button"],
+  [data-slot="card"],
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="select-trigger"],
+  [data-slot="dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="popover-content"],
+  [data-slot="tooltip-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="alert"],
+  [data-slot="badge"],
+  [data-slot="tabs-trigger"],
+  [data-slot="avatar"] {
+    border-radius: 4px !important;
+  }
+}
+
+/* Smooth animations */
+* {
+  scroll-behavior: smooth;
+}
+
+/* Office-style focus ring */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}

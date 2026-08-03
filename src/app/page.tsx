@@ -1,0 +1,97 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useAppStore } from "@/stores/app-store";
+import { api } from "@/lib/api-client";
+import { OryxLanding } from "@/components/oryxos/landing/oryx-landing";
+import { AuthScreen } from "@/components/oryxos/auth/auth-screen";
+import { DashboardShell } from "@/components/oryxos/dashboard/dashboard-shell";
+import { CPanelApp } from "@/components/oryxos/cpanel/cpanel-app";
+import { FullScreenLoader } from "@/components/oryxos/shared/full-screen-loader";
+
+export default function Page() {
+  const view = useAppStore((s) => s.view);
+  const user = useAppStore((s) => s.user);
+  const setUser = useAppStore((s) => s.setUser);
+  const setView = useAppStore((s) => s.setView);
+  const [booting, setBooting] = useState(true);
+
+  // Restore session on mount
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const data = await api.get<{ user: any }>("/api/auth/session");
+        if (!active) return;
+        if (data?.user) {
+          setUser(data.user);
+          // If already logged in and on landing, go to dashboard
+          const stored = useAppStore.getState().view;
+          if (stored === "landing" || stored === "signin" || stored === "signup") {
+            setView("dashboard");
+          }
+        }
+      } catch {
+        /* ignore */
+      } finally {
+        if (active) setBooting(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Sync view to URL hash for shareability (cpanel_app etc.)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const hash = window.location.hash.replace(/^#\/?/, "");
+    if (hash === "cpanel_app" || hash === "cpanel") {
+      if (user) setView("cpanel");
+    }
+  }, [user, setView]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onHash = () => {
+      const hash = window.location.hash.replace(/^#\/?/, "");
+      if (hash === "cpanel_app" || hash === "cpanel") {
+        if (user) setView("cpanel");
+      } else if (hash === "signin") {
+        setView("signin");
+      } else if (hash === "signup") {
+        setView("signup");
+      } else if (hash === "dashboard" && user) {
+        setView("dashboard");
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [user, setView]);
+
+  if (booting) {
+    return <FullScreenLoader />;
+  }
+
+  // Guard: dashboard & cpanel require auth
+  if ((view === "dashboard" || view === "cpanel") && !user) {
+    return <AuthScreen mode={view === "cpanel" ? "signin" : "signin"} />;
+  }
+
+  if (view === "signin" || view === "signup") {
+    if (user) {
+      return <DashboardShell />;
+    }
+    return <AuthScreen mode={view} />;
+  }
+
+  if (view === "dashboard" && user) {
+    return <DashboardShell />;
+  }
+
+  if (view === "cpanel" && user) {
+    return <CPanelApp />;
+  }
+
+  return <OryxLanding />;
+}
