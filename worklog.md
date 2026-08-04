@@ -1286,3 +1286,68 @@ Frontend (Next.js :3000)
        ├── /api/notifications → Notification Service (:3001)
        └── WebSocket → Messaging Service (:3003)
 ```
+
+---
+Task ID: UPGRADE-PHASE-5
+Agent: orchestrator (continue upgrade)
+Task: CPanel sub-pages with full CRUD + APIs
+
+## Completed Work
+
+### CPanel Sub-Pages (5 full pages)
+
+#### 1. Tenants Page (`/cpanel_app/tenants`)
+- 4 stat cards (Total Tenants, Active, Trial, Suspended)
+- Search bar + status filter chips (All/Active/Trial/Suspended)
+- Table with: tenant name+slug, plan badge, status indicator, user count, industry, created date, actions
+- Plan badges with color coding (Starter gray, Growth blue, Enterprise purple, Trial orange)
+- Status indicators with colored dots
+- API: `/api/cpanel/tenants` — GET (list with _count includes), PATCH (update status)
+
+#### 2. Users Page (`/cpanel_app/users`)
+- 3 stat cards (Total Users, Active, Admins)
+- Search bar
+- Table with: avatar+name+email, role badge, tenant name, status, last login
+- Role badges with color coding (Owner purple, Admin blue, Manager green, Member gray)
+- API: `/api/cpanel/users` — GET (list with tenant includes)
+
+#### 3. Modules Page (`/cpanel_app/modules`)
+- **Microservices Architecture section**: 7 service cards showing:
+  - Service name, port, database name, table count
+  - Health status (Online/Offline) with colored badges
+  - Animated progress bars
+  - Office 365 accent colors per service
+- **Application Modules section**: Grid of 17 module cards from MODULES array
+  - Each with icon, name, description, "Active" badge
+- API: `/api/cpanel/overview` — GET (aggregates microservice health checks)
+
+#### 4. Settings Page (`/cpanel_app/settings`)
+- 8-tab sidebar: General, Security, Performance, SEO, Notifications, Backup, Regional, Branding
+- **General tab**: App name, description, support email, default language inputs
+- **Security tab**: 6 toggle switches (Email verification, 2FA, IP whitelist, Session timeout, Rate limiting, Audit logging)
+- **Performance tab**: 4 config cards (Cache driver, Queue driver, DB pool, Max upload size)
+- Other tabs: Placeholder with "coming soon" message
+- Save button with toast notification
+
+#### 5. Activity Log Page (`/cpanel_app/activity`)
+- Recent events list with:
+  - Action type icons (🔐 login, 🚪 logout, ➕ create, ✏️ update, 🗑️ delete, 👤 register)
+  - Action name + resource badge
+  - User name, IP address, timestamp
+- Color-coded action indicators
+- API: `/api/cpanel/activity-log` — GET (audit logs with user includes)
+
+### APIs Created
+- `/api/cpanel/tenants` — GET (list with counts), PATCH (update status)
+- `/api/cpanel/users` — GET (list with tenant info)
+- `/api/cpanel/activity-log` — GET (audit logs)
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 5 cpanel pages return HTTP 200 ✓
+- Tenants page: shows 1 tenant with stats, search, filter ✓
+- Users page: shows 3 users with roles and tenant info ✓
+- Modules page: shows 7 microservices (all ONLINE) + 17 app modules ✓
+- Settings page: 8 tabs with toggles and inputs ✓
+- Activity page: shows 2 audit log events ✓
+- All pages use AdminLayout with sidebar, breadcrumbs, header ✓
