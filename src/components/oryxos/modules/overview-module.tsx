@@ -24,6 +24,20 @@ import {
   Building2,
   MessageSquare,
   Briefcase,
+  AlertTriangle,
+  AlertOctagon,
+  Clock,
+  Receipt,
+  Trophy,
+  Target,
+  UserPlus,
+  Zap,
+  Plus,
+  FileText,
+  Phone,
+  Mail,
+  ChevronRight,
+  Lightbulb,
 } from "lucide-react";
 import {
   BarChart,
@@ -176,10 +190,22 @@ export function OverviewModule() {
           return (
             <Card
               key={kpi.label}
-              className="group cursor-pointer overflow-hidden rounded-[4px] border-border transition-all hover:-translate-y-0.5 hover:shadow-md"
+              className="group relative cursor-pointer overflow-hidden rounded-[4px] border-border transition-all hover:-translate-y-1 hover:shadow-lg"
               onClick={() => setModule(kpi.module)}
             >
-              <CardContent className="p-5">
+              {/* Colored top accent that grows on hover */}
+              <div
+                className="absolute inset-x-0 top-0 h-0.5 transition-all duration-300 group-hover:h-1"
+                style={{ backgroundColor: kpi.color }}
+              />
+              {/* Subtle gradient glow on hover */}
+              <div
+                className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                style={{
+                  background: `radial-gradient(circle at 50% 0%, ${kpi.color}08 0%, transparent 70%)`,
+                }}
+              />
+              <CardContent className="relative p-5">
                 <div className="flex items-start justify-between">
                   <div
                     className="flex h-10 w-10 items-center justify-center rounded-[4px] transition-transform group-hover:scale-110"
@@ -239,6 +265,12 @@ export function OverviewModule() {
             </Card>
           );
         })}
+      </div>
+
+      {/* AI Insights + Quick Actions row */}
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <AiInsightsPanel />
+        <QuickActionsWidget />
       </div>
 
       {/* Charts row */}
@@ -553,4 +585,166 @@ function AnimatedValue({ display, color }: { display: string; color: string }) {
     );
   }
   return <span style={{ color }}>{display}</span>;
+}
+
+// ===== AI Insights Panel =====
+const INSIGHT_ICONS: Record<string, any> = {
+  AlertTriangle,
+  AlertOctagon,
+  Clock,
+  Receipt,
+  Trophy,
+  Target,
+  UserPlus,
+  Package,
+  TrendingUp,
+  Calendar,
+  Lightbulb,
+};
+
+function AiInsightsPanel() {
+  const setModule = useAppStore((s) => s.setModule);
+  const { data, isLoading } = useQuery({
+    queryKey: ["ai-insights"],
+    queryFn: () => api.get<any>("/api/ai/insights"),
+    refetchInterval: 60000, // refresh every 60s
+  });
+
+  const insights = data?.insights || [];
+  const summary = data?.summary;
+
+  return (
+    <Card className="overflow-hidden rounded-[4px] lg:col-span-2">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-border bg-gradient-to-r from-primary/5 to-transparent pb-3">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-primary">
+            <Sparkles className="h-4 w-4 text-white" />
+          </div>
+          <div>
+            <CardTitle className="text-base font-semibold">AI Insights</CardTitle>
+            <p className="text-[10px] text-muted-foreground">Smart recommendations from your data</p>
+          </div>
+        </div>
+        {summary && summary.total > 0 && (
+          <div className="flex items-center gap-1.5">
+            {summary.high > 0 && (
+              <Badge className="rounded-[4px] bg-[#A4262C]/10 text-[10px] text-[#A4262C]">
+                {summary.high} urgent
+              </Badge>
+            )}
+            {summary.medium > 0 && (
+              <Badge className="rounded-[4px] bg-[#FFB900]/10 text-[10px] text-[#926800]">
+                {summary.medium} medium
+              </Badge>
+            )}
+          </div>
+        )}
+      </CardHeader>
+      <CardContent className="p-3">
+        {isLoading ? (
+          <div className="space-y-2">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-14 animate-pulse rounded-[4px] bg-muted/40" />
+            ))}
+          </div>
+        ) : insights.length === 0 ? (
+          <div className="flex flex-col items-center py-8 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#107C10]/10">
+              <CheckSquare className="h-6 w-6 text-[#107C10]" />
+            </div>
+            <p className="mt-3 text-sm font-medium text-foreground">All clear!</p>
+            <p className="text-xs text-muted-foreground">No urgent items need your attention</p>
+          </div>
+        ) : (
+          <ScrollArea className="max-h-[280px]">
+            <div className="space-y-1.5 pr-2">
+              {insights.map((insight: any) => {
+                const Icon = INSIGHT_ICONS[insight.icon] || Lightbulb;
+                return (
+                  <div
+                    key={insight.id}
+                    className="group flex cursor-pointer items-start gap-3 rounded-[4px] border border-border/60 p-2.5 transition-all hover:border-primary/30 hover:bg-accent/30"
+                    onClick={() => setModule(insight.module)}
+                  >
+                    <div
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] transition-transform group-hover:scale-110"
+                      style={{ backgroundColor: `${insight.color}15` }}
+                    >
+                      <Icon className="h-4 w-4" style={{ color: insight.color }} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-xs font-semibold">{insight.title}</span>
+                        <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+                      </div>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+                        {insight.description}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </ScrollArea>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ===== Quick Actions Widget =====
+function QuickActionsWidget() {
+  const setModule = useAppStore((s) => s.setModule);
+
+  const actions = [
+    { label: "New Invoice", icon: FileText, color: "#008575", module: "finance" as const },
+    { label: "Add Task", icon: CheckSquare, color: "#5C2D91", module: "projects" as const },
+    { label: "Log Expense", icon: Receipt, color: "#D83B01", module: "finance" as const },
+    { label: "Schedule", icon: Calendar, color: "#0078D4", module: "calendar" as const },
+    { label: "Add Employee", icon: UserPlus, color: "#107C10", module: "hr" as const },
+    { label: "Send Message", icon: Mail, color: "#6264A7", module: "collaboration" as const },
+  ];
+
+  return (
+    <Card className="overflow-hidden rounded-[4px]">
+      <CardHeader className="border-b border-border bg-gradient-to-r from-[#5C2D91]/5 to-transparent pb-3">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-[#5C2D91]">
+            <Zap className="h-4 w-4 text-white" />
+          </div>
+          <div>
+            <CardTitle className="text-base font-semibold">Quick Actions</CardTitle>
+            <p className="text-[10px] text-muted-foreground">Jump to common tasks</p>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="p-3">
+        <div className="grid grid-cols-2 gap-2">
+          {actions.map((action) => (
+            <button
+              key={action.label}
+              onClick={() => setModule(action.module)}
+              className="group flex items-center gap-2.5 rounded-[4px] border border-border/60 p-2.5 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-sm"
+            >
+              <div
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] transition-transform group-hover:scale-110"
+                style={{ backgroundColor: `${action.color}15` }}
+              >
+                <action.icon className="h-4 w-4" style={{ color: action.color }} />
+              </div>
+              <span className="text-xs font-medium">{action.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 rounded-[4px] border border-dashed border-border bg-muted/20 p-2.5">
+          <div className="flex items-center gap-2">
+            <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#FFB900]" />
+            <p className="text-[10px] text-muted-foreground">
+              Press <kbd className="rounded-[4px] border border-border bg-background px-1 py-0.5 text-[9px] font-semibold">⌘K</kbd> to open the command palette
+            </p>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
 }

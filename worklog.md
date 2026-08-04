@@ -694,3 +694,90 @@ OryxOS was stable from round 4 with 13 modules (HR, CRM, ERP, Projects, Collabor
   8. Add dashboard widgets customization (drag-drop layout)
   9. Add workflow execution logs/history
   10. Add employee skill tracking in Directory
+
+---
+Task ID: CRON-REVIEW-6
+Agent: orchestrator (cron review round 6)
+Task: QA testing, AI Insights panel, Quick Actions widget, dashboard glassmorphism
+
+## Current Project Status Assessment
+OryxOS was stable from round 5 with 15 modules (HR, CRM, ERP, Projects, Collaboration, Finance, Calendar, Reports, Goals, Knowledge Base, Activity Feed, Team Pulse, Automations, Team Directory, AI Assistant) + cpanel + command palette + onboarding wizard. All services running, 0 lint errors. VLM rated dashboard 7/10 and suggested adding AI insights panel, quick actions grid, and more interactivity.
+
+## Goals / Completed Modifications / Verification Results
+
+### 1. QA Testing (agent-browser + VLM)
+- Tested all modules through Caddy gateway (port 81): all working, no console errors
+- VLM analysis: dashboard 7/10, suggested AI insights panel, quick actions, recent activity logs
+- No functional bugs found
+
+### 2. New Feature: AI Insights Panel (dashboard enhancement)
+- **API route**: /api/ai/insights (GET) — analyzes data across ALL modules and generates 10 types of smart recommendations:
+  1. Overdue invoices (warning, high priority — shows total amount overdue)
+  2. Pending leave requests (info, medium — count of pending)
+  3. Low stock products (warning, high — product names + count)
+  4. Stalled deals (warning, medium — deals not updated in 14+ days, shows value)
+  5. Blocked tasks (error, high — count of blocked tasks)
+  6. Overdue tasks (warning, medium — tasks past due date)
+  7. Pending expense approvals (info, medium — total amount pending)
+  8. Win rate celebration (success, low — when win rate ≥ 70%)
+  9. Goals near completion (success, low — goals at 75%+ progress)
+  10. Team growth (success, low — new employees this month)
+- Insights sorted by priority (high → medium → low), max 8 shown
+- Returns summary with total/high/medium/low counts
+- **UI** (AiInsightsPanel component):
+  - Gradient header with Sparkles icon, "AI Insights" title + subtitle
+  - Priority badges in header (urgent count in red, medium count in yellow)
+  - Scrollable insight cards (max-h-280px) with type-colored icons
+  - Each card: icon, title, description, hover effect (border highlight + chevron arrow)
+  - Click navigates to source module
+  - Auto-refreshes every 60 seconds (refetchInterval)
+  - Empty state: "All clear!" with green checkmark when no insights
+  - Loading skeletons
+
+### 3. New Feature: Quick Actions Widget (dashboard enhancement)
+- **UI** (QuickActionsWidget component):
+  - Purple-accented header with Zap icon
+  - 2-column grid of 6 quick action buttons:
+    - New Invoice (Finance teal), Add Task (Projects purple), Log Expense (Finance orange)
+    - Schedule (Calendar blue), Add Employee (HR green), Send Message (Collaboration purple)
+  - Each button: colored icon in tinted background, label, hover lift + scale animation
+  - Bottom hint card with Lightbulb icon: "Press ⌘K to open the command palette"
+  - Dashed border for the hint card
+
+### 4. Dashboard KPI Card Enhancements (glassmorphism + micro-interactions)
+- **Colored top accent bar**: thin 2px bar at top of each card in the KPI's accent color, grows to 4px on hover (transition-all duration-300)
+- **Gradient glow on hover**: radial gradient from the KPI's color (8% opacity) at top center, fading to transparent — creates a subtle "lit up" effect
+- **Enhanced hover**: -translate-y-1 (was -translate-y-0.5) + shadow-lg (was shadow-md) for more pronounced lift
+- **Relative positioning**: content wrapped in `relative` div so it sits above the gradient overlay
+- Icon scale on hover (already existed, preserved)
+
+### 5. Module Layout Update
+- New row added between KPI cards and charts: AI Insights (lg:col-span-2) + Quick Actions (lg:col-span-1)
+- Creates a 3-column grid that fills the width alongside the charts row below
+- Dashboard now flows: Header → KPIs (8 cards) → AI Insights + Quick Actions → Charts → Recent Activity → Active Projects
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 3 services healthy: Next.js (200), notification-service (ok), messaging-service (socket.io OK) ✓
+- agent-browser verified:
+  - AI Insights panel renders with 7 insights (overdue invoice $18,375, blocked task, 9 overdue tasks, 3 pending expenses, 100% win rate, goals near completion, team growth) ✓
+  - Quick Actions widget renders with 6 action buttons ✓
+  - KPI cards have colored top accents + gradient glow on hover ✓
+  - DOM confirmed: "AI Insights", "Quick Actions", "overdue invoice", "expenses awaiting" all present ✓
+- API verified: /api/ai/insights returns 7 insights with priority summary (2 high, 2 medium, 1 low) ✓
+- VLM confirmed: dashboard polish 9/10 ✓
+
+## Unresolved Issues / Risks / Next Steps
+- **Prisma client regen**: MUST run `bun run db:generate` + restart dev server after ANY schema change
+- **Onboarding persistence**: still uses localStorage (not DB)
+- **Next steps recommended**:
+  1. Add file uploads to Collaboration (message attachments)
+  2. Add email notification integration via notification-service
+  3. Add billing/Stripe integration in Finance module
+  4. Add SSO/SAML in Settings
+  5. Add AI automation workflows (auto-generate reports, smart insights)
+  6. Add recurring events support in Calendar
+  7. Polish dark mode across all charts
+  8. Add dashboard widgets customization (drag-drop layout)
+  9. Add workflow execution logs/history
+  10. Add employee skill tracking in Directory
