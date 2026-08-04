@@ -1634,3 +1634,82 @@ Every menu item and submenu item now has a dedicated page:
 - Dynamic branding: sidebar shows app name from API ✓
 - All submenus expand/collapse with framer-motion ✓
 - Breadcrumbs work for all nested paths ✓
+
+---
+Task ID: UPGRADE-PHASE-9
+Agent: orchestrator (cpanel deep implementation)
+Task: Implement 10 more cpanel pages with full functionality
+
+## Completed Work
+
+### 10 New Fully Implemented CPanel Pages
+
+1. **Tenants → Domains** (`/cpanel_app/tenants/domains`)
+   - 3 stat cards (Verified, Pending, Failed)
+   - Search + status filter chips
+   - Domain table: domain name, tenant, status badge, SSL status, created date, verify/visit actions
+   - 5 mock domains with different statuses
+
+2. **Tenants → Requests** (`/cpanel_app/tenants/requests`)
+   - Filter chips (pending/approved/rejected/all)
+   - Request cards with: type icon (create=green, delete=red), tenant name, slug, reason, email, date
+   - Approve/Reject action buttons for pending requests
+   - 5 mock requests
+
+3. **Roles & Permissions** (`/cpanel_app/roles`)
+   - Search bar + "New Role" button
+   - Role cards (2-column grid) with: role icon, name, description, user count, permission matrix (View/Edit/Delete per module)
+   - Edit/Delete actions per role
+   - 5 mock roles (Super Admin, Admin, Manager, Member, Viewer)
+
+4. **Issue Tracker** (`/cpanel_app/issues`)
+   - 4 priority stat cards (Critical, High, Medium, Low)
+   - Search + status filter + priority filter
+   - Issue cards with: ID, priority badge, status badge, module badge, title, description, reporter, assignee, date
+   - 6 mock issues across different priorities/statuses
+
+5. **Settings → Security** (`/cpanel_app/settings/security`)
+   - Authentication section: Email verification, 2FA, 2FA admin-only toggles, session timeout, JWT expiry
+   - Login Security: Max attempts, lockout duration, rate limiting, audit logging
+   - IP Whitelist: Toggle + textarea for IP list
+   - Password Policy: Min length, require uppercase/numbers/special chars
+   - CORS Configuration: Allowed origins input
+   - Save button
+
+6. **Settings → SEO** (`/cpanel_app/settings/seo`)
+   - Meta Tags: Title (with char count), description, keywords, canonical URL
+   - Social Sharing (Open Graph): OG title, description, image upload, Twitter card type
+   - Search Engine: Google Analytics ID, Search Console verification, sitemap toggle
+   - robots.txt editor
+   - Save button
+
+7. **Settings → Backup** (`/cpanel_app/settings/backup`)
+   - Backup Settings: Auto backup toggle, frequency, retention days
+   - Quick Actions: Create backup now, Restore from file
+   - Storage usage: Total backups, size, progress bar
+   - Backup History: List with download/restore actions, status badges
+
+8. **Settings → System Info** (`/cpanel_app/settings/system`)
+   - System Details: Platform, Framework, Runtime, Database, Node.js, Storage
+   - Microservices Health: All 7 services with port, status, uptime
+   - Performance Metrics: Response time, memory, CPU, connections
+
+9. **Careers Dashboard** (`/cpanel_app/careers`)
+   - 3 stat cards (Open Positions, Total Applicants, Departments)
+   - Search + department filter chips
+   - Job listings table: position, department, status badge, location, applicants, actions
+   - 6 mock jobs across departments
+
+10. **Blog → Create** (`/cpanel_app/blog/create`)
+    - Full blog editor with title, slug (auto-generated), excerpt, content textarea
+    - Sidebar: category select, tags, read time, featured toggle, status
+    - Featured image upload section
+    - Save Draft + Publish buttons
+
+### Summary
+- **21 fully implemented** cpanel pages (up from 11)
+- **25 placeholder** pages (ready for future implementation)
+- **46 total** cpanel pages
+- **0 lint errors**
+- All pages return HTTP 200
+- All pages use AdminLayout with correct breadcrumbs and menu highlighting
