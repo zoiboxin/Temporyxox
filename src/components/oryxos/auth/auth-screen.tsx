@@ -499,7 +499,7 @@ function LoginPage() {
                   <button
                     type="button"
                     className="text-xs font-medium text-[#0078D4] hover:underline"
-                    onClick={() => toast.info("Password reset link sent (demo)")}
+                    onClick={() => navigate("forgot-password")}
                   >
                     Forgot password?
                   </button>
@@ -582,7 +582,7 @@ function LoginPage() {
               Don&apos;t have an account?{" "}
               <button
                 type="button"
-                onClick={() => navigate("signup")}
+                onClick={() => navigate("module-selection")}
                 className="font-medium text-[#0078D4] hover:underline"
               >
                 Sign up
@@ -670,11 +670,11 @@ function RegisterPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate("landing")}
+            onClick={() => navigate("module-selection")}
             className="rounded-[4px]"
           >
             <ArrowLeft className="mr-1.5 h-4 w-4" />
-            Back to home
+            Back to modules
           </Button>
         </div>
 

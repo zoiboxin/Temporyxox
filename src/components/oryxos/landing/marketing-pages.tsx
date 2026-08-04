@@ -308,7 +308,7 @@ function MarketingNavbar() {
           </Button>
           <Button
             size="sm"
-            onClick={() => setView("signup")}
+            onClick={() => setView("module-selection")}
             className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
           >
             Get Started
@@ -368,7 +368,7 @@ function MarketingNavbar() {
                 <Button
                   size="sm"
                   onClick={() => {
-                    setView("signup");
+                    setView("module-selection");
                     setMobileOpen(false);
                   }}
                   className="flex-1 rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
@@ -725,7 +725,7 @@ function ProductsPage() {
                             </div>
                             <Button
                               size="sm"
-                              onClick={() => setView("signup")}
+                              onClick={() => setView("module-selection")}
                               className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
                             >
                               Get Started
@@ -770,7 +770,7 @@ function ProductsPage() {
               </Button>
               <Button
                 size="sm"
-                onClick={() => setView("signup")}
+                onClick={() => setView("module-selection")}
                 className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
               >
                 Start free trial
@@ -1576,7 +1576,7 @@ function CompanyPage() {
             >
               <Button
                 size="lg"
-                onClick={() => setView("signup")}
+                onClick={() => setView("module-selection")}
                 className="rounded-[4px] bg-white text-[#0078D4] hover:bg-white/90"
               >
                 Start free trial
@@ -2372,7 +2372,7 @@ function BlogPage() {
             <Button
               variant="link"
               size="sm"
-              onClick={() => setView("signup")}
+              onClick={() => setView("module-selection")}
               className="mt-2 text-[#0078D4]"
             >
               Start your free trial instead

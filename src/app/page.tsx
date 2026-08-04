@@ -40,6 +40,21 @@ const CPanelApp = dynamic(
   { ssr: false, loading: () => <FullScreenLoader /> }
 );
 
+const ModuleSelectionPage = dynamic(
+  () =>
+    import("@/components/oryxos/auth/module-selection-page").then(
+      (m) => m.ModuleSelectionPage
+    ),
+  { ssr: false, loading: () => <FullScreenLoader /> }
+);
+const ForgotPasswordPage = dynamic(
+  () =>
+    import("@/components/oryxos/auth/forgot-password-page").then(
+      (m) => m.ForgotPasswordPage
+    ),
+  { ssr: false, loading: () => <FullScreenLoader /> }
+);
+
 const MARKETING_VIEWS = ["products", "pricing", "solutions", "company", "contact", "blog", "careers", "support", "community", "resources", "terms", "privacy"];
 
 export default function Page() {
@@ -58,9 +73,9 @@ export default function Page() {
         if (!active) return;
         if (data?.user) {
           setUser(data.user);
-          // If already logged in and on landing, go to dashboard
+          // If already logged in and on landing/auth, go to dashboard
           const stored = useAppStore.getState().view;
-          if (stored === "landing" || stored === "signin" || stored === "signup") {
+          if (stored === "landing" || stored === "signin" || stored === "signup" || stored === "module-selection" || stored === "forgot-password") {
             setView("dashboard");
           }
         }
@@ -108,7 +123,17 @@ export default function Page() {
 
   // Guard: dashboard & cpanel require auth
   if ((view === "dashboard" || view === "cpanel") && !user) {
-    return <AuthScreen mode={view === "cpanel" ? "signin" : "signin"} />;
+    return <AuthScreen mode="signin" />;
+  }
+
+  // Module selection page (pre-signup)
+  if (view === "module-selection") {
+    return <ModuleSelectionPage />;
+  }
+
+  // Forgot password page
+  if (view === "forgot-password") {
+    return <ForgotPasswordPage />;
   }
 
   if (view === "signin" || view === "signup") {

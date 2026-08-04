@@ -1879,3 +1879,85 @@ Added all 8 nav items (was only 4):
 - Footer links verified: Careers → careers page ✓, Blog → blog page ✓, Privacy Policy → privacy page ✓
 - Apply form verified: Opens modal with job title, form fields, submit button ✓
 - Navbar expanded with all 8 nav items ✓
+
+---
+Task ID: UPGRADE-PHASE-13
+Agent: orchestrator (auth flow upgrade)
+Task: Study reference auth flow + build ModuleSelection, ForgotPassword, update navigation
+
+## Completed Work
+
+### Reference Auth Flow Analysis
+Studied the reference RAR's auth-pages.tsx (1,473 lines) which has 4 auth pages:
+1. **LoginPage** — Split-screen with email/password, social login, "Sign up" → module-selection
+2. **RegisterPage** — Split-screen with workspace name check, email duplicate check, provisioning animation (7 steps), success state
+3. **ModuleSelectionPage** — Full-page module catalog with 22 modules (paid + free stack apps), search, filter, sticky pricing bar
+4. **ForgotPasswordPage** — 4-step flow: email → OTP (6-digit) → new password → success
+
+### 1. ModuleSelectionPage (NEW — ~300 lines)
+Created `src/components/oryxos/auth/module-selection-page.tsx`:
+- **18 module catalog** (12 paid + 6 free stack apps) with icons, colors, prices, features
+- **3 sections**: Popular Modules, Modules, Stack Apps (free, default selected)
+- **Search bar** with real-time filtering
+- **All/Selected filter tabs** with counts
+- **Module cards** with: icon, price, name, description, features, selected/unselected state
+- **Sticky bottom bar** showing: selected count, monthly total, Cancel + Continue buttons
+- **Continue button** saves selected modules to localStorage and navigates to signup
+- **Stack apps** (Messaging, Sticky Notes, Security Center, Calendar, QuickDrop, Contacts) are free and auto-selected
+
+### 2. ForgotPasswordPage (NEW — ~250 lines)
+Created `src/components/oryxos/auth/forgot-password-page.tsx`:
+- **4-step flow**: email → OTP verification → new password → success
+- **Step 1 (Email)**: Email input, "Send Verification Code" button
+- **Step 2 (OTP)**: 6-digit OTP input (InputOTP component), 15-minute expiry, resend countdown (60s)
+- **Step 3 (New Password)**: New password + confirm password with show/hide toggles, min 8 chars
+- **Step 4 (Success)**: Green checkmark, "Back to Sign In" button
+- **Progress bar** showing 4 steps
+- **Split-screen design**: form left, campaign panel right (security-themed)
+- **Animated transitions** between steps with AnimatePresence
+
+### 3. Navigation Updates
+**App Store** (`app-store.ts`):
+- Added `"module-selection"` and `"forgot-password"` to AppView type
+
+**Page Router** (`page.tsx`):
+- Added dynamic imports for ModuleSelectionPage and ForgotPasswordPage
+- Added routing: `view === "module-selection"` → ModuleSelectionPage
+- Added routing: `view === "forgot-password"` → ForgotPasswordPage
+- Updated session restore to redirect from module-selection/forgot-password to dashboard if logged in
+
+**Auth Screen** (`auth-screen.tsx`):
+- Login "Sign up" link → `navigate("module-selection")` (was: `navigate("signup")`)
+- Login "Forgot password?" link → `navigate("forgot-password")` (was: toast info)
+- Register "Back to home" → "Back to modules" → `navigate("module-selection")` (was: `navigate("landing")`)
+
+**Landing Page** (`oryx-landing.tsx`):
+- All "Start free" / "Get started free" buttons → `navigate("module-selection")` (was: `navigate("signup")`)
+
+**Marketing Pages** (`marketing-pages.tsx`):
+- All `setView("signup")` → `setView("module-selection")` (6 occurrences)
+
+### 4. Signup Flow (Updated)
+The complete signup flow is now:
+1. **Landing page** → Click "Start free" → **Module Selection page**
+2. **Module Selection** → Choose modules → Click "Continue" → **Register page**
+3. **Register page** → Fill form (name, email, company, password) → Create account → **Dashboard**
+4. **Register page** → Click "Back to modules" → Returns to **Module Selection**
+
+### 5. Forgot Password Flow
+1. **Login page** → Click "Forgot password?" → **Forgot Password page**
+2. **Step 1**: Enter email → Send verification code
+3. **Step 2**: Enter 6-digit OTP → Verify
+4. **Step 3**: Set new password + confirm → Reset
+5. **Step 4**: Success → "Back to Sign In"
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- Module Selection page: 18 modules rendered, search works, filter works, Continue navigates to signup ✓
+- Forgot Password page: Email step renders, all 4 steps accessible ✓
+- Full signup flow tested: Landing → Module Selection → Continue → Register → Back to modules ✓
+- All "Start free" buttons now go to module-selection ✓
+- All marketing page signup links now go to module-selection ✓
+- Login "Sign up" link goes to module-selection ✓
+- Login "Forgot password?" link goes to forgot-password page ✓
+- Register "Back to modules" returns to module-selection ✓

@@ -5,6 +5,8 @@ export type AppView =
   | "landing"
   | "signin"
   | "signup"
+  | "module-selection"
+  | "forgot-password"
   | "dashboard"
   | "cpanel"
   | "products"

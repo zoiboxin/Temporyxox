@@ -377,7 +377,7 @@ export function OryxLanding() {
             </Button>
             <Button
               size="sm"
-              onClick={() => navigate("signup")}
+              onClick={() => navigate("module-selection")}
               className="rounded-[4px] bg-[#0078D4] hover:bg-[#005A9E]"
             >
               Start free
@@ -430,7 +430,7 @@ export function OryxLanding() {
                 <Button
                   size="sm"
                   className="flex-1 rounded-[4px] bg-[#0078D4] hover:bg-[#005A9E]"
-                  onClick={() => navigate("signup")}
+                  onClick={() => navigate("module-selection")}
                 >
                   Start free
                 </Button>
@@ -505,7 +505,7 @@ export function OryxLanding() {
               >
                 <Button
                   size="lg"
-                  onClick={() => navigate("signup")}
+                  onClick={() => navigate("module-selection")}
                   className="w-full rounded-[4px] bg-[#0078D4] px-7 hover:bg-[#005A9E] sm:w-auto"
                 >
                   Get started free
@@ -1175,7 +1175,7 @@ export function OryxLanding() {
                     onClick={() =>
                       p.name === "Enterprise"
                         ? navigate("contact")
-                        : navigate("signup")
+                        : navigate("module-selection")
                     }
                   >
                     {p.cta}
@@ -1215,7 +1215,7 @@ export function OryxLanding() {
                   <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                     <Button
                       size="lg"
-                      onClick={() => navigate("signup")}
+                      onClick={() => navigate("module-selection")}
                       className="rounded-[4px] bg-white text-primary hover:bg-white/90"
                     >
                       Start free trial
@@ -1310,7 +1310,7 @@ export function OryxLanding() {
             >
               <Button
                 size="lg"
-                onClick={() => navigate("signup")}
+                onClick={() => navigate("module-selection")}
                 className="w-full rounded-[4px] bg-white text-[#0d75e3] hover:bg-white/90 sm:w-auto"
               >
                 Get Started
