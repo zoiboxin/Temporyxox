@@ -1080,3 +1080,209 @@ Updated `src/app/page.tsx` — added marketing routing (MARKETING_VIEWS)
 - Marketing pages: Products, Pricing, Solutions, Company, Contact all rendering ✓
 - API proxy routes: all 25+ routes verified via curl ✓
 - agent-browser verified: pricing page shows 3 tiers, products page shows module catalog ✓
+
+---
+Task ID: LANDING-UPGRADE
+Agent: full-stack-developer
+Task: Upgrade landing page with animated hero, testimonials, enhanced sections
+
+Work Log:
+- Added animated gradient mesh hero background
+- Added Products dropdown in navbar
+- Added testimonials scroll belt with auto-scroll
+- Enhanced stats section with gradient icons
+- Added gradient CTA section
+- Enhanced footer with 4 columns + social
+
+Stage Summary:
+- Landing page upgraded to reference design quality
+- All animations use framer-motion
+- Backward compatible with existing page.tsx routing
+
+### Implementation Details
+**File:** `src/components/oryxos/landing/oryx-landing.tsx` (934 → ~1,070 lines)
+
+#### 1. Animated Gradient Mesh Hero Background
+Replaced existing static `bg-mesh` + `bg-grid-pattern` divs with three pulsing orbs (`#0078D4/8`, `#6366f1/8`, `#06b6d4/6`) using `blur-[100px]` and `animate-[pulse_*s_ease-in-out_infinite]` with staggered delays (8s/10s/12s, delays 0/2s/4s). Added a `radial-gradient` dotted grid overlay at 3% opacity and a `bg-gradient-to-b from-transparent via-transparent to-background/80` bottom fade for depth.
+
+#### 2. Products Dropdown in Navbar
+New `ProductsDropdown` component (extracted from main component):
+- Hover-triggered (with 150ms close delay for hover gap tolerance) using `useState` + `useRef` timer
+- `AnimatePresence` with motion.div: initial `{ opacity: 0, y: 8, scale: 0.98 }` → animate to `{1, 0, 1}` over 180ms ease-out
+- 560px-wide mega menu showing 6 popular modules (hr, crm, erp, projects, collaboration, finance) in a 2-column grid
+- Each module: colored icon chip with `group-hover:scale-110`, name, truncated description
+- "View All Modules" footer button → `navigate("products")`
+- Trigger button: clicking navigates to products view; chevron rotates 180° when open
+
+Navbar refactored: removed anchor links (#platform etc.), replaced with `navigate()` calls to marketing views. New nav: Products (dropdown) | Solutions | Pricing | Company | Contact.
+
+#### 3. Testimonials Scroll Belt
+New `TestimonialsSection` component:
+- 6 testimonials (name, company, role, quote, 5-star rating, gradient avatar)
+- `useRef<HTMLDivElement>` scroll container + `requestAnimationFrame` loop advancing `scrollLeft += 0.5` per frame
+- List duplicated (12 cards total) for seamless infinite loop — resets to 0 when reaching the midpoint
+- Pauses on hover via `onMouseEnter`/`onMouseLeave` + `isPaused` state
+- Each card: 300px wide, `bg-card/80 backdrop-blur` glass effect, star rating, gradient avatar
+- Heading uses gradient text (`bg-gradient-to-r from-[#0078D4] via-[#5C2D91] to-[#D83B01]`)
+- Edge fades on both sides via `bg-gradient-to-r/l from-background`
+- Uses existing `.scrollbar-hide` utility class from globals.css
+
+#### 4. Enhanced Stats Section
+Replaced static numbers with `AnimatedCounter` from `@/components/oryxos/shared/animated-counter`:
+- 4,000+ (Organizations) — Building2, gradient `#0078D4`
+- 1.2M+ (Daily operations) — Workflow, gradient `#107C10`, decimals=1
+- 99.99% (Uptime SLA) — TrendingUp, gradient `#5C2D91`, decimals=2
+- 180+ (Countries served) — Globe, gradient `#D83B01`
+- Icon chips use `linear-gradient(135deg, color, color cc)` background + `group-hover:scale-110` lift
+- Each card has `whileInView` scroll reveal with staggered delay (0.08s × i)
+- Added section heading "Numbers that speak for themselves"
+
+#### 5. Final Gradient CTA Section
+New section after Enterprise CTA:
+- `linear-gradient(90deg, #0d75e3 0%, #00c3f7 100%)` background
+- Dotted grid overlay at 10% opacity (white)
+- Two soft white glow accents (blurred, top-left + bottom-right)
+- Heading "Ready to transform your business?" with framer-motion `whileInView` reveal
+- "Get Started" button: white bg, blue text, → signup
+- "Talk to sales" outline button → contact
+
+#### 6. Enhanced Footer
+- Brand column (col-span-2): OryxLogo + description + 4 social icons (Twitter, Github, Linkedin, MessageCircle) — each a hoverable button with `hover:border-primary/30 hover:bg-primary/5`
+- 4 link columns: Platform, Company, Resources, Legal — each link is a `<button>` calling `navigate(view)`:
+  - Platform: Overview→landing, Modules/AI Assistant/API→products, Integrations→solutions
+  - Company: all → company
+  - Resources: Documentation→products, Help Center/Status/Contact→contact, Security→solutions
+  - Legal: all → contact
+- Copyright bar with Privacy/Terms/Cookies/SLA buttons (all → contact view)
+- `mt-auto` preserved for sticky bottom behavior
+
+### Preserved (untouched)
+- Module grid section (6 modules + AI Assistant card)
+- Features split section (security + microservices panel)
+- Pricing section (3 tiers)
+- Enterprise CTA section (gradient + features grid)
+- FAQ section (6 Q&A accordions)
+- Trusted-by logos belt
+
+### Quality
+- `bun run lint` → **0 errors, 0 warnings** ✓
+- Dev server: HTTP 200, compiles in ~1.7s ✓
+- All buttons use `rounded-[4px]` ✓
+- Primary buttons use `bg-[#0078D4] hover:bg-[#005A9E]` ✓
+- All animations via framer-motion ✓
+- No font changes — Geist Sans retained ✓
+- Fully responsive (mobile menu, grid breakpoints, scroll belt hides scrollbar) ✓
+
+---
+Task ID: DASHBOARD-UPGRADE
+Agent: full-stack-developer
+Task: Upgrade dashboard shell with dock panel + module toolbar
+
+Work Log:
+- Added 48px dock panel (leftmost, hidden on mobile) with quick module icons:
+  Overview (#0078D4), Collaboration (#6264A7), Projects (#5C2D91),
+  Calendar (#0078D4), AI Assistant (#0078D4), Reports (#008575).
+  App "O" icon at top (gradient-brand, navigates to Overview),
+  Settings + Logout at bottom. Each dock button uses framer-motion
+  whileHover/whileTap spring scale + a layoutId active indicator bar.
+  Radix Tooltips on every dock icon (side="right").
+- Restructured layout to: dock | (topbar + toolbar + (sidebar | main)).
+  Outer container changed from `flex flex-col` to `flex` (row), with the
+  right-of-dock region as a `flex-1 flex flex-col min-w-0` wrapper.
+- Topbar trimmed to h-12 (48px) and moved inside right-of-dock container.
+  Left side: mobile hamburger (Sheet) + "ORYXOS" wordmark + divider +
+  company/tenant name (truncated). Right side: search trigger (md+),
+  mobile search icon button, theme toggle, notifications dropdown
+  (unchanged), help button, user menu (unchanged). Sidebar toggle button
+  removed from topbar (moved to module toolbar).
+- Added Universal Module Toolbar (h-9, 36px) below topbar with:
+  * Sidebar toggle (PanelLeft/PanelLeftClose) + mobile Sheet trigger
+  * Breadcrumb "Home / [Module]" (module label colored with its accent)
+  * Module-specific primary action button (Add Employee / New Lead /
+    New Project / New Channel / New Invoice / New Event / New Report /
+    New Goal / New Article / Filter Feed / New Poll / New Flow /
+    Add Member / New Chat / Save Changes / Refresh) — colored with
+    the module's Office 365 accent, hover-darken via shade() helper
+  * Secondary action icons: Filter, Refresh, Export (sm+), More
+  * Right side: module chip (md+) + "Commands" shortcut (md+)
+  Toolbar fades in on module change (framer-motion initial/animate).
+  Primary + refresh actions also dispatch a `oryxos:toolbar-action`
+  CustomEvent so modules can react if they wish.
+- Preserved ALL existing functionality verbatim:
+  SidebarContent component, renderModule switch, notifications dropdown,
+  command palette, onboarding wizard, user menu, footer status bar,
+  module gradient accent bar, mobile Sheet sidebar, keyboard shortcut
+  Cmd/Ctrl+K, onboarding auto-show for new users.
+- File grew from 684 → 998 lines. `bun run lint` passes clean.
+  Dev server recompiles without errors (GET / 200).
+
+Stage Summary:
+- Dashboard shell upgraded with dock + toolbar pattern
+- Backward compatible with all existing modules
+
+---
+Task ID: UPGRADE-PHASE-4
+Agent: orchestrator (continue upgrade)
+Task: Landing page upgrade + dashboard shell upgrade
+
+## Completed Work
+
+### 1. Landing Page Upgrade
+Upgraded `src/components/oryxos/landing/oryx-landing.tsx` (934→~1,070 lines):
+- **Animated gradient mesh hero**: 3 pulsing orbs (#0078D4/8, #6366f1/8, #06b6d4/6) with blur-[100px] and staggered animation delays (8s/10s/12s). Dotted radial-gradient overlay at 3% opacity. Bottom fade gradient.
+- **Products dropdown in navbar**: 560px-wide 2-column mega menu showing 6 popular modules from MODULES array, framer-motion AnimatePresence (opacity/y/scale), hover-triggered with 150ms close delay, "View All Modules" link
+- **Testimonials scroll belt**: Auto-scrolling with requestAnimationFrame at 0.5px/frame, 6 testimonials duplicated for infinite loop, pause-on-hover, 300px glass cards with gradient avatars and star ratings, gradient "Loved by Teams Everywhere" heading, edge fades
+- **Enhanced stats section**: 4 cards with gradient icon chips and AnimatedCounter integration (4,000+, 1.2M+, 99.99%, 180+)
+- **Final gradient CTA**: linear-gradient(90deg, #0d75e3, #00c3f7) background with dotted grid overlay, "Get Started" button (white bg, blue text)
+- **Enhanced footer**: Brand column with 4 social icons, 4 link columns (Platform/Company/Resources/Legal) wired to navigate() for marketing views, copyright bar
+
+### 2. Dashboard Shell Upgrade
+Upgraded `src/components/oryxos/dashboard/dashboard-shell.tsx` (684→998 lines):
+- **Dock Panel (48px wide, leftmost)**: 
+  - App "O" icon at top (gradient-brand, click → Overview)
+  - 6 quick-access module icons with Office 365 accent colors: Overview #0078D4, Collaboration #6264A7, Projects #5C2D91, Calendar #0078D4, AI Assistant #0078D4, Reports #008575
+  - Settings + Logout at bottom
+  - Framer-motion whileHover/whileTap spring scale on every button
+  - Active module shows spring-animated left indicator bar (layoutId)
+  - Radix Tooltip on every icon (side="right")
+- **Topbar (h-12)**: Moved inside right-of-dock container
+  - Left: mobile hamburger + ORYX**OS** wordmark + divider + company/tenant name
+  - Right: search trigger (⌘K), theme toggle, notifications, help, user menu
+- **Universal Module Toolbar (h-9)**: Context-aware toolbar
+  - Sidebar toggle + breadcrumb "Home / [Module]" (label colored with module accent)
+  - Module-specific primary action button (HR→"Add Employee", CRM→"New Lead", Projects→"New Project", etc.)
+  - Secondary actions: Filter, Refresh, Export, More
+  - Right: module chip + ⌘ Commands shortcut
+  - Dispatches CustomEvent for modules to optionally react
+- **Layout restructured**: dock | (topbar + toolbar + (sidebar | main))
+- All existing functionality preserved: sidebar, notifications, command palette, onboarding, user menu, footer
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 7 microservices healthy ✓
+- Landing page: animated hero, testimonials scroll belt, Products dropdown all confirmed ✓
+- Dashboard: dock panel + toolbar confirmed in DOM ✓
+- Microservice data flow verified:
+  - HR: 10 employees ✓
+  - CRM: 6 customers ✓
+  - ERP: 6 products ✓
+  - Projects: 4 projects ✓
+  - Finance: $14,045 revenue ✓
+
+## Current Architecture Summary
+```
+Frontend (Next.js :3000)
+  ├── / (landing page — animated gradient hero, testimonials, pricing, FAQ)
+  ├── /cpanel_app (admin panel — AdminLayout, dashboard, login)
+  ├── Marketing pages (products, pricing, solutions, company, contact)
+  ├── Auth (split-screen login/register with campaigns)
+  ├── Dashboard (dock + topbar + toolbar + sidebar + modules)
+  └── API Gateway (25+ proxy routes)
+       ├── /api/hr/* → HR Microservice (:3010, hr.db)
+       ├── /api/crm/* → CRM Microservice (:3011, crm.db)
+       ├── /api/erp/* → ERP Microservice (:3012, erp.db)
+       ├── /api/ms/* → Projects Microservice (:3013, projects.db)
+       ├── /api/fin/* → Finance Microservice (:3014, finance.db)
+       ├── /api/notifications → Notification Service (:3001)
+       └── WebSocket → Messaging Service (:3003)
+```

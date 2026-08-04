@@ -1,0 +1,935 @@
+     1→     1→"use client";
+     2→     2→
+     3→     3→import { useState } from "react";
+     4→     4→import { motion, useReducedMotion } from "framer-motion";
+     5→     5→import { useAppStore } from "@/stores/app-store";
+     6→     6→import { OryxLogo } from "@/components/oryxos/shared/oryx-logo";
+     7→     7→import { Icon } from "@/components/oryxos/shared/icon";
+     8→     8→import { Button } from "@/components/ui/button";
+     9→     9→import { Badge } from "@/components/ui/badge";
+    10→    10→import {
+    11→    11→  Users,
+    12→    12→  Contact,
+    13→    13→  Package,
+    14→    14→  KanbanSquare,
+    15→    15→  MessagesSquare,
+    16→    16→  Sparkles,
+    17→    17→  ShieldCheck,
+    18→    18→  Cloud,
+    19→    19→  Zap,
+    20→    20→  Building2,
+    21→    21→  Globe,
+    22→    22→  Check,
+    23→    23→  ArrowRight,
+    24→    24→  Star,
+    25→    25→  Lock,
+    26→    26→  Layers,
+    27→    27→  Server,
+    28→    28→  Cpu,
+    29→    29→  Plug,
+    30→    30→  TrendingUp,
+    31→    31→  Workflow,
+    32→    32→  Menu,
+    33→    33→  X,
+    34→    34→  ChevronDown,
+    35→    35→} from "lucide-react";
+    36→    36→import { MODULES } from "@/lib/modules";
+    37→    37→
+    38→    38→const ICONS: Record<string, any> = {
+    39→    39→  Users, Contact, Package, KanbanSquare, MessagesSquare, Sparkles,
+    40→    40→};
+    41→    41→
+    42→    42→export function OryxLanding() {
+    43→    43→  const navigate = useAppStore((s) => s.navigate);
+    44→    44→  const [mobileOpen, setMobileOpen] = useState(false);
+    45→    45→
+    46→    46→  return (
+    47→    47→    <div className="flex min-h-screen flex-col bg-background">
+    48→    48→      {/* ===== Header ===== */}
+    49→    49→      <header className="sticky top-0 z-50 border-b border-border/80 glass">
+    50→    50→        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+    51→    51→          <OryxLogo />
+    52→    52→          <nav className="hidden items-center gap-1 md:flex">
+    53→    53→            {[
+    54→    54→              { label: "Platform", href: "#platform" },
+    55→    55→              { label: "Modules", href: "#modules" },
+    56→    56→              { label: "Features", href: "#features" },
+    57→    57→              { label: "Pricing", href: "#pricing" },
+    58→    58→              { label: "Enterprise", href: "#enterprise" },
+    59→    59→            ].map((item) => (
+    60→    60→              <a
+    61→    61→                key={item.label}
+    62→    62→                href={item.href}
+    63→    63→                className="rounded-[4px] px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+    64→    64→              >
+    65→    65→                {item.label}
+    66→    66→              </a>
+    67→    67→            ))}
+    68→    68→          </nav>
+    69→    69→          <div className="hidden items-center gap-2 md:flex">
+    70→    70→            <Button
+    71→    71→              variant="ghost"
+    72→    72→              size="sm"
+    73→    73→              onClick={() => navigate("signin")}
+    74→    74→              className="rounded-[4px]"
+    75→    75→            >
+    76→    76→              Sign in
+    77→    77→            </Button>
+    78→    78→            <Button
+    79→    79→              size="sm"
+    80→    80→              onClick={() => navigate("signup")}
+    81→    81→              className="rounded-[4px] bg-primary hover:bg-primary/90"
+    82→    82→            >
+    83→    83→              Start free
+    84→    84→              <ArrowRight className="ml-1 h-3.5 w-3.5" />
+    85→    85→            </Button>
+    86→    86→          </div>
+    87→    87→          <button
+    88→    88→            className="rounded-[4px] p-2 md:hidden"
+    89→    89→            onClick={() => setMobileOpen((v) => !v)}
+    90→    90→            aria-label="Toggle menu"
+    91→    91→          >
+    92→    92→            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+    93→    93→          </button>
+    94→    94→        </div>
+    95→    95→        {mobileOpen && (
+    96→    96→          <div className="border-t border-border bg-background px-4 py-3 md:hidden">
+    97→    97→            <nav className="flex flex-col gap-1">
+    98→    98→              {["Platform", "Modules", "Features", "Pricing", "Enterprise"].map(
+    99→    99→                (item) => (
+   100→   100→                  <a
+   101→   101→                    key={item}
+   102→   102→                    href={`#${item.toLowerCase()}`}
+   103→   103→                    className="rounded-[4px] px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent"
+   104→   104→                    onClick={() => setMobileOpen(false)}
+   105→   105→                  >
+   106→   106→                    {item}
+   107→   107→                  </a>
+   108→   108→                )
+   109→   109→              )}
+   110→   110→              <div className="mt-2 flex gap-2">
+   111→   111→                <Button
+   112→   112→                  variant="outline"
+   113→   113→                  size="sm"
+   114→   114→                  className="flex-1 rounded-[4px]"
+   115→   115→                  onClick={() => navigate("signin")}
+   116→   116→                >
+   117→   117→                  Sign in
+   118→   118→                </Button>
+   119→   119→                <Button
+   120→   120→                  size="sm"
+   121→   121→                  className="flex-1 rounded-[4px] bg-primary"
+   122→   122→                  onClick={() => navigate("signup")}
+   123→   123→                >
+   124→   124→                  Start free
+   125→   125→                </Button>
+   126→   126→              </div>
+   127→   127→            </nav>
+   128→   128→          </div>
+   129→   129→        )}
+   130→   130→      </header>
+   131→   131→
+   132→   132→      <main className="flex-1">
+   133→   133→        {/* ===== Hero ===== */}
+   134→   134→        <section className="relative overflow-hidden border-b border-border">
+   135→   135→          <div className="absolute inset-0 bg-mesh" />
+   136→   136→          <div className="absolute inset-0 bg-grid-pattern opacity-40" />
+   137→   137→          {/* Animated floating orbs */}
+   138→   138→          <motion.div
+   139→   139→            className="absolute left-1/4 top-20 h-72 w-72 rounded-full bg-primary/10 blur-3xl"
+   140→   140→            animate={{ x: [0, 30, 0], y: [0, -20, 0], opacity: [0.3, 0.5, 0.3] }}
+   141→   141→            transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
+   142→   142→          />
+   143→   143→          <motion.div
+   144→   144→            className="absolute right-1/4 bottom-20 h-72 w-72 rounded-full bg-[#5C2D91]/10 blur-3xl"
+   145→   145→            animate={{ x: [0, -40, 0], y: [0, 20, 0], opacity: [0.2, 0.4, 0.2] }}
+   146→   146→            transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
+   147→   147→          />
+   148→   148→          <div className="relative mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8 lg:py-28">
+   149→   149→            <div className="mx-auto max-w-3xl text-center">
+   150→   150→              <motion.div
+   151→   151→                initial={{ opacity: 0, y: 20 }}
+   152→   152→                animate={{ opacity: 1, y: 0 }}
+   153→   153→                transition={{ duration: 0.5 }}
+   154→   154→              >
+   155→   155→                <Badge
+   156→   156→                  variant="secondary"
+   157→   157→                  className="mb-6 gap-1.5 rounded-[4px] border border-primary/20 bg-primary/5 px-3 py-1 text-primary"
+   158→   158→                >
+   159→   159→                  <Sparkles className="h-3.5 w-3.5" />
+   160→   160→                  AI-powered multi-tenant business OS
+   161→   161→                </Badge>
+   162→   162→              </motion.div>
+   163→   163→              <motion.h1
+   164→   164→                className="text-balance text-4xl font-bold tracking-tight text-foreground sm:text-5xl lg:text-6xl"
+   165→   165→                initial={{ opacity: 0, y: 30 }}
+   166→   166→                animate={{ opacity: 1, y: 0 }}
+   167→   167→                transition={{ duration: 0.6, delay: 0.1 }}
+   168→   168→              >
+   169→   169→                One platform to run your{" "}
+   170→   170→                <span className="bg-gradient-to-r from-[#0078D4] via-[#5C2D91] to-[#D83B01] bg-clip-text text-transparent">
+   171→   171→                  entire business
+   172→   172→                </span>
+   173→   173→              </motion.h1>
+   174→   174→              <motion.p
+   175→   175→                className="mx-auto mt-6 max-w-2xl text-balance text-lg text-muted-foreground"
+   176→   176→                initial={{ opacity: 0, y: 20 }}
+   177→   177→                animate={{ opacity: 1, y: 0 }}
+   178→   178→                transition={{ duration: 0.6, delay: 0.2 }}
+   179→   179→              >
+   180→   180→                OryxOS unifies HR, ERP, CRM, Projects, and Collaboration in a
+   181→   181→                single secure, AI-driven workspace. Built on scalable
+   182→   182→                microservices for teams of every size.
+   183→   183→              </motion.p>
+   184→   184→              <motion.div
+   185→   185→                className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row"
+   186→   186→                initial={{ opacity: 0, y: 20 }}
+   187→   187→                animate={{ opacity: 1, y: 0 }}
+   188→   188→                transition={{ duration: 0.6, delay: 0.3 }}
+   189→   189→              >
+   190→   190→                <Button
+   191→   191→                  size="lg"
+   192→   192→                  onClick={() => navigate("signup")}
+   193→   193→                  className="w-full rounded-[4px] bg-primary px-7 hover:bg-primary/90 sm:w-auto"
+   194→   194→                >
+   195→   195→                  Get started free
+   196→   196→                  <ArrowRight className="ml-2 h-4 w-4" />
+   197→   197→                </Button>
+   198→   198→                <Button
+   199→   199→                  variant="outline"
+   200→   200→                  size="lg"
+   201→   201→                  onClick={() => navigate("signin")}
+   202→   202→                  className="w-full rounded-[4px] sm:w-auto"
+   203→   203→                >
+   204→   204→                  <Lock className="mr-2 h-4 w-4" />
+   205→   205→                  Live demo
+   206→   206→                </Button>
+   207→   207→              </motion.div>
+   208→   208→              <motion.p
+   209→   209→                className="mt-4 text-xs text-muted-foreground"
+   210→   210→                initial={{ opacity: 0 }}
+   211→   211→                animate={{ opacity: 1 }}
+   212→   212→                transition={{ duration: 0.6, delay: 0.4 }}
+   213→   213→              >
+   214→   214→                No credit card required · 14-day enterprise trial · Cancel anytime
+   215→   215→              </motion.p>
+   216→   216→            </div>
+   217→   217→
+   218→   218→            {/* Floating preview */}
+   219→   219→            <motion.div
+   220→   220→              className="relative mx-auto mt-14 max-w-5xl"
+   221→   221→              initial={{ opacity: 0, y: 40 }}
+   222→   222→              animate={{ opacity: 1, y: 0 }}
+   223→   223→              transition={{ duration: 0.8, delay: 0.5 }}
+   224→   224→            >
+   225→   225→              <div className="overflow-hidden rounded-[4px] border border-border bg-card shadow-2xl ring-1 ring-black/5">
+   226→   226→                <div className="flex items-center gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
+   227→   227→                  <div className="flex gap-1.5">
+   228→   228→                    <div className="h-3 w-3 rounded-full bg-[#FF5F57]" />
+   229→   229→                    <div className="h-3 w-3 rounded-full bg-[#FEBC2E]" />
+   230→   230→                    <div className="h-3 w-3 rounded-full bg-[#28C840]" />
+   231→   231→                  </div>
+   232→   232→                  <div className="mx-auto flex items-center gap-2 rounded-[4px] bg-background px-3 py-1 text-xs text-muted-foreground">
+   233→   233→                    <Globe className="h-3 w-3" />
+   234→   234→                    app.oryxos.com/dashboard
+   235→   235→                  </div>
+   236→   236→                </div>
+   237→   237→                <div className="grid grid-cols-12">
+   238→   238→                  {/* sidebar */}
+   239→   239→                  <div className="col-span-3 hidden border-r border-border bg-sidebar p-3 sm:block">
+   240→   240→                    <div className="space-y-1">
+   241→   241→                      {MODULES.slice(0, 6).map((m) => (
+   242→   242→                        <div
+   243→   243→                          key={m.id}
+   244→   244→                          className="flex items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-sm"
+   245→   245→                          style={{
+   246→   246→                            backgroundColor:
+   247→   247→                              m.id === "overview" ? "var(--sidebar-accent)" : "transparent",
+   248→   248→                            color:
+   249→   249→                              m.id === "overview"
+   250→   250→                                ? "var(--sidebar-accent-foreground)"
+   251→   251→                                : "var(--sidebar-foreground)",
+   252→   252→                          }}
+   253→   253→                        >
+   254→   254→                          <span
+   255→   255→                            className="flex h-6 w-6 items-center justify-center rounded-[4px]"
+   256→   256→                            style={{ backgroundColor: m.color }}
+   257→   257→                          >
+   258→   258→                            {(() => {
+   259→   259→                              const Ic = ICONS[m.icon] || Layers;
+   260→   260→                              return <Ic className="h-3.5 w-3.5 text-white" />;
+   261→   261→                            })()}
+   262→   262→                          </span>
+   263→   263→                          <span className="font-medium">{m.shortLabel}</span>
+   264→   264→                        </div>
+   265→   265→                      ))}
+   266→   266→                    </div>
+   267→   267→                  </div>
+   268→   268→                  {/* content */}
+   269→   269→                  <div className="col-span-12 p-4 sm:col-span-9">
+   270→   270→                    <div className="mb-4 flex items-center justify-between">
+   271→   271→                      <div>
+   272→   272→                        <div className="text-sm font-semibold">Overview</div>
+   273→   273→                        <div className="text-xs text-muted-foreground">
+   274→   274→                          Welcome back, Sarah
+   275→   275→                        </div>
+   276→   276→                      </div>
+   277→   277→                      <div className="flex gap-2">
+   278→   278→                        <div className="h-7 w-7 rounded-[4px] bg-muted" />
+   279→   279→                        <div className="h-7 w-7 rounded-[4px] bg-primary" />
+   280→   280→                      </div>
+   281→   281→                    </div>
+   282→   282→                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+   283→   283→                      {[
+   284→   284→                        { label: "Employees", val: "248", c: "#107C10" },
+   285→   285→                        { label: "Revenue", val: "$1.2M", c: "#0078D4" },
+   286→   286→                        { label: "Projects", val: "32", c: "#5C2D91" },
+   287→   287→                        { label: "Tasks", val: "186", c: "#D83B01" },
+   288→   288→                      ].map((s) => (
+   289→   289→                        <div
+   290→   290→                          key={s.label}
+   291→   291→                          className="rounded-[4px] border border-border bg-card p-3"
+   292→   292→                        >
+   293→   293→                          <div className="flex items-center justify-between">
+   294→   294→                            <span className="text-[11px] text-muted-foreground">
+   295→   295→                              {s.label}
+   296→   296→                            </span>
+   297→   297→                            <span
+   298→   298→                              className="h-2 w-2 rounded-full"
+   299→   299→                              style={{ backgroundColor: s.c }}
+   300→   300→                            />
+   301→   301→                          </div>
+   302→   302→                          <div className="mt-1 text-xl font-bold">{s.val}</div>
+   303→   303→                        </div>
+   304→   304→                      ))}
+   305→   305→                    </div>
+   306→   306→                    <div className="mt-3 grid grid-cols-2 gap-3">
+   307→   307→                      <div className="h-32 rounded-[4px] border border-border bg-card p-3">
+   308→   308→                        <div className="text-[11px] font-medium text-muted-foreground">
+   309→   309→                          Revenue trend
+   310→   310→                        </div>
+   311→   311→                        <div className="mt-2 flex h-20 items-end gap-1.5">
+   312→   312→                          {[40, 65, 50, 80, 70, 95, 85, 100].map((h, i) => (
+   313→   313→                            <div
+   314→   314→                              key={i}
+   315→   315→                              className="flex-1 rounded-t-[2px] bg-primary/80"
+   316→   316→                              style={{ height: `${h}%` }}
+   317→   317→                            />
+   318→   318→                          ))}
+   319→   319→                        </div>
+   320→   320→                      </div>
+   321→   321→                      <div className="h-32 rounded-[4px] border border-border bg-card p-3">
+   322→   322→                        <div className="text-[11px] font-medium text-muted-foreground">
+   323→   323→                          Team activity
+   324→   324→                        </div>
+   325→   325→                        <div className="mt-2 space-y-1.5">
+   326→   326→                          {["Sarah closed a deal", "Ahmed merged PR #284", "Layla updated design"].map(
+   327→   327→                            (t, i) => (
+   328→   328→                              <div
+   329→   329→                                key={i}
+   330→   330→                                className="flex items-center gap-2 text-[10px]"
+   331→   331→                              >
+   332→   332→                                <span className="h-1.5 w-1.5 rounded-full bg-primary" />
+   333→   333→                                <span className="text-muted-foreground">{t}</span>
+   334→   334→                              </div>
+   335→   335→                            )
+   336→   336→                          )}
+   337→   337→                        </div>
+   338→   338→                      </div>
+   339→   339→                    </div>
+   340→   340→                  </div>
+   341→   341→                </div>
+   342→   342→              </div>
+   343→   343→              {/* Floating badges */}
+   344→   344→              <div className="absolute -left-4 top-1/4 hidden animate-pulse rounded-[4px] border border-border bg-card p-2.5 shadow-lg lg:block">
+   345→   345→                <div className="flex items-center gap-2">
+   346→   346→                  <ShieldCheck className="h-4 w-4 text-[#107C10]" />
+   347→   347→                  <span className="text-xs font-medium">SOC 2 + GDPR</span>
+   348→   348→                </div>
+   349→   349→              </div>
+   350→   350→              <div className="absolute -right-4 bottom-1/4 hidden animate-pulse rounded-[4px] border border-border bg-card p-2.5 shadow-lg lg:block">
+   351→   351→                <div className="flex items-center gap-2">
+   352→   352→                  <Zap className="h-4 w-4 text-[#FFB900]" />
+   353→   353→                  <span className="text-xs font-medium">99.99% uptime</span>
+   354→   354→                </div>
+   355→   355→              </div>
+   356→   356→            </motion.div>
+   357→   357→          </div>
+   358→   358→        </section>
+   359→   359→
+   360→   360→        {/* ===== Trusted by ===== */}
+   361→   361→        <section className="border-b border-border bg-muted/30 py-10">
+   362→   362→          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+   363→   363→            <p className="text-center text-xs font-medium uppercase tracking-wider text-muted-foreground">
+   364→   364→              Powering 4,000+ growing businesses worldwide
+   365→   365→            </p>
+   366→   366→            <div className="mt-6 flex flex-wrap items-center justify-center gap-x-10 gap-y-4 opacity-60">
+   367→   367→              {["Quantum Systems", "Horizon Enterprises", "Apex Industries", "Vertex Partners", "BrightWave Inc", "NexaCore"].map(
+   368→   368→                (name) => (
+   369→   369→                  <span
+   370→   370→                    key={name}
+   371→   371→                    className="text-sm font-bold tracking-tight text-foreground"
+   372→   372→                  >
+   373→   373→                    {name}
+   374→   374→                  </span>
+   375→   375→                )
+   376→   376→              )}
+   377→   377→            </div>
+   378→   378→          </div>
+   379→   379→        </section>
+   380→   380→
+   381→   381→        {/* ===== Modules grid ===== */}
+   382→   382→        <section id="modules" className="py-20">
+   383→   383→          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+   384→   384→            <div className="mx-auto max-w-2xl text-center">
+   385→   385→              <Badge
+   386→   386→                variant="secondary"
+   387→   387→                className="mb-4 rounded-[4px] bg-primary/10 text-primary"
+   388→   388→              >
+   389→   389→                Integrated modules
+   390→   390→              </Badge>
+   391→   391→              <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+   392→   392→                Six powerful modules. One source of truth.
+   393→   393→              </h2>
+   394→   394→              <p className="mt-4 text-muted-foreground">
+   395→   395→                Stop juggling disconnected tools. OryxOS connects every part of
+   396→   396→                your operations with shared data and AI intelligence.
+   397→   397→              </p>
+   398→   398→            </div>
+   399→   399→            <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+   400→   400→              {MODULES.filter((m) => m.id !== "overview" && m.id !== "ai-assistant").map(
+   401→   401→                (m, i) => {
+   402→   402→                  const Ic = ICONS[m.icon] || Layers;
+   403→   403→                  return (
+   404→   404→                    <motion.div
+   405→   405→                      key={m.id}
+   406→   406→                      className="group relative overflow-hidden rounded-[4px] border border-border bg-card p-6 transition-all hover:-translate-y-1 hover:shadow-lg"
+   407→   407→                      initial={{ opacity: 0, y: 30 }}
+   408→   408→                      whileInView={{ opacity: 1, y: 0 }}
+   409→   409→                      viewport={{ once: true, margin: "-50px" }}
+   410→   410→                      transition={{ duration: 0.4, delay: i * 0.08 }}
+   411→   411→                    >
+   412→   412→                      <div
+   413→   413→                        className="absolute inset-x-0 top-0 h-1"
+   414→   414→                        style={{ backgroundColor: m.color }}
+   415→   415→                      />
+   416→   416→                      <div
+   417→   417→                        className="flex h-12 w-12 items-center justify-center rounded-[4px] shadow-sm transition-transform group-hover:scale-110"
+   418→   418→                        style={{ backgroundColor: m.color }}
+   419→   419→                      >
+   420→   420→                        <Ic className="h-6 w-6 text-white" />
+   421→   421→                      </div>
+   422→   422→                      <h3 className="mt-4 text-lg font-semibold">{m.label}</h3>
+   423→   423→                      <p className="mt-2 text-sm text-muted-foreground">
+   424→   424→                        {m.description}
+   425→   425→                      </p>
+   426→   426→                      <div className="mt-4 flex flex-wrap gap-1.5">
+   427→   427→                        {moduleFeatures[m.id]?.slice(0, 3).map((f) => (
+   428→   428→                          <span
+   429→   429→                            key={f}
+   430→   430→                            className="rounded-[4px] bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+   431→   431→                          >
+   432→   432→                            {f}
+   433→   433→                          </span>
+   434→   434→                        ))}
+   435→   435→                      </div>
+   436→   436→                      <div className="mt-4 flex items-center gap-1 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
+   437→   437→                        Learn more <ArrowRight className="h-3.5 w-3.5" />
+   438→   438→                      </div>
+   439→   439→                    </motion.div>
+   440→   440→                  );
+   441→   441→                }
+   442→   442→              )}
+   443→   443→              {/* AI Assistant card */}
+   444→   444→              <div className="group relative overflow-hidden rounded-[4px] border border-primary/30 bg-gradient-to-br from-primary/10 to-primary/5 p-6">
+   445→   445→                <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
+   446→   446→                <div className="flex h-12 w-12 items-center justify-center rounded-[4px] bg-primary shadow-sm">
+   447→   447→                  <Sparkles className="h-6 w-6 text-white" />
+   448→   448→                </div>
+   449→   449→                <h3 className="mt-4 text-lg font-semibold">AI Assistant</h3>
+   450→   450→                <p className="mt-2 text-sm text-muted-foreground">
+   451→   451→                  LLM-powered automation, insights & natural-language queries
+   452→   452→                  across every module.
+   453→   453→                </p>
+   454→   454→                <div className="mt-4 flex flex-wrap gap-1.5">
+   455→   455→                  {["Smart summaries", "Auto-reports", "Chat ops"].map((f) => (
+   456→   456→                    <span
+   457→   457→                      key={f}
+   458→   458→                      className="rounded-[4px] bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
+   459→   459→                    >
+   460→   460→                      {f}
+   461→   461→                    </span>
+   462→   462→                  ))}
+   463→   463→                </div>
+   464→   464→                <div className="mt-4 flex items-center gap-1 text-sm font-medium text-primary opacity-0 transition-opacity group-hover:opacity-100">
+   465→   465→                  Meet your copilot <ArrowRight className="h-3.5 w-3.5" />
+   466→   466→                </div>
+   467→   467→              </div>
+   468→   468→            </div>
+   469→   469→          </div>
+   470→   470→        </section>
+   471→   471→
+   472→   472→        {/* ===== Features split ===== */}
+   473→   473→        <section id="features" className="border-y border-border bg-muted/30 py-20">
+   474→   474→          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+   475→   475→            <div className="grid items-center gap-12 lg:grid-cols-2">
+   476→   476→              <div>
+   477→   477→                <Badge className="mb-4 rounded-[4px] bg-[#107C10]/10 text-[#107C10]">
+   478→   478→                  Enterprise-grade
+   479→   479→                </Badge>
+   480→   480→                <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+   481→   481→                  Built for scale, secured by design
+   482→   482→                </h2>
+   483→   483→                <p className="mt-4 text-muted-foreground">
+   484→   484→                  From scrappy startups to global enterprises, OryxOS adapts to
+   485→   485→                  your scale with microservices architecture, role-based access,
+   486→   486→                  and multi-region cloud infrastructure.
+   487→   487→                </p>
+   488→   488→                <div className="mt-8 space-y-4">
+   489→   489→                  {[
+   490→   490→                    { icon: ShieldCheck, color: "#107C10", title: "Bank-grade security", desc: "SOC 2 Type II, GDPR, end-to-end encryption, SSO/SAML" },
+   491→   491→                    { icon: Cloud, color: "#0078D4", title: "Cloud-native & scalable", desc: "Auto-scaling microservices on AWS, 99.99% SLA" },
+   492→   492→                    { icon: Building2, color: "#5C2D91", title: "True multi-tenancy", desc: "Isolated tenant data, custom domains, per-tenant configs" },
+   493→   493→                    { icon: Cpu, color: "#D83B01", title: "AI automation", desc: "LLM copilots, smart workflows, predictive insights" },
+   494→   494→                  ].map((f) => (
+   495→   495→                    <div key={f.title} className="flex gap-4">
+   496→   496→                      <div
+   497→   497→                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px]"
+   498→   498→                        style={{ backgroundColor: `${f.color}15` }}
+   499→   499→                      >
+   500→   500→                        <f.icon className="h-5 w-5" style={{ color: f.color }} />
+   501→   501→                      </div>
+   502→   502→                      <div>
+   503→   503→                        <div className="font-semibold">{f.title}</div>
+   504→   504→                        <div className="text-sm text-muted-foreground">{f.desc}</div>
+   505→   505→                      </div>
+   506→   506→                    </div>
+   507→   507→                  ))}
+   508→   508→                </div>
+   509→   509→              </div>
+   510→   510→              <div className="relative">
+   511→   511→                <div className="overflow-hidden rounded-[4px] border border-border bg-card shadow-xl">
+   512→   512→                  <div className="border-b border-border bg-gradient-to-r from-primary/10 to-transparent p-5">
+   513→   513→                    <div className="flex items-center gap-2">
+   514→   514→                      <Server className="h-4 w-4 text-primary" />
+   515→   515→                      <span className="text-sm font-semibold">Microservices architecture</span>
+   516→   516→                    </div>
+   517→   517→                  </div>
+   518→   518→                  <div className="space-y-2 p-5">
+   519→   519→                    {[
+   520→   520→                      { name: "API Gateway", status: "operational", ms: "12ms" },
+   521→   521→                      { name: "Auth Service", status: "operational", ms: "8ms" },
+   522→   522→                      { name: "HR Microservice", status: "operational", ms: "24ms" },
+   523→   523→                      { name: "CRM Microservice", status: "operational", ms: "31ms" },
+   524→   524→                      { name: "Notification Service", status: "operational", ms: "5ms" },
+   525→   525→                      { name: "Messaging Service", status: "operational", ms: "18ms" },
+   526→   526→                      { name: "AI Inference", status: "operational", ms: "142ms" },
+   527→   527→                    ].map((s) => (
+   528→   528→                      <div
+   529→   529→                        key={s.name}
+   530→   530→                        className="flex items-center justify-between rounded-[4px] border border-border bg-background px-3 py-2"
+   531→   531→                      >
+   532→   532→                        <div className="flex items-center gap-2">
+   533→   533→                          <span className="h-2 w-2 rounded-full bg-[#107C10]" />
+   534→   534→                          <span className="text-sm font-medium">{s.name}</span>
+   535→   535→                        </div>
+   536→   536→                        <div className="flex items-center gap-3">
+   537→   537→                          <span className="text-xs text-muted-foreground">{s.ms}</span>
+   538→   538→                          <Badge
+   539→   539→                            variant="secondary"
+   540→   540→                            className="rounded-[4px] bg-[#107C10]/10 text-[10px] text-[#107C10]"
+   541→   541→                          >
+   542→   542→                            online
+   543→   543→                          </Badge>
+   544→   544→                        </div>
+   545→   545→                      </div>
+   546→   546→                    ))}
+   547→   547→                  </div>
+   548→   548→                </div>
+   549→   549→              </div>
+   550→   550→            </div>
+   551→   551→          </div>
+   552→   552→        </section>
+   553→   553→
+   554→   554→        {/* ===== Stats ===== */}
+   555→   555→        <section id="platform" className="py-20">
+   556→   556→          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+   557→   557→            <div className="grid gap-8 text-center sm:grid-cols-2 lg:grid-cols-4">
+   558→   558→              {[
+   559→   559→                { val: "4,000+", label: "Organizations", icon: Building2, color: "#0078D4" },
+   560→   560→                { val: "1.2M+", label: "Daily operations", icon: Workflow, color: "#107C10" },
+   561→   561→                { val: "99.99%", label: "Uptime SLA", icon: TrendingUp, color: "#5C2D91" },
+   562→   562→                { val: "180+", label: "Countries served", icon: Globe, color: "#D83B01" },
+   563→   563→              ].map((s) => (
+   564→   564→                <div key={s.label} className="rounded-[4px] border border-border bg-card p-6">
+   565→   565→                  <s.icon className="mx-auto h-7 w-7" style={{ color: s.color }} />
+   566→   566→                  <div className="mt-3 text-3xl font-bold">{s.val}</div>
+   567→   567→                  <div className="mt-1 text-sm text-muted-foreground">{s.label}</div>
+   568→   568→                </div>
+   569→   569→              ))}
+   570→   570→            </div>
+   571→   571→          </div>
+   572→   572→        </section>
+   573→   573→
+   574→   574→        {/* ===== Testimonials ===== */}
+   575→   575→        <section className="border-y border-border bg-muted/30 py-20">
+   576→   576→          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+   577→   577→            <div className="mx-auto max-w-2xl text-center">
+   578→   578→              <Badge className="mb-4 rounded-[4px] bg-[#5C2D91]/10 text-[#5C2D91]">
+   579→   579→                Customer Stories
+   580→   580→              </Badge>
+   581→   581→              <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+   582→   582→                Loved by teams worldwide
+   583→   583→              </h2>
+   584→   584→              <p className="mt-4 text-muted-foreground">
+   585→   585→                See what business leaders say about running their operations on OryxOS.
+   586→   586→              </p>
+   587→   587→            </div>
+   588→   588→            <div className="mt-12 grid gap-5 md:grid-cols-3">
+   589→   589→              {[
+   590→   590→                {
+   591→   591→                  quote: "OryxOS replaced six separate tools. Our team finally has one source of truth — onboarding took a single afternoon.",
+   592→   592→                  name: "Jamie Kowalski",
+   593→   593→                  role: "COO, Horizon Enterprises",
+   594→   594→                  initials: "JK",
+   595→   595→                  color: "#0078D4",
+   596→   596→                  rating: 5,
+   597→   597→                },
+   598→   598→                {
+   599→   599→                  quote: "The AI Assistant alone saves me 3 hours a week. It summarizes our pipeline and flags at-risk deals automatically.",
+   600→   600→                  name: "Sofia Martinez",
+   601→   601→                  role: "VP Sales, BrightWave Inc",
+   602→   602→                  initials: "SM",
+   603→   603→                  color: "#D83B01",
+   604→   604→                  rating: 5,
+   605→   605→                },
+   606→   606→                {
+   607→   607→                  quote: "We scaled from 50 to 500 employees without changing systems. The multi-tenant architecture just works.",
+   608→   608→                  name: "Liam Chen",
+   609→   609→                  role: "CTO, NexaCore",
+   610→   610→                  initials: "LC",
+   611→   611→                  color: "#107C10",
+   612→   612→                  rating: 5,
+   613→   613→                },
+   614→   614→              ].map((t) => (
+   615→   615→                <div
+   616→   616→                  key={t.name}
+   617→   617→                  className="rounded-[4px] border border-border bg-card p-6 shadow-sm transition-all hover:shadow-md"
+   618→   618→                >
+   619→   619→                  {/* Stars */}
+   620→   620→                  <div className="flex gap-0.5">
+   621→   621→                    {[...Array(t.rating)].map((_, i) => (
+   622→   622→                      <svg key={i} className="h-4 w-4 fill-[#FFB900]" viewBox="0 0 20 20">
+   623→   623→                        <path d="M10 1l2.6 6.3 6.8.5-5.2 4.4 1.6 6.6L10 15.4 4.2 18.8l1.6-6.6L.6 7.8l6.8-.5L10 1z" />
+   624→   624→                      </svg>
+   625→   625→                    ))}
+   626→   626→                  </div>
+   627→   627→                  {/* Quote */}
+   628→   628→                  <p className="mt-4 text-sm leading-relaxed text-foreground">
+   629→   629→                    "{t.quote}"
+   630→   630→                  </p>
+   631→   631→                  {/* Author */}
+   632→   632→                  <div className="mt-5 flex items-center gap-3 border-t border-border pt-4">
+   633→   633→                    <div
+   634→   634→                      className="flex h-10 w-10 items-center justify-center rounded-[4px] text-sm font-bold text-white"
+   635→   635→                      style={{ backgroundColor: t.color }}
+   636→   636→                    >
+   637→   637→                      {t.initials}
+   638→   638→                    </div>
+   639→   639→                    <div>
+   640→   640→                      <div className="text-sm font-semibold">{t.name}</div>
+   641→   641→                      <div className="text-xs text-muted-foreground">{t.role}</div>
+   642→   642→                    </div>
+   643→   643→                  </div>
+   644→   644→                </div>
+   645→   645→              ))}
+   646→   646→            </div>
+   647→   647→          </div>
+   648→   648→        </section>
+   649→   649→
+   650→   650→        {/* ===== FAQ ===== */}
+   651→   651→        <section className="py-20">
+   652→   652→          <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+   653→   653→            <div className="text-center">
+   654→   654→              <Badge className="mb-4 rounded-[4px] bg-[#0078D4]/10 text-[#0078D4]">
+   655→   655→                FAQ
+   656→   656→              </Badge>
+   657→   657→              <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+   658→   658→                Frequently asked questions
+   659→   659→              </h2>
+   660→   660→              <p className="mt-4 text-muted-foreground">
+   661→   661→                Everything you need to know about OryxOS before getting started.
+   662→   662→              </p>
+   663→   663→            </div>
+   664→   664→            <div className="mt-10 space-y-3">
+   665→   665→              {[
+   666→   666→                {
+   667→   667→                  q: "How is OryxOS different from other business tools?",
+   668→   668→                  a: "OryxOS unifies HR, ERP, CRM, Projects, Collaboration, Finance, and AI into a single platform with shared data. Instead of juggling 6+ disconnected tools, your team works from one source of truth with cross-module automation.",
+   669→   669→                },
+   670→   670→                {
+   671→   671→                  q: "Is my data secure?",
+   672→   672→                  a: "Yes. We're SOC 2 Type II certified and GDPR compliant. All data is encrypted in transit and at rest. Each tenant's data is fully isolated, and we support SSO/SAML for enterprise plans.",
+   673→   673→                },
+   674→   674→                {
+   675→   675→                  q: "Can I migrate from my existing tools?",
+   676→   676→                  a: "Absolutely. We offer free migration assistance from popular tools (Salesforce, HubSpot, BambooHR, Asana, Slack, QuickBooks). Our team handles the data import and mapping for you.",
+   677→   677→                },
+   678→   678→                {
+   679→   679→                  q: "How does the AI Assistant work?",
+   680→   680→                  a: "Our AI Assistant is powered by GLM-4 and has context-aware access to your workspace data. You can ask it to summarize tasks, analyze pipelines, generate reports, and draft communications — all through natural language.",
+   681→   681→                },
+   682→   682→                {
+   683→   683→                  q: "What's included in the free trial?",
+   684→   684→                  a: "The 14-day trial includes full access to all modules, unlimited users, and 50GB storage. No credit card required. You can invite your entire team and explore every feature.",
+   685→   685→                },
+   686→   686→                {
+   687→   687→                  q: "Do you offer on-premise deployment?",
+   688→   688→                  a: "Yes, Enterprise plans support on-premise or private cloud deployment. Contact our sales team to discuss your infrastructure requirements and compliance needs.",
+   689→   689→                },
+   690→   690→              ].map((faq, i) => (
+   691→   691→                <details
+   692→   692→                  key={i}
+   693→   693→                  className="group rounded-[4px] border border-border bg-card p-4 transition-colors hover:border-primary/30"
+   694→   694→                >
+   695→   695→                  <summary className="flex cursor-pointer items-center justify-between gap-3 list-none">
+   696→   696→                    <span className="text-sm font-semibold">{faq.q}</span>
+   697→   697→                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+   698→   698→                  </summary>
+   699→   699→                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+   700→   700→                    {faq.a}
+   701→   701→                  </p>
+   702→   702→                </details>
+   703→   703→              ))}
+   704→   704→            </div>
+   705→   705→            <div className="mt-8 text-center">
+   706→   706→              <p className="text-sm text-muted-foreground">
+   707→   707→                Still have questions?{" "}
+   708→   708→                <a href="#" className="font-medium text-primary hover:underline">
+   709→   709→                  Talk to our team →
+   710→   710→                </a>
+   711→   711→              </p>
+   712→   712→            </div>
+   713→   713→          </div>
+   714→   714→        </section>
+   715→   715→
+   716→   716→        {/* ===== Pricing ===== */}
+   717→   717→        <section id="pricing" className="border-y border-border bg-muted/30 py-20">
+   718→   718→          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+   719→   719→            <div className="mx-auto max-w-2xl text-center">
+   720→   720→              <Badge className="mb-4 rounded-[4px] bg-primary/10 text-primary">Pricing</Badge>
+   721→   721→              <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+   722→   722→                Simple, transparent pricing
+   723→   723→              </h2>
+   724→   724→              <p className="mt-4 text-muted-foreground">
+   725→   725→                Start free, scale as you grow. No hidden fees, cancel anytime.
+   726→   726→              </p>
+   727→   727→            </div>
+   728→   728→            <div className="mt-12 grid gap-6 lg:grid-cols-3">
+   729→   729→              {[
+   730→   730→                {
+   731→   731→                  name: "Starter",
+   732→   732→                  price: "$0",
+   733→   733→                  period: "/mo",
+   734→   734→                  desc: "For small teams getting started",
+   735→   735→                  color: "#605E5C",
+   736→   736→                  features: ["Up to 5 users", "Core modules", "1 GB storage", "Community support", "Basic analytics"],
+   737→   737→                  cta: "Start free",
+   738→   738→                  highlight: false,
+   739→   739→                },
+   740→   740→                {
+   741→   741→                  name: "Growth",
+   742→   742→                  price: "$29",
+   743→   743→                  period: "/user/mo",
+   744→   744→                  desc: "For growing businesses",
+   745→   745→                  color: "#0078D4",
+   746→   746→                  features: ["Up to 100 users", "All modules", "50 GB storage", "Priority support", "Advanced analytics", "AI assistant", "API access"],
+   747→   747→                  cta: "Start 14-day trial",
+   748→   748→                  highlight: true,
+   749→   749→                },
+   750→   750→                {
+   751→   751→                  name: "Enterprise",
+   752→   752→                  price: "Custom",
+   753→   753→                  period: "",
+   754→   754→                  desc: "For large organizations",
+   755→   755→                  color: "#5C2D91",
+   756→   756→                  features: ["Unlimited users", "Custom modules", "Unlimited storage", "Dedicated support", "SSO/SAML", "On-premise option", "SLA 99.99%", "Audit logs"],
+   757→   757→                  cta: "Contact sales",
+   758→   758→                  highlight: false,
+   759→   759→                },
+   760→   760→              ].map((p) => (
+   761→   761→                <div
+   762→   762→                  key={p.name}
+   763→   763→                  className={`relative rounded-[4px] border bg-card p-6 ${
+   764→   764→                    p.highlight
+   765→   765→                      ? "border-primary shadow-xl ring-2 ring-primary/20"
+   766→   766→                      : "border-border"
+   767→   767→                  }`}
+   768→   768→                >
+   769→   769→                  {p.highlight && (
+   770→   770→                    <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-[4px] bg-primary px-3 py-1 text-[11px]">
+   771→   771→                      Most popular
+   772→   772→                    </Badge>
+   773→   773→                  )}
+   774→   774→                  <div className="flex items-center gap-2">
+   775→   775→                    <span
+   776→   776→                      className="h-3 w-3 rounded-full"
+   777→   777→                      style={{ backgroundColor: p.color }}
+   778→   778→                    />
+   779→   779→                    <span className="font-semibold">{p.name}</span>
+   780→   780→                  </div>
+   781→   781→                  <div className="mt-4 flex items-baseline gap-1">
+   782→   782→                    <span className="text-4xl font-bold">{p.price}</span>
+   783→   783→                    <span className="text-sm text-muted-foreground">{p.period}</span>
+   784→   784→                  </div>
+   785→   785→                  <p className="mt-2 text-sm text-muted-foreground">{p.desc}</p>
+   786→   786→                  <Button
+   787→   787→                    className={`mt-5 w-full rounded-[4px] ${
+   788→   788→                      p.highlight ? "bg-primary hover:bg-primary/90" : ""
+   789→   789→                    }`}
+   790→   790→                    variant={p.highlight ? "default" : "outline"}
+   791→   791→                    onClick={() => navigate("signup")}
+   792→   792→                  >
+   793→   793→                    {p.cta}
+   794→   794→                  </Button>
+   795→   795→                  <div className="mt-6 space-y-2.5">
+   796→   796→                    {p.features.map((f) => (
+   797→   797→                      <div key={f} className="flex items-center gap-2 text-sm">
+   798→   798→                        <Check className="h-4 w-4 shrink-0 text-[#107C10]" />
+   799→   799→                        <span>{f}</span>
+   800→   800→                      </div>
+   801→   801→                    ))}
+   802→   802→                  </div>
+   803→   803→                </div>
+   804→   804→              ))}
+   805→   805→            </div>
+   806→   806→          </div>
+   807→   807→        </section>
+   808→   808→
+   809→   809→        {/* ===== Enterprise CTA ===== */}
+   810→   810→        <section id="enterprise" className="py-20">
+   811→   811→          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+   812→   812→            <div className="relative overflow-hidden rounded-[4px] border border-border bg-gradient-to-br from-[#0078D4] to-[#005a9e] p-8 text-white sm:p-12">
+   813→   813→              <div className="absolute inset-0 bg-grid-pattern opacity-10" />
+   814→   814→              <div className="relative grid gap-8 lg:grid-cols-2 lg:items-center">
+   815→   815→                <div>
+   816→   816→                  <Badge className="mb-4 rounded-[4px] bg-white/20 text-white">
+   817→   817→                    Enterprise
+   818→   818→                  </Badge>
+   819→   819→                  <h2 className="text-balance text-3xl font-bold sm:text-4xl">
+   820→   820→                    Ready to transform your business?
+   821→   821→                  </h2>
+   822→   822→                  <p className="mt-4 text-white/90">
+   823→   823→                    Join thousands of organizations running on OryxOS. Deploy in
+   824→   824→                    minutes, scale with confidence, and let AI do the heavy
+   825→   825→                    lifting.
+   826→   826→                  </p>
+   827→   827→                  <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+   828→   828→                    <Button
+   829→   829→                      size="lg"
+   830→   830→                      onClick={() => navigate("signup")}
+   831→   831→                      className="rounded-[4px] bg-white text-primary hover:bg-white/90"
+   832→   832→                    >
+   833→   833→                      Start free trial
+   834→   834→                      <ArrowRight className="ml-2 h-4 w-4" />
+   835→   835→                    </Button>
+   836→   836→                    <Button
+   837→   837→                      size="lg"
+   838→   838→                      variant="outline"
+   839→   839→                      className="rounded-[4px] border-white/40 bg-transparent text-white hover:bg-white/10"
+   840→   840→                    >
+   841→   841→                      Book a demo
+   842→   842→                    </Button>
+   843→   843→                  </div>
+   844→   844→                </div>
+   845→   845→                <div className="grid grid-cols-2 gap-3">
+   846→   846→                  {[
+   847→   847→                    { icon: ShieldCheck, label: "SOC 2 Type II", desc: "Certified" },
+   848→   848→                    { icon: Plug, label: "100+ integrations", desc: "Native + API" },
+   849→   849→                    { icon: Layers, label: "White-label", desc: "Available" },
+   850→   850→                    { icon: Globe, label: "Multi-region", desc: "AWS global" },
+   851→   851→                  ].map((f) => (
+   852→   852→                    <div
+   853→   853→                      key={f.label}
+   854→   854→                      className="rounded-[4px] bg-white/10 p-4 backdrop-blur"
+   855→   855→                    >
+   856→   856→                      <f.icon className="h-5 w-5" />
+   857→   857→                      <div className="mt-2 text-sm font-semibold">{f.label}</div>
+   858→   858→                      <div className="text-xs text-white/80">{f.desc}</div>
+   859→   859→                    </div>
+   860→   860→                  ))}
+   861→   861→                </div>
+   862→   862→              </div>
+   863→   863→            </div>
+   864→   864→          </div>
+   865→   865→        </section>
+   866→   866→      </main>
+   867→   867→
+   868→   868→      {/* ===== Footer ===== */}
+   869→   869→      <footer className="border-t border-border bg-muted/30">
+   870→   870→        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+   871→   871→          <div className="grid gap-8 md:grid-cols-5">
+   872→   872→            <div className="md:col-span-2">
+   873→   873→              <OryxLogo />
+   874→   874→              <p className="mt-4 max-w-xs text-sm text-muted-foreground">
+   875→   875→                The all-in-one business operating platform. Unify your teams,
+   876→   876→                data, and workflows in one secure, AI-driven workspace.
+   877→   877→              </p>
+   878→   878→              <div className="mt-4 flex gap-2">
+   879→   879→                {["Globe", "Twitter", "Linkedin", "Github"].map((s) => (
+   880→   880→                  <div
+   881→   881→                    key={s}
+   882→   882→                    className="flex h-8 w-8 items-center justify-center rounded-[4px] border border-border bg-card text-muted-foreground transition-colors hover:text-primary"
+   883→   883→                  >
+   884→   884→                    <Icon name={s} className="h-4 w-4" />
+   885→   885→                  </div>
+   886→   886→                ))}
+   887→   887→              </div>
+   888→   888→            </div>
+   889→   889→            {[
+   890→   890→              { title: "Platform", links: ["Overview", "Modules", "AI Assistant", "Integrations", "API"] },
+   891→   891→              { title: "Company", links: ["About", "Careers", "Blog", "Customers", "Partners"] },
+   892→   892→              { title: "Resources", links: ["Documentation", "Help Center", "Status", "Security", "Contact"] },
+   893→   893→            ].map((col) => (
+   894→   894→              <div key={col.title}>
+   895→   895→                <h4 className="text-sm font-semibold">{col.title}</h4>
+   896→   896→                <ul className="mt-3 space-y-2">
+   897→   897→                  {col.links.map((l) => (
+   898→   898→                    <li key={l}>
+   899→   899→                      <a
+   900→   900→                        href="#"
+   901→   901→                        className="text-sm text-muted-foreground transition-colors hover:text-primary"
+   902→   902→                      >
+   903→   903→                        {l}
+   904→   904→                      </a>
+   905→   905→                    </li>
+   906→   906→                  ))}
+   907→   907→                </ul>
+   908→   908→              </div>
+   909→   909→            ))}
+   910→   910→          </div>
+   911→   911→          <div className="mt-10 flex flex-col items-center justify-between gap-4 border-t border-border pt-6 sm:flex-row">
+   912→   912→            <p className="text-xs text-muted-foreground">
+   913→   913→              © 2025 OryxOS. All rights reserved. Built with scalable microservices.
+   914→   914→            </p>
+   915→   915→            <div className="flex gap-4 text-xs text-muted-foreground">
+   916→   916→              <a href="#" className="hover:text-primary">Privacy</a>
+   917→   917→              <a href="#" className="hover:text-primary">Terms</a>
+   918→   918→              <a href="#" className="hover:text-primary">Cookies</a>
+   919→   919→              <a href="#" className="hover:text-primary">SLA</a>
+   920→   920→            </div>
+   921→   921→          </div>
+   922→   922→        </div>
+   923→   923→      </footer>
+   924→   924→    </div>
+   925→   925→  );
+   926→   926→}
+   927→   927→
+   928→   928→const moduleFeatures: Record<string, string[]> = {
+   929→   929→  hr: ["Employee records", "Attendance", "Leave management", "Payroll", "Org charts"],
+   930→   930→  crm: ["Lead pipeline", "Deal tracking", "Customer 360", "Activities", "Forecasting"],
+   931→   931→  erp: ["Product catalog", "Inventory", "Sales orders", "Suppliers", "Reorder alerts"],
+   932→   932→  projects: ["Kanban boards", "Sprints", "Milestones", "Time tracking", "Gantt"],
+   933→   933→  collaboration: ["Channels", "Direct messages", "File sharing", "Threaded replies"],
+   934→   934→};
+   935→   935→

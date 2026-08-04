@@ -1,0 +1,685 @@
+     1→     1→"use client";
+     2→     2→
+     3→     3→import { useEffect, useState } from "react";
+     4→     4→import { useAppStore } from "@/stores/app-store";
+     5→     5→import { api } from "@/lib/api-client";
+     6→     6→import { OryxLogo } from "@/components/oryxos/shared/oryx-logo";
+     7→     7→import { Icon } from "@/components/oryxos/shared/icon";
+     8→     8→import { Button } from "@/components/ui/button";
+     9→     9→import { Input } from "@/components/ui/input";
+    10→    10→import { Badge } from "@/components/ui/badge";
+    11→    11→import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+    12→    12→import {
+    13→    13→  DropdownMenu,
+    14→    14→  DropdownMenuContent,
+    15→    15→  DropdownMenuItem,
+    16→    16→  DropdownMenuLabel,
+    17→    17→  DropdownMenuSeparator,
+    18→    18→  DropdownMenuTrigger,
+    19→    19→} from "@/components/ui/dropdown-menu";
+    20→    20→import {
+    21→    21→  Sheet,
+    22→    22→  SheetContent,
+    23→    23→  SheetTrigger,
+    24→    24→} from "@/components/ui/sheet";
+    25→    25→import {
+    26→    26→  MODULES,
+    27→    27→  OFFICE_ACCENTS,
+    28→    28→  PLAN_LABELS,
+    29→    29→} from "@/lib/modules";
+    30→    30→import {
+    31→    31→  LayoutDashboard,
+    32→    32→  Users,
+    33→    33→  Contact,
+    34→    34→  Package,
+    35→    35→  KanbanSquare,
+    36→    36→  MessagesSquare,
+    37→    37→  Sparkles,
+    38→    38→  Settings,
+    39→    39→  Search,
+    40→    40→  Bell,
+    41→    41→  Menu,
+    42→    42→  PanelLeftClose,
+    43→    43→  PanelLeft,
+    44→    44→  LogOut,
+    45→    45→  User as UserIcon,
+    46→    46→  Building2,
+    47→    47→  Moon,
+    48→    48→  Sun,
+    49→    49→  HelpCircle,
+    50→    50→  ChevronDown,
+    51→    51→  Command,
+    52→    52→  Shield,
+    53→    53→  Crown,
+    54→    54→  Plus,
+    55→    55→  Zap,
+    56→    56→} from "lucide-react";
+    57→    57→import { useTheme } from "next-themes";
+    58→    58→import { toast } from "sonner";
+    59→    59→import { OverviewModule } from "@/components/oryxos/modules/overview-module";
+    60→    60→import { HrModule } from "@/components/oryxos/modules/hr-module";
+    61→    61→import { CrmModule } from "@/components/oryxos/modules/crm-module";
+    62→    62→import { ErpModule } from "@/components/oryxos/modules/erp-module";
+    63→    63→import { ProjectsModule } from "@/components/oryxos/modules/projects-module";
+    64→    64→import { CollaborationModule } from "@/components/oryxos/modules/collaboration-module";
+    65→    65→import { AiAssistantModule } from "@/components/oryxos/modules/ai-assistant-module";
+    66→    66→import { SettingsModule } from "@/components/oryxos/modules/settings-module";
+    67→    67→import { FinanceModule } from "@/components/oryxos/modules/finance-module";
+    68→    68→import { CalendarModule } from "@/components/oryxos/modules/calendar-module";
+    69→    69→import { ReportsModule } from "@/components/oryxos/modules/reports-module";
+    70→    70→import { GoalsModule } from "@/components/oryxos/modules/goals-module";
+    71→    71→import { KnowledgeModule } from "@/components/oryxos/modules/knowledge-module";
+    72→    72→import { ActivityModule } from "@/components/oryxos/modules/activity-module";
+    73→    73→import { PulseModule } from "@/components/oryxos/modules/pulse-module";
+    74→    74→import { AutomationModule } from "@/components/oryxos/modules/automation-module";
+    75→    75→import { DirectoryModule } from "@/components/oryxos/modules/directory-module";
+    76→    76→import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
+    77→    77→import { OnboardingWizard } from "@/components/oryxos/onboarding/onboarding-wizard";
+    78→    78→import { Wallet, CalendarDays, BarChart3, Target, BookOpen, Activity, Gauge, Workflow } from "lucide-react";
+    79→    79→
+    80→    80→const ICON_MAP: Record<string, any> = {
+    81→    81→  LayoutDashboard,
+    82→    82→  Users,
+    83→    83→  Contact,
+    84→    84→  Package,
+    85→    85→  KanbanSquare,
+    86→    86→  MessagesSquare,
+    87→    87→  Sparkles,
+    88→    88→  Wallet,
+    89→    89→  CalendarDays,
+    90→    90→  BarChart3,
+    91→    91→  Target,
+    92→    92→  BookOpen,
+    93→    93→  Activity,
+    94→    94→  Gauge,
+    95→    95→  Workflow,
+    96→    96→};
+    97→    97→
+    98→    98→export function DashboardShell() {
+    99→    99→  const {
+   100→   100→    user,
+   101→   101→    module,
+   102→   102→    setModule,
+   103→   103→    navigate,
+   104→   104→    sidebarCollapsed,
+   105→   105→    toggleSidebar,
+   106→   106→    setUser,
+   107→   107→    commandOpen,
+   108→   108→    setCommandOpen,
+   109→   109→  } = useAppStore();
+   110→   110→  const { theme, setTheme } = useTheme();
+   111→   111→  const [mobileOpen, setMobileOpen] = useState(false);
+   112→   112→  const [notifOpen, setNotifOpen] = useState(false);
+   113→   113→  const [notifications, setNotifications] = useState<any[]>([]);
+   114→   114→  const [showOnboarding, setShowOnboarding] = useState(false);
+   115→   115→
+   116→   116→  // Show onboarding wizard for new users (not yet onboarded)
+   117→   117→  useEffect(() => {
+   118→   118→    if (user && !(user as any).onboarded) {
+   119→   119→      const dismissed = typeof window !== "undefined" && localStorage.getItem("oryxos-onboarded");
+   120→   120→      if (!dismissed) {
+   121→   121→        setShowOnboarding(true);
+   122→   122→      }
+   123→   123→    }
+   124→   124→  }, [user]);
+   125→   125→
+   126→   126→  // Cmd/Ctrl+K to open command palette
+   127→   127→  useEffect(() => {
+   128→   128→    const handler = (e: KeyboardEvent) => {
+   129→   129→      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+   130→   130→        e.preventDefault();
+   131→   131→        setCommandOpen(true);
+   132→   132→      }
+   133→   133→    };
+   134→   134→    window.addEventListener("keydown", handler);
+   135→   135→    return () => window.removeEventListener("keydown", handler);
+   136→   136→  }, [setCommandOpen]);
+   137→   137→
+   138→   138→  useEffect(() => {
+   139→   139→    api.get("/api/notifications").then((d) => setNotifications(d.items || [])).catch(() => {});
+   140→   140→  }, []);
+   141→   141→
+   142→   142→  const unread = notifications.filter((n) => !n.read).length;
+   143→   143→  const plan = PLAN_LABELS[(user as any)?.plan || "starter"] || PLAN_LABELS.starter;
+   144→   144→
+   145→   145→  const handleLogout = async () => {
+   146→   146→    try {
+   147→   147→      await api.post("/api/auth/signout");
+   148→   148→    } catch {}
+   149→   149→    setUser(null);
+   150→   150→    navigate("landing");
+   151→   151→    toast.success("Signed out successfully");
+   152→   152→  };
+   153→   153→
+   154→   154→  const navItems = MODULES;
+   155→   155→
+   156→   156→  const renderModule = () => {
+   157→   157→    switch (module) {
+   158→   158→      case "overview":
+   159→   159→        return <OverviewModule />;
+   160→   160→      case "hr":
+   161→   161→        return <HrModule />;
+   162→   162→      case "crm":
+   163→   163→        return <CrmModule />;
+   164→   164→      case "erp":
+   165→   165→        return <ErpModule />;
+   166→   166→      case "projects":
+   167→   167→        return <ProjectsModule />;
+   168→   168→      case "collaboration":
+   169→   169→        return <CollaborationModule />;
+   170→   170→      case "finance":
+   171→   171→        return <FinanceModule />;
+   172→   172→      case "calendar":
+   173→   173→        return <CalendarModule />;
+   174→   174→      case "reports":
+   175→   175→        return <ReportsModule />;
+   176→   176→      case "goals":
+   177→   177→        return <GoalsModule />;
+   178→   178→      case "knowledge":
+   179→   179→        return <KnowledgeModule />;
+   180→   180→      case "activity":
+   181→   181→        return <ActivityModule />;
+   182→   182→      case "pulse":
+   183→   183→        return <PulseModule />;
+   184→   184→      case "automation":
+   185→   185→        return <AutomationModule />;
+   186→   186→      case "directory":
+   187→   187→        return <DirectoryModule />;
+   188→   188→      case "ai-assistant":
+   189→   189→        return <AiAssistantModule />;
+   190→   190→      case "settings":
+   191→   191→        return <SettingsModule />;
+   192→   192→      default:
+   193→   193→        return <OverviewModule />;
+   194→   194→    }
+   195→   195→  };
+   196→   196→
+   197→   197→  const currentModule = MODULES.find((m) => m.id === module) || MODULES[0];
+   198→   198→
+   199→   199→  const initials = (user?.name || "U")
+   200→   200→    .split(" ")
+   201→   201→    .map((p) => p[0])
+   202→   202→    .slice(0, 2)
+   203→   203→    .join("")
+   204→   204→    .toUpperCase();
+   205→   205→
+   206→   206→  return (
+   207→   207→    <div className="flex h-screen flex-col bg-background overflow-hidden">
+   208→   208→      {/* ===== Top bar ===== */}
+   209→   209→      <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-card px-3">
+   210→   210→        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+   211→   211→          <SheetTrigger asChild>
+   212→   212→            <Button variant="ghost" size="icon" className="rounded-[4px] lg:hidden">
+   213→   213→              <Menu className="h-5 w-5" />
+   214→   214→            </Button>
+   215→   215→          </SheetTrigger>
+   216→   216→          <SheetContent side="left" className="w-64 p-0">
+   217→   217→            <SidebarContent
+   218→   218→              navItems={navItems}
+   219→   219→              module={module}
+   220→   220→              setModule={(m) => {
+   221→   221→                setModule(m);
+   222→   222→                setMobileOpen(false);
+   223→   223→              }}
+   224→   224→              user={user}
+   225→   225→              plan={plan}
+   226→   226→              onNavigateCpanel={() => {
+   227→   227→                navigate("cpanel");
+   228→   228→                setMobileOpen(false);
+   229→   229→              }}
+   230→   230→            />
+   231→   231→          </SheetContent>
+   232→   232→        </Sheet>
+   233→   233→
+   234→   234→        <button
+   235→   235→          onClick={toggleSidebar}
+   236→   236→          className="hidden rounded-[4px] p-2 text-muted-foreground hover:bg-accent lg:block"
+   237→   237→          aria-label="Toggle sidebar"
+   238→   238→        >
+   239→   239→          {sidebarCollapsed ? (
+   240→   240→            <PanelLeft className="h-4 w-4" />
+   241→   241→          ) : (
+   242→   242→            <PanelLeftClose className="h-4 w-4" />
+   243→   243→          )}
+   244→   244→        </button>
+   245→   245→
+   246→   246→        <OryxLogo size={26} className="lg:hidden" />
+   247→   247→
+   248→   248→        {/* Breadcrumb / module title */}
+   249→   249→        <div className="hidden items-center gap-2 md:flex">
+   250→   250→          <span
+   251→   251→            className="flex h-7 w-7 items-center justify-center rounded-[4px] shadow-sm"
+   252→   252→            style={{ backgroundColor: currentModule.color }}
+   253→   253→          >
+   254→   254→            {(() => {
+   255→   255→              const Ic = ICON_MAP[currentModule.icon] || LayoutDashboard;
+   256→   256→              return <Ic className="h-4 w-4 text-white" />;
+   257→   257→            })()}
+   258→   258→          </span>
+   259→   259→          <nav className="flex items-center gap-1.5 text-sm">
+   260→   260→            <button
+   261→   261→              onClick={() => setModule("overview" as any)}
+   262→   262→              className="text-muted-foreground transition-colors hover:text-foreground"
+   263→   263→            >
+   264→   264→              Home
+   265→   265→            </button>
+   266→   266→            <span className="text-muted-foreground/40">/</span>
+   267→   267→            <span className="font-semibold text-foreground">{currentModule.label}</span>
+   268→   268→          </nav>
+   269→   269→        </div>
+   270→   270→
+   271→   271→        {/* Search / Command Palette trigger */}
+   272→   272→        <button
+   273→   273→          onClick={() => setCommandOpen(true)}
+   274→   274→          className="relative ml-auto hidden h-9 w-full max-w-xs items-center rounded-[4px] border border-border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted md:flex"
+   275→   275→        >
+   276→   276→          <Search className="mr-2 h-4 w-4 shrink-0" />
+   277→   277→          <span className="flex-1 text-left">Search or jump to…</span>
+   278→   278→          <kbd className="rounded-[4px] border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium">
+   279→   279→            ⌘K
+   280→   280→          </kbd>
+   281→   281→        </button>
+   282→   282→
+   283→   283→        <div className="ml-auto flex items-center gap-1 md:ml-2">
+   284→   284→          <Button
+   285→   285→            variant="ghost"
+   286→   286→            size="icon"
+   287→   287→            className="rounded-[4px]"
+   288→   288→            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+   289→   289→            aria-label="Toggle theme"
+   290→   290→          >
+   291→   291→            <Sun className="h-4 w-4 dark:hidden" />
+   292→   292→            <Moon className="hidden h-4 w-4 dark:block" />
+   293→   293→          </Button>
+   294→   294→
+   295→   295→          {/* Notifications */}
+   296→   296→          <DropdownMenu open={notifOpen} onOpenChange={setNotifOpen}>
+   297→   297→            <DropdownMenuTrigger asChild>
+   298→   298→              <Button variant="ghost" size="icon" className="relative rounded-[4px]">
+   299→   299→                <Bell className="h-4 w-4" />
+   300→   300→                {unread > 0 && (
+   301→   301→                  <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-white ring-2 ring-card">
+   302→   302→                    {unread}
+   303→   303→                  </span>
+   304→   304→                )}
+   305→   305→              </Button>
+   306→   306→            </DropdownMenuTrigger>
+   307→   307→            <DropdownMenuContent align="end" className="w-96 rounded-[4px] p-0">
+   308→   308→              <div className="flex items-center justify-between border-b border-border bg-gradient-to-r from-primary/5 to-transparent px-4 py-3">
+   309→   309→                <div className="flex items-center gap-2">
+   310→   310→                  <Bell className="h-4 w-4 text-primary" />
+   311→   311→                  <span className="text-sm font-semibold">Notifications</span>
+   312→   312→                  {unread > 0 && (
+   313→   313→                    <Badge className="rounded-[4px] bg-primary/10 px-1.5 py-0 text-[10px] text-primary">
+   314→   314→                      {unread} new
+   315→   315→                    </Badge>
+   316→   316→                  )}
+   317→   317→                </div>
+   318→   318→                {unread > 0 && (
+   319→   319→                  <button
+   320→   320→                    onClick={async () => {
+   321→   321→                      try {
+   322→   322→                        await api.patch("/api/notifications", { id: "all", read: true });
+   323→   323→                        setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+   324→   324→                        toast.success("All notifications marked as read");
+   325→   325→                      } catch {}
+   326→   326→                    }}
+   327→   327→                    className="text-[11px] font-medium text-primary hover:underline"
+   328→   328→                  >
+   329→   329→                    Mark all read
+   330→   330→                  </button>
+   331→   331→                )}
+   332→   332→              </div>
+   333→   333→              <div className="max-h-96 overflow-y-auto scrollbar-thin">
+   334→   334→                {notifications.length === 0 ? (
+   335→   335→                  <div className="px-4 py-10 text-center">
+   336→   336→                    <Bell className="mx-auto h-8 w-8 text-muted-foreground/30" />
+   337→   337→                    <p className="mt-2 text-sm text-muted-foreground">No notifications yet</p>
+   338→   338→                    <p className="text-xs text-muted-foreground/60">You're all caught up!</p>
+   339→   339→                  </div>
+   340→   340→                ) : (
+   341→   341→                  notifications.slice(0, 10).map((n) => {
+   342→   342→                    const iconColor =
+   343→   343→                      n.type === "success" ? "#107C10" :
+   344→   344→                      n.type === "warning" ? "#D83B01" :
+   345→   345→                      n.type === "error" ? "#A4262C" :
+   346→   346→                      n.type === "message" ? "#6264A7" :
+   347→   347→                      n.type === "task" ? "#5C2D91" : "#0078D4";
+   348→   348→                    const iconBg =
+   349→   349→                      n.type === "success" ? "#DFF6DD" :
+   350→   350→                      n.type === "warning" ? "#FFF4CE" :
+   351→   351→                      n.type === "error" ? "#FDE7E9" :
+   352→   352→                      n.type === "message" ? "#E5E6F7" :
+   353→   353→                      n.type === "task" ? "#EAE3F2" : "#DEECF9";
+   354→   354→                    return (
+   355→   355→                      <div
+   356→   356→                        key={n.id}
+   357→   357→                        className={`group flex gap-3 border-b border-border px-4 py-3 transition-colors last:border-0 hover:bg-accent/50 ${
+   358→   358→                          !n.read ? "bg-primary/[0.02]" : ""
+   359→   359→                        }`}
+   360→   360→                      >
+   361→   361→                        <div
+   362→   362→                          className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px]"
+   363→   363→                          style={{ backgroundColor: iconBg }}
+   364→   364→                        >
+   365→   365→                          <Icon
+   366→   366→                            name={
+   367→   367→                              n.type === "success" ? "CheckCircle2" :
+   368→   368→                              n.type === "warning" ? "AlertTriangle" :
+   369→   369→                              n.type === "error" ? "XCircle" :
+   370→   370→                              n.type === "message" ? "MessageSquare" :
+   371→   371→                              n.type === "task" ? "CheckSquare" : "Info"
+   372→   372→                            }
+   373→   373→                            className="h-4 w-4"
+   374→   374→                          />
+   375→   375→                        </div>
+   376→   376→                        <div className="min-w-0 flex-1">
+   377→   377→                          <div className="flex items-center gap-2">
+   378→   378→                            <span className="truncate text-sm font-semibold">
+   379→   379→                              {n.title}
+   380→   380→                            </span>
+   381→   381→                            {!n.read && (
+   382→   382→                              <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
+   383→   383→                            )}
+   384→   384→                          </div>
+   385→   385→                          {n.body && (
+   386→   386→                            <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+   387→   387→                              {n.body}
+   388→   388→                            </p>
+   389→   389→                          )}
+   390→   390→                          <div className="mt-1 flex items-center gap-2">
+   391→   391→                            <span className="text-[10px] text-muted-foreground/60">
+   392→   392→                              {timeAgo(n.createdAt)}
+   393→   393→                            </span>
+   394→   394→                            {!n.read && (
+   395→   395→                              <button
+   396→   396→                                onClick={async () => {
+   397→   397→                                  try {
+   398→   398→                                    await api.patch("/api/notifications", { id: n.id, read: true });
+   399→   399→                                    setNotifications((prev) =>
+   400→   400→                                      prev.map((x) => (x.id === n.id ? { ...x, read: true } : x))
+   401→   401→                                    );
+   402→   402→                                  } catch {}
+   403→   403→                                }}
+   404→   404→                                className="text-[10px] font-medium text-primary opacity-0 transition-opacity hover:underline group-hover:opacity-100"
+   405→   405→                              >
+   406→   406→                                Mark read
+   407→   407→                              </button>
+   408→   408→                            )}
+   409→   409→                          </div>
+   410→   410→                        </div>
+   411→   411→                      </div>
+   412→   412→                    );
+   413→   413→                  })
+   414→   414→                )}
+   415→   415→              </div>
+   416→   416→              <DropdownMenuSeparator className="m-0" />
+   417→   417→              <button className="w-full rounded-b-[4px] px-4 py-2.5 text-center text-xs font-semibold text-primary transition-colors hover:bg-accent">
+   418→   418→                View all notifications →
+   419→   419→              </button>
+   420→   420→            </DropdownMenuContent>
+   421→   421→          </DropdownMenu>
+   422→   422→
+   423→   423→          <Button
+   424→   424→            variant="ghost"
+   425→   425→            size="icon"
+   426→   426→            className="rounded-[4px]"
+   427→   427→            onClick={() => toast.info("Help center coming soon")}
+   428→   428→          >
+   429→   429→            <HelpCircle className="h-4 w-4" />
+   430→   430→          </Button>
+   431→   431→
+   432→   432→          {/* User menu */}
+   433→   433→          <DropdownMenu>
+   434→   434→            <DropdownMenuTrigger asChild>
+   435→   435→              <button className="flex items-center gap-2 rounded-[4px] p-1 pl-1 pr-2 hover:bg-accent">
+   436→   436→                <Avatar className="h-7 w-7 rounded-[4px]">
+   437→   437→                  <AvatarFallback className="rounded-[4px] bg-primary text-[11px] font-semibold text-primary-foreground">
+   438→   438→                    {initials}
+   439→   439→                  </AvatarFallback>
+   440→   440→                </Avatar>
+   441→   441→                <div className="hidden text-left lg:block">
+   442→   442→                  <div className="text-xs font-semibold leading-tight">
+   443→   443→                    {user?.name}
+   444→   444→                  </div>
+   445→   445→                  <div className="text-[10px] text-muted-foreground leading-tight">
+   446→   446→                    {user?.jobTitle || user?.role}
+   447→   447→                  </div>
+   448→   448→                </div>
+   449→   449→                <ChevronDown className="hidden h-3.5 w-3.5 text-muted-foreground lg:block" />
+   450→   450→              </button>
+   451→   451→            </DropdownMenuTrigger>
+   452→   452→            <DropdownMenuContent align="end" className="w-60 rounded-[4px]">
+   453→   453→              <DropdownMenuLabel className="pb-2">
+   454→   454→                <div className="flex items-center gap-2">
+   455→   455→                  <Avatar className="h-9 w-9 rounded-[4px]">
+   456→   456→                    <AvatarFallback className="rounded-[4px] bg-primary text-xs font-semibold text-primary-foreground">
+   457→   457→                      {initials}
+   458→   458→                    </AvatarFallback>
+   459→   459→                  </Avatar>
+   460→   460→                  <div className="min-w-0">
+   461→   461→                    <div className="truncate text-sm font-semibold">{user?.name}</div>
+   462→   462→                    <div className="truncate text-xs text-muted-foreground">{user?.email}</div>
+   463→   463→                  </div>
+   464→   464→                </div>
+   465→   465→              </DropdownMenuLabel>
+   466→   466→              <DropdownMenuSeparator />
+   467→   467→              <div className="px-2 py-1.5">
+   468→   468→                <div className="flex items-center justify-between">
+   469→   469→                  <span className="text-xs text-muted-foreground">Workspace</span>
+   470→   470→                  <Badge className="rounded-[4px]" variant="secondary">
+   471→   471→                    {plan.label}
+   472→   472→                  </Badge>
+   473→   473→                </div>
+   474→   474→                <div className="mt-1 flex items-center gap-1.5 text-xs font-medium">
+   475→   475→                  <Building2 className="h-3 w-3" />
+   476→   476→                  {user?.tenantName}
+   477→   477→                </div>
+   478→   478→              </div>
+   479→   479→              <DropdownMenuSeparator />
+   480→   480→              <DropdownMenuItem className="rounded-[4px]" onClick={() => setModule("settings" as any)}>
+   481→   481→                <UserIcon className="mr-2 h-4 w-4" />
+   482→   482→                Profile & settings
+   483→   483→              </DropdownMenuItem>
+   484→   484→              <DropdownMenuItem className="rounded-[4px]" onClick={() => navigate("cpanel")}>
+   485→   485→                <Shield className="mr-2 h-4 w-4" />
+   486→   486→                Control Panel
+   487→   487→              </DropdownMenuItem>
+   488→   488→              <DropdownMenuItem className="rounded-[4px]" onClick={() => toast.info("Billing portal coming soon")}>
+   489→   489→                <Crown className="mr-2 h-4 w-4" />
+   490→   490→                Billing & plans
+   491→   491→              </DropdownMenuItem>
+   492→   492→              <DropdownMenuItem className="rounded-[4px]" onClick={() => toast.info("Invite teammates (demo)")}>
+   493→   493→                <Plus className="mr-2 h-4 w-4" />
+   494→   494→                Invite teammates
+   495→   495→              </DropdownMenuItem>
+   496→   496→              <DropdownMenuSeparator />
+   497→   497→              <DropdownMenuItem className="rounded-[4px] text-destructive focus:text-destructive" onClick={handleLogout}>
+   498→   498→                <LogOut className="mr-2 h-4 w-4" />
+   499→   499→                Sign out
+   500→   500→              </DropdownMenuItem>
+   501→   501→            </DropdownMenuContent>
+   502→   502→          </DropdownMenu>
+   503→   503→        </div>
+   504→   504→      </header>
+   505→   505→
+   506→   506→      {/* ===== Body: sidebar + content ===== */}
+   507→   507→      <div className="flex flex-1 overflow-hidden">
+   508→   508→        {/* Desktop sidebar */}
+   509→   509→        <aside
+   510→   510→          className={`hidden shrink-0 flex-col border-r border-border bg-sidebar transition-all duration-200 lg:flex ${
+   511→   511→            sidebarCollapsed ? "w-16" : "w-60"
+   512→   512→          }`}
+   513→   513→        >
+   514→   514→          <SidebarContent
+   515→   515→            navItems={navItems}
+   516→   516→            module={module}
+   517→   517→            setModule={setModule}
+   518→   518→            user={user}
+   519→   519→            plan={plan}
+   520→   520→            collapsed={sidebarCollapsed}
+   521→   521→            onNavigateCpanel={() => navigate("cpanel")}
+   522→   522→          />
+   523→   523→        </aside>
+   524→   524→
+   525→   525→        {/* Main content */}
+   526→   526→        <main className="flex flex-1 flex-col overflow-hidden">
+   527→   527→          {/* Module gradient accent bar */}
+   528→   528→          <div
+   529→   529→            className="h-0.5 shrink-0"
+   530→   530→            style={{
+   531→   531→              background: `linear-gradient(90deg, ${currentModule.color} 0%, ${currentModule.color}40 50%, transparent 100%)`,
+   532→   532→            }}
+   533→   533→          />
+   534→   534→          <div className="flex-1 overflow-y-auto scrollbar-thin">
+   535→   535→            {renderModule()}
+   536→   536→          </div>
+   537→   537→          {/* Sticky footer */}
+   538→   538→          <footer className="flex h-9 shrink-0 items-center justify-between border-t border-border bg-card px-4 text-[11px] text-muted-foreground">
+   539→   539→            <div className="flex items-center gap-3">
+   540→   540→              <span className="flex items-center gap-1">
+   541→   541→                <span className="h-1.5 w-1.5 rounded-full bg-[#107C10]" />
+   542→   542→                All systems operational
+   543→   543→              </span>
+   544→   544→              <span className="hidden sm:inline">·</span>
+   545→   545→              <span className="hidden sm:inline">v2.4.0</span>
+   546→   546→            </div>
+   547→   547→            <div className="flex items-center gap-3">
+   548→   548→              <span className="hidden md:inline">© 2025 OryxOS</span>
+   549→   549→              <span className="flex items-center gap-1">
+   550→   550→                <Zap className="h-3 w-3" />
+   551→   551→                Powered by AI
+   552→   552→              </span>
+   553→   553→            </div>
+   554→   554→          </footer>
+   555→   555→        </main>
+   556→   556→      </div>
+   557→   557→      <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
+   558→   558→      {showOnboarding && (
+   559→   559→        <OnboardingWizard
+   560→   560→          onComplete={() => {
+   561→   561→            setShowOnboarding(false);
+   562→   562→            if (typeof window !== "undefined") {
+   563→   563→              localStorage.setItem("oryxos-onboarded", "1");
+   564→   564→            }
+   565→   565→          }}
+   566→   566→        />
+   567→   567→      )}
+   568→   568→    </div>
+   569→   569→  );
+   570→   570→}
+   571→   571→
+   572→   572→function timeAgo(date: string | Date): string {
+   573→   573→  const d = new Date(date);
+   574→   574→  const seconds = Math.floor((Date.now() - d.getTime()) / 1000);
+   575→   575→  if (seconds < 60) return "just now";
+   576→   576→  const minutes = Math.floor(seconds / 60);
+   577→   577→  if (minutes < 60) return `${minutes}m ago`;
+   578→   578→  const hours = Math.floor(minutes / 60);
+   579→   579→  if (hours < 24) return `${hours}h ago`;
+   580→   580→  const days = Math.floor(hours / 24);
+   581→   581→  if (days < 7) return `${days}d ago`;
+   582→   582→  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+   583→   583→}
+   584→   584→
+   585→   585→function SidebarContent({
+   586→   586→  navItems,
+   587→   587→  module,
+   588→   588→  setModule,
+   589→   589→  user,
+   590→   590→  plan,
+   591→   591→  collapsed = false,
+   592→   592→  onNavigateCpanel,
+   593→   593→}: {
+   594→   594→  navItems: typeof MODULES;
+   595→   595→  module: string;
+   596→   596→  setModule: (m: any) => void;
+   597→   597→  user: any;
+   598→   598→  plan: { label: string; color: string };
+   599→   599→  collapsed?: boolean;
+   600→   600→  onNavigateCpanel: () => void;
+   601→   601→}) {
+   602→   602→  return (
+   603→   603→    <div className="flex h-full flex-col">
+   604→   604→      {/* Logo */}
+   605→   605→      <div className={`flex h-14 items-center border-b border-border ${collapsed ? "justify-center px-2" : "px-4"}`}>
+   606→   606→        {collapsed ? <OryxLogo showText={false} size={28} /> : <OryxLogo size={26} />}
+   607→   607→      </div>
+   608→   608→
+   609→   609→      {/* Nav */}
+   610→   610→      <nav className="flex-1 space-y-0.5 overflow-y-auto scrollbar-thin p-2">
+   611→   611→        {!collapsed && (
+   612→   612→          <div className="px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+   613→   613→            Workspace
+   614→   614→          </div>
+   615→   615→        )}
+   616→   616→        {navItems.map((m) => {
+   617→   617→          const Ic = ICON_MAP[m.icon] || LayoutDashboard;
+   618→   618→          const active = module === m.id;
+   619→   619→          return (
+   620→   620→            <button
+   621→   621→              key={m.id}
+   622→   622→              onClick={() => setModule(m.id)}
+   623→   623→              className={`group flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-sm font-medium transition-colors ${
+   624→   624→                active
+   625→   625→                  ? "bg-primary text-primary-foreground shadow-sm"
+   626→   626→                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+   627→   627→              } ${collapsed ? "justify-center px-0" : ""}`}
+   628→   628→              title={collapsed ? m.label : undefined}
+   629→   629→            >
+   630→   630→              <Ic className="h-4 w-4 shrink-0" />
+   631→   631→              {!collapsed && <span className="truncate">{m.shortLabel}</span>}
+   632→   632→              {!collapsed && m.id === "collaboration" && (
+   633→   633→                <Badge className="ml-auto rounded-[4px] bg-[#6264A7]/20 px-1.5 py-0 text-[9px] text-[#6264A7]">
+   634→   634→                  3
+   635→   635→                </Badge>
+   636→   636→              )}
+   637→   637→              {!collapsed && m.id === "ai-assistant" && (
+   638→   638→                <Sparkles className="ml-auto h-3 w-3 opacity-60" />
+   639→   639→              )}
+   640→   640→            </button>
+   641→   641→          );
+   642→   642→        })}
+   643→   643→      </nav>
+   644→   644→
+   645→   645→      {/* CPanel shortcut */}
+   646→   646→      <div className="border-t border-border p-2">
+   647→   647→        <button
+   648→   648→          onClick={onNavigateCpanel}
+   649→   649→          className={`flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent ${
+   650→   650→            collapsed ? "justify-center px-0" : ""
+   651→   651→          }`}
+   652→   652→          title={collapsed ? "Control Panel" : undefined}
+   653→   653→        >
+   654→   654→          <Shield className="h-4 w-4 shrink-0" />
+   655→   655→          {!collapsed && <span>Control Panel</span>}
+   656→   656→        </button>
+   657→   657→      </div>
+   658→   658→
+   659→   659→      {/* Plan card */}
+   660→   660→      {!collapsed && (
+   661→   661→        <div className="border-t border-border p-3">
+   662→   662→          <div className="rounded-[4px] border border-border bg-card p-3">
+   663→   663→            <div className="flex items-center justify-between">
+   664→   664→              <span className="text-xs font-semibold">{plan.label} plan</span>
+   665→   665→              <Badge
+   666→   666→                className="rounded-[4px] px-1.5 py-0 text-[9px]"
+   667→   667→                style={{ backgroundColor: `${plan.color}20`, color: plan.color }}
+   668→   668→              >
+   669→   669→                {user?.role || "member"}
+   670→   670→              </Badge>
+   671→   671→            </div>
+   672→   672→            <div className="mt-2 h-1.5 overflow-hidden rounded-[4px] bg-muted">
+   673→   673→              <div className="h-full w-2/3 rounded-[4px] bg-primary" />
+   674→   674→            </div>
+   675→   675→            <div className="mt-1.5 flex justify-between text-[10px] text-muted-foreground">
+   676→   676→              <span>7 / 10 seats</span>
+   677→   677→              <button className="font-medium text-primary hover:underline">Upgrade</button>
+   678→   678→            </div>
+   679→   679→          </div>
+   680→   680→        </div>
+   681→   681→      )}
+   682→   682→    </div>
+   683→   683→  );
+   684→   684→}
+   685→   685→
