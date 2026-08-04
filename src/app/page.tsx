@@ -1,16 +1,46 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useAppStore } from "@/stores/app-store";
 import { api } from "@/lib/api-client";
-import { OryxLanding } from "@/components/oryxos/landing/oryx-landing";
-import { MarketingPages } from "@/components/oryxos/landing/marketing-pages";
-import { AuthScreen } from "@/components/oryxos/auth/auth-screen";
-import { DashboardShell } from "@/components/oryxos/dashboard/dashboard-shell";
-import { CPanelApp } from "@/components/oryxos/cpanel/cpanel-app";
 import { FullScreenLoader } from "@/components/oryxos/shared/full-screen-loader";
 
-const MARKETING_VIEWS = ["products", "pricing", "solutions", "company", "contact"];
+// Lazy-load every route-level component so the home route bundle stays
+// small enough to compile inside the sandbox memory budget. Each of these
+// imports a deep dependency tree (shadcn + radix + module-specific code)
+// that would otherwise all be eagerly bundled into the `/` route chunk.
+const OryxLanding = dynamic(
+  () =>
+    import("@/components/oryxos/landing/oryx-landing").then((m) => m.OryxLanding),
+  { ssr: false, loading: () => <FullScreenLoader /> }
+);
+const MarketingPages = dynamic(
+  () =>
+    import("@/components/oryxos/landing/marketing-pages").then(
+      (m) => m.MarketingPages
+    ),
+  { ssr: false, loading: () => <FullScreenLoader /> }
+);
+const AuthScreen = dynamic(
+  () =>
+    import("@/components/oryxos/auth/auth-screen").then((m) => m.AuthScreen),
+  { ssr: false, loading: () => <FullScreenLoader /> }
+);
+const DashboardShell = dynamic(
+  () =>
+    import("@/components/oryxos/dashboard/dashboard-shell").then(
+      (m) => m.DashboardShell
+    ),
+  { ssr: false, loading: () => <FullScreenLoader /> }
+);
+const CPanelApp = dynamic(
+  () =>
+    import("@/components/oryxos/cpanel/cpanel-app").then((m) => m.CPanelApp),
+  { ssr: false, loading: () => <FullScreenLoader /> }
+);
+
+const MARKETING_VIEWS = ["products", "pricing", "solutions", "company", "contact", "blog", "careers", "support", "community", "resources", "terms", "privacy"];
 
 export default function Page() {
   const view = useAppStore((s) => s.view);

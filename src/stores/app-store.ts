@@ -11,7 +11,14 @@ export type AppView =
   | "pricing"
   | "solutions"
   | "company"
-  | "contact";
+  | "contact"
+  | "blog"
+  | "careers"
+  | "support"
+  | "community"
+  | "resources"
+  | "terms"
+  | "privacy";
 
 export type DashboardModule =
   | "overview"

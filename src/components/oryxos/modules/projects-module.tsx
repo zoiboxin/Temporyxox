@@ -163,11 +163,11 @@ export function ProjectsModule() {
   // ---- Queries ----
   const projectsQ = useQuery({
     queryKey: ["projects"],
-    queryFn: () => api.get<{ items: any[] }>("/api/projects"),
+    queryFn: () => api.get<{ items: any[] }>("/api/ms/projects"),
   });
   const tasksQ = useQuery({
     queryKey: ["projects-tasks-all"],
-    queryFn: () => api.get<{ items: any[] }>("/api/projects/tasks"),
+    queryFn: () => api.get<{ items: any[] }>("/api/ms/tasks"),
   });
 
   const projects = projectsQ.data?.items || [];
@@ -351,7 +351,7 @@ function BoardTab({
 
   const updateMut = useMutation({
     mutationFn: (body: { id: string; status: string }) =>
-      api.patch("/api/projects/tasks", body),
+      api.patch("/api/ms/tasks", body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["projects-tasks-all"] });
       qc.invalidateQueries({ queryKey: ["projects"] });
@@ -557,9 +557,9 @@ function TaskCard({ task, dragging }: { task: any; dragging?: boolean }) {
           />
           <span
             className="text-[9px] font-mono text-muted-foreground"
-            title={task.project?.name}
+            title={task.projectName}
           >
-            {task.project?.key || "—"}
+            {task.projectKey || "—"}
           </span>
         </div>
         <span
@@ -810,7 +810,7 @@ function ProjectDetail({
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ["project-detail", projectId],
-    queryFn: () => api.get<{ item: any }>(`/api/projects/${projectId}`),
+    queryFn: () => api.get<{ item: any }>(`/api/ms/projects/${projectId}`),
   });
   const project = data?.item;
 
@@ -818,7 +818,7 @@ function ProjectDetail({
   const [addMilestoneOpen, setAddMilestoneOpen] = useState(false);
 
   const msMut = useMutation({
-    mutationFn: (body: any) => api.post("/api/projects/milestones", body),
+    mutationFn: (body: any) => api.post("/api/ms/milestones", body),
     onSuccess: () => {
       toast.success("Milestone added");
       qc.invalidateQueries({ queryKey: ["project-detail", projectId] });
@@ -829,7 +829,7 @@ function ProjectDetail({
 
   const msStatusMut = useMutation({
     mutationFn: (body: any) =>
-      api.patch("/api/projects/milestones", body),
+      api.patch("/api/ms/milestones", body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["project-detail", projectId] });
     },
@@ -1323,10 +1323,10 @@ function TimelineTab({
                             <span
                               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-bold text-white"
                               style={{
-                                backgroundColor: m.project?.color || PROJECTS_PURPLE,
+                                backgroundColor: m.projectColor || PROJECTS_PURPLE,
                               }}
                             >
-                              {m.project?.key || "—"}
+                              {m.projectKey || "—"}
                             </span>
                             <div className="min-w-0 flex-1">
                               <div
@@ -1339,7 +1339,7 @@ function TimelineTab({
                                 {m.title}
                               </div>
                               <div className="text-[10px] text-muted-foreground">
-                                {m.project?.name || ""}
+                                {m.projectName || ""}
                               </div>
                             </div>
                             <div className="text-right">
@@ -1387,7 +1387,7 @@ function TimelineTab({
 function useMilestonesQuery() {
   return useQuery({
     queryKey: ["projects-milestones-all"],
-    queryFn: () => api.get<{ items: any[] }>("/api/projects/milestones"),
+    queryFn: () => api.get<{ items: any[] }>("/api/ms/milestones"),
   });
 }
 
@@ -1437,7 +1437,7 @@ function TaskFormDialog({
   }, [open, defaultStatus, projectId]);
 
   const mut = useMutation({
-    mutationFn: (body: any) => api.post("/api/projects/tasks", body),
+    mutationFn: (body: any) => api.post("/api/ms/tasks", body),
     onSuccess: () => {
       toast.success("Task created");
       qc.invalidateQueries({ queryKey: ["projects-tasks-all"] });
@@ -1651,7 +1651,7 @@ function ProjectFormDialog({
   }, [open]);
 
   const mut = useMutation({
-    mutationFn: (body: any) => api.post("/api/projects", body),
+    mutationFn: (body: any) => api.post("/api/ms/projects", body),
     onSuccess: () => {
       toast.success("Project created");
       qc.invalidateQueries({ queryKey: ["projects"] });

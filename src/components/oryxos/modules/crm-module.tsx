@@ -1435,9 +1435,9 @@ function DealsTab({ dealGroups }: { dealGroups: Record<string, any[]> }) {
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-xs font-semibold">{d.title}</div>
-                          {d.customer && (
+                          {d.customerName && (
                             <div className="mt-0.5 truncate text-[10px] text-muted-foreground">
-                              {d.customer.company || d.customer.name}
+                              {d.customerCompany || d.customerName}
                             </div>
                           )}
                         </div>
@@ -1746,10 +1746,10 @@ function ActivitiesTab({ activities }: { activities: any[] }) {
                             <div className="mt-1.5 flex items-center gap-3 text-[10px] text-muted-foreground">
                               <span>{formatRelative(a.createdAt)}</span>
                               {a.user?.name && <span>by {a.user.name}</span>}
-                              {a.customer?.name && (
+                              {a.customerName && (
                                 <span className="flex items-center gap-1">
                                   <ArrowRight className="h-2.5 w-2.5" />
-                                  {a.customer.name}
+                                  {a.customerName}
                                 </span>
                               )}
                               {a.dueDate && (

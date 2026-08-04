@@ -505,15 +505,15 @@ function EmployeesTab({
                         {e.employeeNo}
                       </TableCell>
                       <TableCell>
-                        {e.department ? (
+                        {e.departmentName ? (
                           <Badge
                             className="rounded-[4px] text-[10px] font-medium"
                             style={{
-                              backgroundColor: `${e.department.color}20`,
-                              color: e.department.color,
+                              backgroundColor: `${e.departmentColor}20`,
+                              color: e.departmentColor,
                             }}
                           >
-                            {e.department.name}
+                            {e.departmentName}
                           </Badge>
                         ) : (
                           <span className="text-xs text-muted-foreground">—</span>
@@ -644,7 +644,7 @@ function EmployeeDetailDialog({
             <InfoItem
               icon={Building2}
               label="Department"
-              value={employee.department?.name || "—"}
+              value={employee.departmentName || "—"}
             />
             <InfoItem icon={Briefcase} label="Type" value={EMPLOYMENT_TYPE_LABEL[employee.employmentType] || employee.employmentType} />
             <InfoItem icon={MapPin} label="Location" value={employee.location || "—"} />
@@ -1030,30 +1030,30 @@ function AttendanceTab() {
                                 }}
                               >
                                 {initialsOf(
-                                  `${a.employee?.firstName} ${a.employee?.lastName}`
+                                  `${a.firstName} ${a.lastName}`
                                 )}
                               </AvatarFallback>
                             </Avatar>
                             <div>
                               <div className="text-xs font-medium">
-                                {a.employee?.firstName} {a.employee?.lastName}
+                                {a.firstName} {a.lastName}
                               </div>
                               <div className="text-[10px] text-muted-foreground">
-                                {a.employee?.employeeNo}
+                                {a.employeeNo}
                               </div>
                             </div>
                           </div>
                         </TableCell>
                         <TableCell>
-                          {a.employee?.department ? (
+                          {a.departmentName ? (
                             <Badge
                               className="rounded-[4px] text-[10px]"
                               style={{
-                                backgroundColor: `${a.employee.department.color}20`,
-                                color: a.employee.department.color,
+                                backgroundColor: `${a.departmentColor}20`,
+                                color: a.departmentColor,
                               }}
                             >
-                              {a.employee.department.name}
+                              {a.departmentName}
                             </Badge>
                           ) : (
                             <span className="text-xs text-muted-foreground">—</span>
@@ -1162,9 +1162,9 @@ function LeaveTab({ leaves }: { leaves: any[] }) {
                       </div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
                         <span className="font-medium text-foreground">
-                          {l.employee?.firstName} {l.employee?.lastName}
+                          {l.firstName} {l.lastName}
                         </span>{" "}
-                        · {l.employee?.department?.name || "—"} ·{" "}
+                        · {l.departmentName || "—"} ·{" "}
                         {formatDate(l.startDate)} → {formatDate(l.endDate)} ·{" "}
                         <span className="font-medium">{l.days} days</span>
                       </div>
@@ -1432,16 +1432,16 @@ function PayrollTab({ payroll, totals }: { payroll: any[]; totals?: any }) {
                                 }}
                               >
                                 {initialsOf(
-                                  `${p.employee?.firstName} ${p.employee?.lastName}`
+                                  `${p.firstName} ${p.lastName}`
                                 )}
                               </AvatarFallback>
                             </Avatar>
                             <div>
                               <div className="text-xs font-medium">
-                                {p.employee?.firstName} {p.employee?.lastName}
+                                {p.firstName} {p.lastName}
                               </div>
                               <div className="text-[10px] text-muted-foreground">
-                                {p.employee?.department?.name || "—"}
+                                {p.departmentName || "—"}
                               </div>
                             </div>
                           </div>

@@ -1637,10 +1637,10 @@ function OrderDetailDialog({
                       <tr key={it.id} className="border-b border-border/60 last:border-0">
                         <td className="px-3 py-2">
                           <div className="text-sm font-medium">
-                            {it.product?.name || "—"}
+                            {it.productName || "—"}
                           </div>
                           <div className="text-[10px] text-muted-foreground">
-                            {it.product?.sku}
+                            {it.productSku}
                           </div>
                         </td>
                         <td className="px-3 py-2 text-right text-sm">{it.quantity}</td>

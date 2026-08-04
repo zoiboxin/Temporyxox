@@ -1,0 +1,1930 @@
+     1→"use client";
+     2→
+     3→import * as React from "react";
+     4→import { useState } from "react";
+     5→import { motion, AnimatePresence, type Variants } from "framer-motion";
+     6→import { useAppStore } from "@/stores/app-store";
+     7→import { OryxLogo } from "@/components/oryxos/shared/oryx-logo";
+     8→import { Icon } from "@/components/oryxos/shared/icon";
+     9→import { Button } from "@/components/ui/button";
+    10→import { Input } from "@/components/ui/input";
+    11→import { Badge } from "@/components/ui/badge";
+    12→import { Label } from "@/components/ui/label";
+    13→import { Textarea } from "@/components/ui/textarea";
+    14→import { Separator } from "@/components/ui/separator";
+    15→import {
+    16→  Card,
+    17→  CardContent,
+    18→  CardDescription,
+    19→  CardFooter,
+    20→  CardHeader,
+    21→  CardTitle,
+    22→} from "@/components/ui/card";
+    23→import {
+    24→  Accordion,
+    25→  AccordionContent,
+    26→  AccordionItem,
+    27→  AccordionTrigger,
+    28→} from "@/components/ui/accordion";
+    29→import { MODULES, type ModuleDef } from "@/lib/modules";
+    30→import { toast } from "sonner";
+    31→import {
+    32→  ArrowRight,
+    33→  ArrowLeft,
+    34→  Check,
+    35→  Menu,
+    36→  X,
+    37→  Search,
+    38→  Sparkles,
+    39→  ShieldCheck,
+    40→  Globe,
+    41→  Building2,
+    42→  Users,
+    43→  TrendingUp,
+    44→  Heart,
+    45→  Lock,
+    46→  Server,
+    47→  Cpu,
+    48→  Mail,
+    49→  Phone,
+    50→  MapPin,
+    51→  Twitter,
+    52→  Github,
+    53→  Linkedin,
+    54→  MessageCircle,
+    55→  Target,
+    56→  Briefcase,
+    57→  DollarSign,
+    58→  Workflow,
+    59→  Settings,
+    60→  Zap,
+    61→  Cloud,
+    62→  Star,
+    63→  ChevronRight,
+    64→  Award,
+    65→} from "lucide-react";
+    66→
+    67→/* ============================================================================
+    68→ * Animation variants
+    69→ * ========================================================================== */
+    70→
+    71→const fadeUp: Variants = {
+    72→  hidden: { opacity: 0, y: 24 },
+    73→  visible: {
+    74→    opacity: 1,
+    75→    y: 0,
+    76→    transition: { duration: 0.5, ease: "easeOut" },
+    77→  },
+    78→};
+    79→
+    80→const staggerContainer: Variants = {
+    81→  hidden: { opacity: 0 },
+    82→  visible: {
+    83→    opacity: 1,
+    84→    transition: { staggerChildren: 0.08 },
+    85→  },
+    86→};
+    87→
+    88→/* ============================================================================
+    89→ * Helpers
+    90→ * ========================================================================== */
+    91→
+    92→const NAV_ITEMS: { label: string; view: "products" | "pricing" | "solutions" | "company" | "contact" }[] = [
+    93→  { label: "Products", view: "products" },
+    94→  { label: "Pricing", view: "pricing" },
+    95→  { label: "Solutions", view: "solutions" },
+    96→  { label: "Company", view: "company" },
+    97→  { label: "Contact", view: "contact" },
+    98→];
+    99→
+   100→/* Module grouping for Products page */
+   101→type ModuleGroup = "popular" | "modules" | "stack";
+   102→interface ModuleCard extends ModuleDef {
+   103→  features: string[];
+   104→  price: string;
+   105→  priceNote: string;
+   106→  group: ModuleGroup;
+   107→}
+   108→
+   109→const MODULE_CATALOG: ModuleCard[] = MODULES.map((m) => {
+   110→  const meta: Record<
+   111→    string,
+   112→    { features: string[]; price: string; priceNote: string; group: ModuleGroup }
+   113→  > = {
+   114→    overview: {
+   115→      features: ["Real-time KPIs", "Cross-module widgets", "Custom dashboards"],
+   116→      price: "Free",
+   117→      priceNote: "Included in every plan",
+   118→      group: "stack",
+   119→    },
+   120→    hr: {
+   121→      features: ["Employee records", "Attendance & leave", "Payroll management"],
+   122→      price: "$12",
+   123→      priceNote: "per user / month",
+   124→      group: "popular",
+   125→    },
+   126→    crm: {
+   127→      features: ["Lead & deal pipeline", "Customer 360", "Activity timeline"],
+   128→      price: "$15",
+   129→      priceNote: "per user / month",
+   130→      group: "popular",
+   131→    },
+   132→    erp: {
+   133→      features: ["Inventory & stock", "Purchase & sales orders", "Supplier management"],
+   134→      price: "$18",
+   135→      priceNote: "per user / month",
+   136→      group: "modules",
+   137→    },
+   138→    projects: {
+   139→      features: ["Kanban boards", "Milestones & Gantt", "Drag-and-drop tasks"],
+   140→      price: "$14",
+   141→      priceNote: "per user / month",
+   142→      group: "popular",
+   143→    },
+   144→    collaboration: {
+   145→      features: ["Channels & DMs", "Real-time messaging", "File sharing"],
+   146→      price: "$10",
+   147→      priceNote: "per user / month",
+   148→      group: "popular",
+   149→    },
+   150→    finance: {
+   151→      features: ["Invoices & expenses", "Transactions ledger", "P&L reports"],
+   152→      price: "$16",
+   153→      priceNote: "per user / month",
+   154→      group: "modules",
+   155→    },
+   156→    calendar: {
+   157→      features: ["Event scheduling", "Meeting rooms", "Outlook sync"],
+   158→      price: "Free",
+   159→      priceNote: "Included in every plan",
+   160→      group: "stack",
+   161→    },
+   162→    reports: {
+   163→      features: ["Cross-module analytics", "Exportable dashboards", "Scheduled emails"],
+   164→      price: "$12",
+   165→      priceNote: "per user / month",
+   166→      group: "modules",
+   167→    },
+   168→    goals: {
+   169→      features: ["OKRs & key results", "Progress tracking", "Cascading goals"],
+   170→      price: "$10",
+   171→      priceNote: "per user / month",
+   172→      group: "modules",
+   173→    },
+   174→    knowledge: {
+   175→      features: ["Article editor", "Policy library", "Full-text search"],
+   176→      price: "$8",
+   177→      priceNote: "per user / month",
+   178→      group: "modules",
+   179→    },
+   180→    activity: {
+   181→      features: ["Global timeline", "Filters & search", "Audit trail"],
+   182→      price: "Free",
+   183→      priceNote: "Included in every plan",
+   184→      group: "stack",
+   185→    },
+   186→    pulse: {
+   187→      features: ["Polls & surveys", "Engagement scores", "Anonymous feedback"],
+   188→      price: "$9",
+   189→      priceNote: "per user / month",
+   190→      group: "modules",
+   191→    },
+   192→    automation: {
+   193→      features: ["Visual flows", "AI triggers", "200+ integrations"],
+   194→      price: "$20",
+   195→      priceNote: "per user / month",
+   196→      group: "modules",
+   197→    },
+   198→    directory: {
+   199→      features: ["Org chart", "Member profiles", "Reporting lines"],
+   200→      price: "$6",
+   201→      priceNote: "per user / month",
+   202→      group: "modules",
+   203→    },
+   204→    "ai-assistant": {
+   205→      features: ["LLM-powered chat", "Smart suggestions", "Workflow automation"],
+   206→      price: "$25",
+   207→      priceNote: "per user / month",
+   208→      group: "popular",
+   209→    },
+   210→  };
+   211→  const fallback = {
+   212→    features: [m.description],
+   213→    price: "$10",
+   214→    priceNote: "per user / month",
+   215→    group: "modules" as ModuleGroup,
+   216→  };
+   217→  return { ...m, ...(meta[m.id] ?? fallback) };
+   218→});
+   219→
+   220→/* ============================================================================
+   221→ * MarketingNavbar
+   222→ * ========================================================================== */
+   223→
+   224→function MarketingNavbar() {
+   225→  const navigate = useAppStore((s) => s.navigate);
+   226→  const setView = useAppStore((s) => s.setView);
+   227→  const view = useAppStore((s) => s.view);
+   228→  const [mobileOpen, setMobileOpen] = useState(false);
+   229→
+   230→  return (
+   231→    <header className="sticky top-0 z-50 w-full border-b border-border/70 bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+   232→      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+   233→        <div className="flex items-center gap-3">
+   234→          <Button
+   235→            variant="ghost"
+   236→            size="sm"
+   237→            onClick={() => setView("landing")}
+   238→            className="h-9 gap-1.5 rounded-[4px] px-2.5 text-muted-foreground hover:text-foreground"
+   239→          >
+   240→            <ArrowLeft className="h-4 w-4" />
+   241→            <span className="hidden sm:inline">Home</span>
+   242→          </Button>
+   243→          <Separator orientation="vertical" className="hidden h-6 sm:block" />
+   244→          <button
+   245→            onClick={() => setView("landing")}
+   246→            className="rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-[#0078D4]"
+   247→            aria-label="OryxOS home"
+   248→          >
+   249→            <OryxLogo size={30} />
+   250→          </button>
+   251→        </div>
+   252→
+   253→        {/* Desktop nav */}
+   254→        <nav className="hidden items-center gap-1 md:flex">
+   255→          {NAV_ITEMS.map((item) => (
+   256→            <button
+   257→              key={item.view}
+   258→              onClick={() => setView(item.view)}
+   259→              className={`rounded-[4px] px-3 py-2 text-sm font-medium transition-colors ${
+   260→                view === item.view
+   261→                  ? "bg-muted text-foreground"
+   262→                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+   263→              }`}
+   264→            >
+   265→              {item.label}
+   266→            </button>
+   267→          ))}
+   268→        </nav>
+   269→
+   270→        <div className="hidden items-center gap-2 md:flex">
+   271→          <Button
+   272→            variant="ghost"
+   273→            size="sm"
+   274→            onClick={() => setView("signin")}
+   275→            className="rounded-[4px]"
+   276→          >
+   277→            Sign In
+   278→          </Button>
+   279→          <Button
+   280→            size="sm"
+   281→            onClick={() => setView("signup")}
+   282→            className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
+   283→          >
+   284→            Get Started
+   285→          </Button>
+   286→        </div>
+   287→
+   288→        {/* Mobile menu button */}
+   289→        <button
+   290→          onClick={() => setMobileOpen((o) => !o)}
+   291→          className="inline-flex h-10 w-10 items-center justify-center rounded-[4px] text-foreground md:hidden"
+   292→          aria-label="Toggle menu"
+   293→        >
+   294→          {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+   295→        </button>
+   296→      </div>
+   297→
+   298→      {/* Mobile menu */}
+   299→      <AnimatePresence>
+   300→        {mobileOpen && (
+   301→          <motion.div
+   302→            initial={{ opacity: 0, height: 0 }}
+   303→            animate={{ opacity: 1, height: "auto" }}
+   304→            exit={{ opacity: 0, height: 0 }}
+   305→            transition={{ duration: 0.25 }}
+   306→            className="overflow-hidden border-t border-border/70 bg-background md:hidden"
+   307→          >
+   308→            <div className="mx-auto flex max-w-7xl flex-col gap-1 px-4 py-3 sm:px-6">
+   309→              {NAV_ITEMS.map((item) => (
+   310→                <button
+   311→                  key={item.view}
+   312→                  onClick={() => {
+   313→                    setView(item.view);
+   314→                    setMobileOpen(false);
+   315→                  }}
+   316→                  className={`rounded-[4px] px-3 py-2.5 text-left text-sm font-medium transition-colors ${
+   317→                    view === item.view
+   318→                      ? "bg-muted text-foreground"
+   319→                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+   320→                  }`}
+   321→                >
+   322→                  {item.label}
+   323→                </button>
+   324→              ))}
+   325→              <Separator className="my-2" />
+   326→              <div className="flex gap-2">
+   327→                <Button
+   328→                  variant="outline"
+   329→                  size="sm"
+   330→                  onClick={() => {
+   331→                    setView("signin");
+   332→                    setMobileOpen(false);
+   333→                  }}
+   334→                  className="flex-1 rounded-[4px]"
+   335→                >
+   336→                  Sign In
+   337→                </Button>
+   338→                <Button
+   339→                  size="sm"
+   340→                  onClick={() => {
+   341→                    setView("signup");
+   342→                    setMobileOpen(false);
+   343→                  }}
+   344→                  className="flex-1 rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
+   345→                >
+   346→                  Get Started
+   347→                </Button>
+   348→              </div>
+   349→            </div>
+   350→          </motion.div>
+   351→        )}
+   352→      </AnimatePresence>
+   353→    </header>
+   354→  );
+   355→}
+   356→
+   357→/* ============================================================================
+   358→ * MarketingFooter
+   359→ * ========================================================================== */
+   360→
+   361→function MarketingFooter() {
+   362→  const setView = useAppStore((s) => s.setView);
+   363→
+   364→  const columns: {
+   365→    title: string;
+   366→    links: { label: string; onClick?: () => void; href?: string }[];
+   367→  }[] = [
+   368→    {
+   369→      title: "Product",
+   370→      links: [
+   371→        { label: "Modules", onClick: () => setView("products") },
+   372→        { label: "Pricing", onClick: () => setView("pricing") },
+   373→        { label: "Solutions", onClick: () => setView("solutions") },
+   374→        { label: "AI Assistant", onClick: () => setView("products") },
+   375→      ],
+   376→    },
+   377→    {
+   378→      title: "Company",
+   379→      links: [
+   380→        { label: "About", onClick: () => setView("company") },
+   381→        { label: "Contact", onClick: () => setView("contact") },
+   382→        { label: "Careers", href: "#" },
+   383→        { label: "Blog", href: "#" },
+   384→      ],
+   385→    },
+   386→    {
+   387→      title: "Resources",
+   388→      links: [
+   389→        { label: "Documentation", href: "#" },
+   390→        { label: "API Reference", href: "#" },
+   391→        { label: "Help Center", href: "#" },
+   392→        { label: "Community", href: "#" },
+   393→      ],
+   394→    },
+   395→    {
+   396→      title: "Legal",
+   397→      links: [
+   398→        { label: "Privacy", href: "#" },
+   399→        { label: "Terms", href: "#" },
+   400→        { label: "Security", href: "#" },
+   401→        { label: "GDPR", href: "#" },
+   402→      ],
+   403→    },
+   404→  ];
+   405→
+   406→  const socials = [
+   407→    { icon: Twitter, label: "Twitter" },
+   408→    { icon: Github, label: "Github" },
+   409→    { icon: Linkedin, label: "Linkedin" },
+   410→    { icon: MessageCircle, label: "Discord" },
+   411→  ];
+   412→
+   413→  return (
+   414→    <footer className="mt-auto border-t border-border bg-muted/30">
+   415→      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+   416→        <div className="grid grid-cols-2 gap-8 md:grid-cols-6">
+   417→          <div className="col-span-2">
+   418→            <OryxLogo size={32} />
+   419→            <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
+   420→              The unified operating system for modern business — HR, CRM, ERP, Projects,
+   421→              Finance and Collaboration in one platform.
+   422→            </p>
+   423→            <div className="mt-5 flex gap-2">
+   424→              {socials.map((s) => (
+   425→                <button
+   426→                  key={s.label}
+   427→                  aria-label={s.label}
+   428→                  className="inline-flex h-9 w-9 items-center justify-center rounded-[4px] border border-border bg-background text-muted-foreground transition-colors hover:border-[#0078D4] hover:text-[#0078D4]"
+   429→                >
+   430→                  <s.icon className="h-4 w-4" />
+   431→                </button>
+   432→              ))}
+   433→            </div>
+   434→          </div>
+   435→          {columns.map((col) => (
+   436→            <div key={col.title}>
+   437→              <h4 className="text-sm font-semibold text-foreground">{col.title}</h4>
+   438→              <ul className="mt-4 space-y-2.5">
+   439→                {col.links.map((link) => (
+   440→                  <li key={link.label}>
+   441→                    <button
+   442→                      onClick={link.onClick}
+   443→                      className="text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+   444→                    >
+   445→                      {link.label}
+   446→                    </button>
+   447→                  </li>
+   448→                ))}
+   449→              </ul>
+   450→            </div>
+   451→          ))}
+   452→        </div>
+   453→        <Separator className="my-8" />
+   454→        <div className="flex flex-col items-center justify-between gap-3 text-xs text-muted-foreground sm:flex-row">
+   455→          <p>© {new Date().getFullYear()} OryxOS Inc. All rights reserved.</p>
+   456→          <p className="flex items-center gap-1.5">
+   457→            <ShieldCheck className="h-3.5 w-3.5" />
+   458→            SOC 2 Type II · ISO 27001 Certified
+   459→          </p>
+   460→        </div>
+   461→      </div>
+   462→    </footer>
+   463→  );
+   464→}
+   465→
+   466→/* ============================================================================
+   467→ * PageLayout
+   468→ * ========================================================================== */
+   469→
+   470→function PageLayout({ children }: { children: React.ReactNode }) {
+   471→  return (
+   472→    <div className="flex min-h-screen flex-col bg-background">
+   473→      <MarketingNavbar />
+   474→      <main className="flex-1">{children}</main>
+   475→      <MarketingFooter />
+   476→    </div>
+   477→  );
+   478→}
+   479→
+   480→/* ============================================================================
+   481→ * Section heading helper
+   482→ * ========================================================================== */
+   483→
+   484→function SectionHeading({
+   485→  eyebrow,
+   486→  title,
+   487→  description,
+   488→  align = "center",
+   489→}: {
+   490→  eyebrow?: string;
+   491→  title: string;
+   492→  description?: string;
+   493→  align?: "center" | "left";
+   494→}) {
+   495→  return (
+   496→    <motion.div
+   497→      variants={staggerContainer}
+   498→      initial="hidden"
+   499→      whileInView="visible"
+   500→      viewport={{ once: true, amount: 0.3 }}
+   501→      className={
+   502→        align === "center"
+   503→          ? "mx-auto max-w-2xl text-center"
+   504→          : "max-w-2xl text-left"
+   505→      }
+   506→    >
+   507→      {eyebrow && (
+   508→        <motion.div variants={fadeUp}>
+   509→          <Badge
+   510→            variant="secondary"
+   511→            className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] hover:bg-[#0078D4]/15"
+   512→          >
+   513→            {eyebrow}
+   514→          </Badge>
+   515→        </motion.div>
+   516→      )}
+   517→      <motion.h2
+   518→        variants={fadeUp}
+   519→        className="mt-4 text-3xl font-bold tracking-tight text-foreground sm:text-4xl"
+   520→      >
+   521→        {title}
+   522→      </motion.h2>
+   523→      {description && (
+   524→        <motion.p
+   525→          variants={fadeUp}
+   526→          className="mt-4 text-base leading-relaxed text-muted-foreground"
+   527→        >
+   528→          {description}
+   529→        </motion.p>
+   530→      )}
+   531→    </motion.div>
+   532→  );
+   533→}
+   534→
+   535→/* ============================================================================
+   536→ * 1. ProductsPage
+   537→ * ========================================================================== */
+   538→
+   539→function ProductsPage() {
+   540→  const setView = useAppStore((s) => s.setView);
+   541→  const [query, setQuery] = useState("");
+   542→
+   543→  const filtered = MODULE_CATALOG.filter(
+   544→    (m) =>
+   545→      m.label.toLowerCase().includes(query.toLowerCase()) ||
+   546→      m.description.toLowerCase().includes(query.toLowerCase())
+   547→  );
+   548→
+   549→  const groups: { key: ModuleGroup; title: string; subtitle: string }[] = [
+   550→    { key: "popular", title: "Most Popular", subtitle: "Loved by thousands of teams worldwide" },
+   551→    { key: "modules", title: "Business Modules", subtitle: "Specialized tools for every department" },
+   552→    { key: "stack", title: "Stack — Free Forever", subtitle: "Core collaboration tools, on us" },
+   553→  ];
+   554→
+   555→  return (
+   556→    <PageLayout>
+   557→      {/* Hero */}
+   558→      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-muted/40 to-background">
+   559→        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+   560→          <motion.div
+   561→            variants={staggerContainer}
+   562→            initial="hidden"
+   563→            animate="visible"
+   564→            className="mx-auto max-w-3xl text-center"
+   565→          >
+   566→            <motion.div variants={fadeUp}>
+   567→              <Badge className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] hover:bg-[#0078D4]/15">
+   568→                <Sparkles className="mr-1 h-3 w-3" />
+   569→                16 modules · one platform
+   570→              </Badge>
+   571→            </motion.div>
+   572→            <motion.h1
+   573→              variants={fadeUp}
+   574→              className="mt-5 text-4xl font-bold tracking-tight text-foreground sm:text-5xl"
+   575→            >
+   576→              Find the right module for{" "}
+   577→              <span className="text-[#0078D4]">every team</span>
+   578→            </motion.h1>
+   579→            <motion.p
+   580→              variants={fadeUp}
+   581→              className="mt-5 text-lg leading-relaxed text-muted-foreground"
+   582→            >
+   583→              From HR and CRM to ERP, Projects and Finance — OryxOS brings every
+   584→              business function under one roof, fully integrated and beautifully simple.
+   585→            </motion.p>
+   586→            <motion.div variants={fadeUp} className="mx-auto mt-8 max-w-xl">
+   587→              <div className="relative">
+   588→                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+   589→                <Input
+   590→                  value={query}
+   591→                  onChange={(e) => setQuery(e.target.value)}
+   592→                  placeholder="Search modules — e.g. payroll, kanban, invoices…"
+   593→                  className="h-11 rounded-[4px] border-border bg-background pl-10"
+   594→                />
+   595→              </div>
+   596→            </motion.div>
+   597→          </motion.div>
+   598→        </div>
+   599→      </section>
+   600→
+   601→      {/* Module groups */}
+   602→      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+   603→        {filtered.length === 0 ? (
+   604→          <div className="mx-auto flex max-w-md flex-col items-center py-20 text-center">
+   605→            <div className="flex h-14 w-14 items-center justify-center rounded-[4px] bg-muted">
+   606→              <Search className="h-6 w-6 text-muted-foreground" />
+   607→            </div>
+   608→            <h3 className="mt-4 text-lg font-semibold">No modules found</h3>
+   609→            <p className="mt-1 text-sm text-muted-foreground">
+   610→              Try a different search term or browse all modules.
+   611→            </p>
+   612→            <Button
+   613→              variant="outline"
+   614→              size="sm"
+   615→              className="mt-4 rounded-[4px]"
+   616→              onClick={() => setQuery("")}
+   617→            >
+   618→              Clear search
+   619→            </Button>
+   620→          </div>
+   621→        ) : (
+   622→          <div className="space-y-16">
+   623→            {groups.map((group) => {
+   624→              const items = filtered.filter((m) => m.group === group.key);
+   625→              if (items.length === 0) return null;
+   626→              return (
+   627→                <div key={group.key}>
+   628→                  <SectionHeading
+   629→                    eyebrow={group.subtitle}
+   630→                    title={group.title}
+   631→                    align="left"
+   632→                  />
+   633→                  <motion.div
+   634→                    variants={staggerContainer}
+   635→                    initial="hidden"
+   636→                    whileInView="visible"
+   637→                    viewport={{ once: true, amount: 0.15 }}
+   638→                    className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+   639→                  >
+   640→                    {items.map((m) => (
+   641→                      <motion.div key={m.id} variants={fadeUp}>
+   642→                        <Card className="h-full overflow-hidden rounded-[4px] border-border/70 transition-all hover:-translate-y-1 hover:shadow-md">
+   643→                          <CardHeader>
+   644→                            <div className="flex items-start justify-between gap-3">
+   645→                              <div
+   646→                                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[4px]"
+   647→                                style={{ backgroundColor: `${m.color}15`, color: m.color }}
+   648→                              >
+   649→                                <Icon name={m.icon} size={20} />
+   650→                              </div>
+   651→                              {m.group === "stack" && (
+   652→                                <Badge
+   653→                                  variant="secondary"
+   654→                                  className="rounded-[4px] bg-[#107C10]/10 text-[#107C10]"
+   655→                                >
+   656→                                  Free
+   657→                                </Badge>
+   658→                              )}
+   659→                              {m.group === "popular" && (
+   660→                                <Badge className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#0078D4]">
+   661→                                  Popular
+   662→                                </Badge>
+   663→                              )}
+   664→                            </div>
+   665→                            <CardTitle className="mt-3 text-base">{m.label}</CardTitle>
+   666→                            <CardDescription className="text-sm leading-relaxed">
+   667→                              {m.description}
+   668→                            </CardDescription>
+   669→                          </CardHeader>
+   670→                          <CardContent>
+   671→                            <ul className="space-y-2">
+   672→                              {m.features.map((f) => (
+   673→                                <li
+   674→                                  key={f}
+   675→                                  className="flex items-start gap-2 text-sm text-muted-foreground"
+   676→                                >
+   677→                                  <Check
+   678→                                    className="mt-0.5 h-4 w-4 shrink-0"
+   679→                                    style={{ color: m.color }}
+   680→                                  />
+   681→                                  <span>{f}</span>
+   682→                                </li>
+   683→                              ))}
+   684→                            </ul>
+   685→                          </CardContent>
+   686→                          <CardFooter className="flex items-center justify-between gap-3 border-t border-border/60 bg-muted/20 px-6 py-4">
+   687→                            <div>
+   688→                              <div className="text-lg font-bold text-foreground">
+   689→                                {m.price}
+   690→                              </div>
+   691→                              <div className="text-xs text-muted-foreground">
+   692→                                {m.priceNote}
+   693→                              </div>
+   694→                            </div>
+   695→                            <Button
+   696→                              size="sm"
+   697→                              onClick={() => setView("signup")}
+   698→                              className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
+   699→                            >
+   700→                              Get Started
+   701→                              <ArrowRight className="ml-1 h-3.5 w-3.5" />
+   702→                            </Button>
+   703→                          </CardFooter>
+   704→                        </Card>
+   705→                      </motion.div>
+   706→                    ))}
+   707→                  </motion.div>
+   708→                </div>
+   709→              );
+   710→            })}
+   711→          </div>
+   712→        )}
+   713→      </section>
+   714→
+   715→      {/* Bottom CTA */}
+   716→      <section className="border-t border-border bg-muted/30">
+   717→        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+   718→          <motion.div
+   719→            variants={fadeUp}
+   720→            initial="hidden"
+   721→            whileInView="visible"
+   722→            viewport={{ once: true }}
+   723→            className="flex flex-col items-center justify-between gap-6 rounded-[4px] border border-border bg-background p-8 text-center sm:flex-row sm:text-left"
+   724→          >
+   725→            <div>
+   726→              <h3 className="text-xl font-bold">Ready to get started?</h3>
+   727→              <p className="mt-1 text-sm text-muted-foreground">
+   728→                Start free for 14 days. No credit card required.
+   729→              </p>
+   730→            </div>
+   731→            <div className="flex gap-2">
+   732→              <Button
+   733→                variant="outline"
+   734→                size="sm"
+   735→                onClick={() => setView("pricing")}
+   736→                className="rounded-[4px]"
+   737→              >
+   738→                See pricing
+   739→              </Button>
+   740→              <Button
+   741→                size="sm"
+   742→                onClick={() => setView("signup")}
+   743→                className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
+   744→              >
+   745→                Start free trial
+   746→                <ArrowRight className="ml-1 h-3.5 w-3.5" />
+   747→              </Button>
+   748→            </div>
+   749→          </motion.div>
+   750→        </div>
+   751→      </section>
+   752→    </PageLayout>
+   753→  );
+   754→}
+   755→
+   756→/* ============================================================================
+   757→ * 2. PricingPage
+   758→ * ========================================================================== */
+   759→
+   760→interface PricingTier {
+   761→  name: string;
+   762→  price: string;
+   763→  period: string;
+   764→  description: string;
+   765→  features: string[];
+   766→  cta: string;
+   767→  popular?: boolean;
+   768→  accent: string;
+   769→}
+   770→
+   771→const PRICING_TIERS: PricingTier[] = [
+   772→  {
+   773→    name: "Starter",
+   774→    price: "$29",
+   775→    period: "/mo",
+   776→    description: "For small teams getting started with OryxOS.",
+   777→    features: [
+   778→      "Up to 10 users",
+   779→      "5 core modules",
+   780→      "5 GB storage per user",
+   781→      "Email support",
+   782→      "Mobile apps",
+   783→      "Basic analytics",
+   784→    ],
+   785→    cta: "Start free trial",
+   786→    accent: "#605E5C",
+   787→  },
+   788→  {
+   789→    name: "Professional",
+   790→    price: "$79",
+   791→    period: "/mo",
+   792→    description: "For growing teams that need the full platform.",
+   793→    features: [
+   794→      "Up to 50 users",
+   795→      "All 16 modules",
+   796→      "50 GB storage per user",
+   797→      "Priority support",
+   798→      "Advanced analytics",
+   799→      "AI Assistant (1,000 queries/mo)",
+   800→      "Custom workflows",
+   801→      "API access",
+   802→    ],
+   803→    cta: "Start free trial",
+   804→    popular: true,
+   805→    accent: "#0078D4",
+   806→  },
+   807→  {
+   808→    name: "Enterprise",
+   809→    price: "Custom",
+   810→    period: "",
+   811→    description: "For organizations with advanced needs.",
+   812→    features: [
+   813→      "Unlimited users",
+   814→      "All modules + add-ons",
+   815→      "Unlimited storage",
+   816→      "24/7 dedicated support",
+   817→      "SSO & SAML",
+   818→      "Custom AI models",
+   819→      "On-premise option",
+   820→      "SLA & compliance",
+   821→      "Dedicated CSM",
+   822→    ],
+   823→    cta: "Contact sales",
+   824→    accent: "#5C2D91",
+   825→  },
+   826→];
+   827→
+   828→const COMPARISON_ROWS: { feature: string; starter: string; pro: string; ent: string }[] = [
+   829→  { feature: "Users", starter: "10", pro: "50", ent: "Unlimited" },
+   830→  { feature: "Modules", starter: "5 core", pro: "All 16", ent: "All + add-ons" },
+   831→  { feature: "Storage / user", starter: "5 GB", pro: "50 GB", ent: "Unlimited" },
+   832→  { feature: "AI Assistant queries", starter: "—", pro: "1,000 / mo", ent: "Unlimited" },
+   833→  { feature: "Custom workflows", starter: "—", pro: "✓", ent: "✓" },
+   834→  { feature: "API access", starter: "—", pro: "✓", ent: "✓" },
+   835→  { feature: "SSO / SAML", starter: "—", pro: "—", ent: "✓" },
+   836→  { feature: "Audit logs", starter: "30 days", pro: "1 year", ent: "Unlimited" },
+   837→  { feature: "Support SLA", starter: "Email", pro: "Priority", ent: "24/7 + CSM" },
+   838→];
+   839→
+   840→const PRICING_FAQS = [
+   841→  {
+   842→    q: "Can I switch plans later?",
+   843→    a: "Absolutely. You can upgrade, downgrade or cancel anytime from your workspace settings. Changes take effect immediately and we prorate the difference.",
+   844→  },
+   845→  {
+   846→    q: "Is there a free trial?",
+   847→    a: "Yes — every paid plan includes a 14-day free trial with no credit card required. You get full access to all features during the trial.",
+   848→  },
+   849→  {
+   850→    q: "Do you offer discounts for non-profits or education?",
+   851→    a: "We offer 30% off for registered non-profits and 50% off for accredited educational institutions. Reach out to our sales team to learn more.",
+   852→  },
+   853→  {
+   854→    q: "How does the AI Assistant usage work?",
+   855→    a: "The Professional plan includes 1,000 AI queries per month. Enterprise plans include unlimited queries and the option to bring your own model. Unused queries do not roll over.",
+   856→  },
+   857→  {
+   858→    q: "What payment methods do you accept?",
+   859→    a: "We accept all major credit cards (Visa, Mastercard, Amex), PayPal, and bank transfers for annual Enterprise contracts. Invoicing is available for annual plans.",
+   860→  },
+   861→  {
+   862→    q: "Is my data secure?",
+   863→    a: "Yes. We are SOC 2 Type II and ISO 27001 certified. All data is encrypted at rest (AES-256) and in transit (TLS 1.3), with daily backups and optional geo-replication.",
+   864→  },
+   865→];
+   866→
+   867→function PricingPage() {
+   868→  const setView = useAppStore((s) => s.setView);
+   869→
+   870→  return (
+   871→    <PageLayout>
+   872→      {/* Hero */}
+   873→      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-muted/40 to-background">
+   874→        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+   875→          <motion.div
+   876→            variants={staggerContainer}
+   877→            initial="hidden"
+   878→            animate="visible"
+   879→            className="mx-auto max-w-3xl text-center"
+   880→          >
+   881→            <motion.div variants={fadeUp}>
+   882→              <Badge className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] hover:bg-[#0078D4]/15">
+   883→                Simple, transparent pricing
+   884→              </Badge>
+   885→            </motion.div>
+   886→            <motion.h1
+   887→              variants={fadeUp}
+   888→              className="mt-5 text-4xl font-bold tracking-tight text-foreground sm:text-5xl"
+   889→            >
+   890→              Pricing that scales with your team
+   891→            </motion.h1>
+   892→            <motion.p
+   893→              variants={fadeUp}
+   894→              className="mt-5 text-lg leading-relaxed text-muted-foreground"
+   895→            >
+   896→              Start free for 14 days. No credit card required. Cancel anytime.
+   897→            </motion.p>
+   898→          </motion.div>
+   899→        </div>
+   900→      </section>
+   901→
+   902→      {/* Tiers */}
+   903→      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+   904→        <motion.div
+   905→          variants={staggerContainer}
+   906→          initial="hidden"
+   907→          whileInView="visible"
+   908→          viewport={{ once: true, amount: 0.15 }}
+   909→          className="grid grid-cols-1 gap-6 lg:grid-cols-3"
+   910→        >
+   911→          {PRICING_TIERS.map((tier) => (
+   912→            <motion.div key={tier.name} variants={fadeUp} className="relative">
+   913→              {tier.popular && (
+   914→                <div className="absolute -top-3 left-1/2 z-10 -translate-x-1/2">
+   915→                  <Badge className="rounded-[4px] bg-[#0078D4] px-3 py-1 text-xs text-white hover:bg-[#0078D4]">
+   916→                    <Star className="mr-1 h-3 w-3" />
+   917→                    Most Popular
+   918→                  </Badge>
+   919→                </div>
+   920→              )}
+   921→              <Card
+   922→                className={`flex h-full flex-col overflow-hidden rounded-[4px] transition-all hover:-translate-y-1 hover:shadow-md ${
+   923→                  tier.popular
+   924→                    ? "border-2 border-[#0078D4] shadow-sm"
+   925→                    : "border-border/70"
+   926→                }`}
+   927→              >
+   928→                <CardHeader>
+   929→                  <div
+   930→                    className="inline-flex h-9 w-9 items-center justify-center rounded-[4px]"
+   931→                    style={{ backgroundColor: `${tier.accent}15`, color: tier.accent }}
+   932→                  >
+   933→                    {tier.name === "Starter" && <Zap className="h-5 w-5" />}
+   934→                    {tier.name === "Professional" && <Sparkles className="h-5 w-5" />}
+   935→                    {tier.name === "Enterprise" && <Building2 className="h-5 w-5" />}
+   936→                  </div>
+   937→                  <CardTitle className="mt-3 text-xl">{tier.name}</CardTitle>
+   938→                  <CardDescription className="text-sm leading-relaxed">
+   939→                    {tier.description}
+   940→                  </CardDescription>
+   941→                  <div className="mt-4 flex items-baseline gap-1">
+   942→                    <span className="text-4xl font-bold tracking-tight text-foreground">
+   943→                      {tier.price}
+   944→                    </span>
+   945→                    <span className="text-sm text-muted-foreground">{tier.period}</span>
+   946→                  </div>
+   947→                </CardHeader>
+   948→                <CardContent className="flex-1">
+   949→                  <ul className="space-y-3">
+   950→                    {tier.features.map((f) => (
+   951→                      <li
+   952→                        key={f}
+   953→                        className="flex items-start gap-2 text-sm text-muted-foreground"
+   954→                      >
+   955→                        <Check
+   956→                          className="mt-0.5 h-4 w-4 shrink-0"
+   957→                          style={{ color: tier.accent }}
+   958→                        />
+   959→                        <span>{f}</span>
+   960→                      </li>
+   961→                    ))}
+   962→                  </ul>
+   963→                </CardContent>
+   964→                <CardFooter className="border-t border-border/60 bg-muted/20 px-6 py-4">
+   965→                  <Button
+   966→                    size="sm"
+   967→                    className={`w-full rounded-[4px] ${
+   968→                      tier.popular
+   969→                        ? "bg-[#0078D4] text-white hover:bg-[#005A9E]"
+   970→                        : "bg-foreground text-background hover:bg-foreground/90"
+   971→                    }`}
+   972→                    onClick={() => setView(tier.name === "Enterprise" ? "contact" : "signup")}
+   973→                  >
+   974→                    {tier.cta}
+   975→                  </Button>
+   976→                </CardFooter>
+   977→              </Card>
+   978→            </motion.div>
+   979→          ))}
+   980→        </motion.div>
+   981→      </section>
+   982→
+   983→      {/* Comparison table */}
+   984→      <section className="border-y border-border bg-muted/30">
+   985→        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+   986→          <SectionHeading
+   987→            eyebrow="Compare plans"
+   988→            title="Feature comparison"
+   989→            description="A detailed breakdown of what's included in each plan."
+   990→          />
+   991→          <motion.div
+   992→            variants={fadeUp}
+   993→            initial="hidden"
+   994→            whileInView="visible"
+   995→            viewport={{ once: true }}
+   996→            className="mt-10 overflow-hidden rounded-[4px] border border-border bg-background"
+   997→          >
+   998→            <div className="overflow-x-auto">
+   999→              <table className="w-full min-w-[640px] text-sm">
+  1000→                <thead>
+  1001→                  <tr className="border-b border-border bg-muted/40">
+  1002→                    <th className="px-5 py-4 text-left font-semibold text-foreground">
+  1003→                      Feature
+  1004→                    </th>
+  1005→                    <th className="px-5 py-4 text-center font-semibold text-foreground">
+  1006→                      Starter
+  1007→                    </th>
+  1008→                    <th className="px-5 py-4 text-center font-semibold text-[#0078D4]">
+  1009→                      Professional
+  1010→                    </th>
+  1011→                    <th className="px-5 py-4 text-center font-semibold text-foreground">
+  1012→                      Enterprise
+  1013→                    </th>
+  1014→                  </tr>
+  1015→                </thead>
+  1016→                <tbody>
+  1017→                  {COMPARISON_ROWS.map((row, i) => (
+  1018→                    <tr
+  1019→                      key={row.feature}
+  1020→                      className={i % 2 === 0 ? "bg-background" : "bg-muted/10"}
+  1021→                    >
+  1022→                      <td className="px-5 py-3.5 font-medium text-foreground">
+  1023→                        {row.feature}
+  1024→                      </td>
+  1025→                      <td className="px-5 py-3.5 text-center text-muted-foreground">
+  1026→                        {row.starter}
+  1027→                      </td>
+  1028→                      <td className="px-5 py-3.5 text-center font-medium text-foreground">
+  1029→                        {row.pro}
+  1030→                      </td>
+  1031→                      <td className="px-5 py-3.5 text-center text-muted-foreground">
+  1032→                        {row.ent}
+  1033→                      </td>
+  1034→                    </tr>
+  1035→                  ))}
+  1036→                </tbody>
+  1037→              </table>
+  1038→            </div>
+  1039→          </motion.div>
+  1040→        </div>
+  1041→      </section>
+  1042→
+  1043→      {/* FAQ */}
+  1044→      <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
+  1045→        <SectionHeading
+  1046→          eyebrow="Pricing FAQ"
+  1047→          title="Frequently asked questions"
+  1048→          description="Everything you need to know about our pricing and billing."
+  1049→        />
+  1050→        <motion.div
+  1051→          variants={fadeUp}
+  1052→          initial="hidden"
+  1053→          whileInView="visible"
+  1054→          viewport={{ once: true }}
+  1055→          className="mt-10"
+  1056→        >
+  1057→          <Accordion type="single" collapsible className="w-full">
+  1058→            {PRICING_FAQS.map((faq, i) => (
+  1059→              <AccordionItem
+  1060→                key={i}
+  1061→                value={`faq-${i}`}
+  1062→                className="rounded-[4px] border border-border/70 bg-background px-5 mb-3"
+  1063→              >
+  1064→                <AccordionTrigger className="text-left font-medium hover:no-underline">
+  1065→                  {faq.q}
+  1066→                </AccordionTrigger>
+  1067→                <AccordionContent className="text-muted-foreground leading-relaxed">
+  1068→                  {faq.a}
+  1069→                </AccordionContent>
+  1070→              </AccordionItem>
+  1071→            ))}
+  1072→          </Accordion>
+  1073→        </motion.div>
+  1074→      </section>
+  1075→    </PageLayout>
+  1076→  );
+  1077→}
+  1078→
+  1079→/* ============================================================================
+  1080→ * 3. SolutionsPage
+  1081→ * ========================================================================== */
+  1082→
+  1083→interface Solution {
+  1084→  id: string;
+  1085→  icon: typeof Target;
+  1086→  title: string;
+  1087→  description: string;
+  1088→  features: { title: string; description: string; icon: typeof Target }[];
+  1089→  accent: string;
+  1090→}
+  1091→
+  1092→const SOLUTIONS: Solution[] = [
+  1093→  {
+  1094→    id: "operations",
+  1095→    icon: Settings,
+  1096→    title: "Operations",
+  1097→    description:
+  1098→      "Streamline day-to-day operations with a single source of truth for every team, process and asset.",
+  1099→    accent: "#0078D4",
+  1100→    features: [
+  1101→      { title: "Process automation", description: "Trigger workflows across modules with no code.", icon: Workflow },
+  1102→      { title: "Asset tracking", description: "Real-time inventory and equipment visibility.", icon: Server },
+  1103→      { title: "Centralized dashboard", description: "KPIs from every team in one view.", icon: Target },
+  1104→    ],
+  1105→  },
+  1106→  {
+  1107→    id: "finance",
+  1108→    icon: DollarSign,
+  1109→    title: "Finance",
+  1110→    description:
+  1111→      "Manage invoices, expenses, transactions and reporting with bank-grade security and audit trails.",
+  1112→    accent: "#008575",
+  1113→    features: [
+  1114→      { title: "Invoicing & billing", description: "Create, send and track invoices automatically.", icon: DollarSign },
+  1115→      { title: "Expense management", description: "Capture receipts and approve reimbursements.", icon: Briefcase },
+  1116→      { title: "Financial reports", description: "P&L, balance sheet and cash flow in real time.", icon: TrendingUp },
+  1117→    ],
+  1118→  },
+  1119→  {
+  1120→    id: "sales",
+  1121→    icon: TrendingUp,
+  1122→    title: "Sales",
+  1123→    description:
+  1124→      "Close more deals with a unified CRM that connects leads, customers, deals and revenue intelligence.",
+  1125→    accent: "#0078D4",
+  1126→    features: [
+  1127→      { title: "Pipeline management", description: "Visual kanban for every deal stage.", icon: Target },
+  1128→      { title: "Lead scoring", description: "AI-ranked leads so reps focus on what matters.", icon: Star },
+  1129→      { title: "Revenue forecasting", description: "Predict quarterly revenue with confidence.", icon: TrendingUp },
+  1130→    ],
+  1131→  },
+  1132→  {
+  1133→    id: "hr",
+  1134→    icon: Users,
+  1135→    title: "Human Resources",
+  1136→    description:
+  1137→      "From hire to retire — manage employees, attendance, leave, payroll and engagement in one place.",
+  1138→    accent: "#107C10",
+  1139→    features: [
+  1140→      { title: "Employee records", description: "Secure profiles with documents & history.", icon: Users },
+  1141→      { title: "Attendance & leave", description: "Track time off with auto-approval flows.", icon: Check },
+  1142→      { title: "Payroll", description: "Run payroll with taxes and deductions.", icon: DollarSign },
+  1143→    ],
+  1144→  },
+  1145→  {
+  1146→    id: "projects",
+  1147→    icon: Target,
+  1148→    title: "Projects",
+  1149→    description:
+  1150→      "Plan, execute and deliver projects on time with kanban boards, milestones and Gantt timelines.",
+  1151→    accent: "#5C2D91",
+  1152→    features: [
+  1153→      { title: "Kanban boards", description: "Drag-and-drop task management for any team.", icon: Workflow },
+  1154→      { title: "Milestones", description: "Track project phases and key deliverables.", icon: Target },
+  1155→      { title: "Gantt timeline", description: "Visualize dependencies and deadlines.", icon: TrendingUp },
+  1156→    ],
+  1157→  },
+  1158→  {
+  1159→    id: "management",
+  1160→    icon: Briefcase,
+  1161→    title: "Management",
+  1162→    description:
+  1163→      "Give executives a 360° view of the business with cross-module analytics, OKRs and audit logs.",
+  1164→    accent: "#605E5C",
+  1165→    features: [
+  1166→      { title: "OKRs & goals", description: "Cascade objectives across the org.", icon: Target },
+  1167→      { title: "Executive dashboards", description: "Real-time KPIs from every department.", icon: Award },
+  1168→      { title: "Audit & compliance", description: "Full activity trail for every action.", icon: ShieldCheck },
+  1169→    ],
+  1170→  },
+  1171→];
+  1172→
+  1173→function SolutionsPage() {
+  1174→  const setView = useAppStore((s) => s.setView);
+  1175→
+  1176→  return (
+  1177→    <PageLayout>
+  1178→      {/* Hero */}
+  1179→      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-muted/40 to-background">
+  1180→        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+  1181→          <motion.div
+  1182→            variants={staggerContainer}
+  1183→            initial="hidden"
+  1184→            animate="visible"
+  1185→            className="mx-auto max-w-3xl text-center"
+  1186→          >
+  1187→            <motion.div variants={fadeUp}>
+  1188→              <Badge className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] hover:bg-[#0078D4]/15">
+  1189→                Solutions for every team
+  1190→              </Badge>
+  1191→            </motion.div>
+  1192→            <motion.h1
+  1193→              variants={fadeUp}
+  1194→              className="mt-5 text-4xl font-bold tracking-tight text-foreground sm:text-5xl"
+  1195→            >
+  1196→              Built for the way your business runs
+  1197→            </motion.h1>
+  1198→            <motion.p
+  1199→              variants={fadeUp}
+  1200→              className="mt-5 text-lg leading-relaxed text-muted-foreground"
+  1201→            >
+  1202→              OryxOS adapts to your industry and workflows — not the other way around.
+  1203→              Explore purpose-built solutions for every department.
+  1204→            </motion.p>
+  1205→          </motion.div>
+  1206→        </div>
+  1207→      </section>
+  1208→
+  1209→      {/* Solutions — alternating layout */}
+  1210→      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+  1211→        <div className="space-y-20">
+  1212→          {SOLUTIONS.map((sol, idx) => {
+  1213→            const reverse = idx % 2 === 1;
+  1214→            return (
+  1215→              <motion.div
+  1216→                key={sol.id}
+  1217→                variants={fadeUp}
+  1218→                initial="hidden"
+  1219→                whileInView="visible"
+  1220→                viewport={{ once: true, amount: 0.2 }}
+  1221→                className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:items-center"
+  1222→              >
+  1223→                {/* Text side */}
+  1224→                <div className={reverse ? "lg:order-2" : ""}>
+  1225→                  <div
+  1226→                    className="inline-flex h-12 w-12 items-center justify-center rounded-[4px]"
+  1227→                    style={{ backgroundColor: `${sol.accent}15`, color: sol.accent }}
+  1228→                  >
+  1229→                    <sol.icon className="h-6 w-6" />
+  1230→                  </div>
+  1231→                  <h2 className="mt-5 text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+  1232→                    {sol.title}
+  1233→                  </h2>
+  1234→                  <p className="mt-3 text-base leading-relaxed text-muted-foreground">
+  1235→                    {sol.description}
+  1236→                  </p>
+  1237→                  <div className="mt-6 flex gap-3">
+  1238→                    <Button
+  1239→                      size="sm"
+  1240→                      onClick={() => setView("products")}
+  1241→                      className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
+  1242→                    >
+  1243→                      Explore modules
+  1244→                      <ArrowRight className="ml-1 h-3.5 w-3.5" />
+  1245→                    </Button>
+  1246→                    <Button
+  1247→                      variant="outline"
+  1248→                      size="sm"
+  1249→                      onClick={() => setView("contact")}
+  1250→                      className="rounded-[4px]"
+  1251→                    >
+  1252→                      Talk to sales
+  1253→                    </Button>
+  1254→                  </div>
+  1255→                </div>
+  1256→                {/* Feature cards side */}
+  1257→                <div className={reverse ? "lg:order-1" : ""}>
+  1258→                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-1">
+  1259→                    {sol.features.map((f) => (
+  1260→                      <Card
+  1261→                        key={f.title}
+  1262→                        className="rounded-[4px] border-border/70 transition-all hover:-translate-y-1 hover:shadow-md"
+  1263→                      >
+  1264→                        <CardContent className="flex items-start gap-3 p-4">
+  1265→                          <div
+  1266→                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px]"
+  1267→                            style={{ backgroundColor: `${sol.accent}15`, color: sol.accent }}
+  1268→                          >
+  1269→                            <f.icon className="h-4 w-4" />
+  1270→                          </div>
+  1271→                          <div>
+  1272→                            <p className="text-sm font-semibold text-foreground">{f.title}</p>
+  1273→                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+  1274→                              {f.description}
+  1275→                            </p>
+  1276→                          </div>
+  1277→                        </CardContent>
+  1278→                      </Card>
+  1279→                    ))}
+  1280→                  </div>
+  1281→                </div>
+  1282→              </motion.div>
+  1283→            );
+  1284→          })}
+  1285→        </div>
+  1286→      </section>
+  1287→
+  1288→      {/* CTA */}
+  1289→      <section className="border-t border-border bg-muted/30">
+  1290→        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+  1291→          <motion.div
+  1292→            variants={fadeUp}
+  1293→            initial="hidden"
+  1294→            whileInView="visible"
+  1295→            viewport={{ once: true }}
+  1296→            className="flex flex-col items-center justify-between gap-6 rounded-[4px] border border-border bg-background p-8 text-center sm:flex-row sm:text-left"
+  1297→          >
+  1298→            <div>
+  1299→              <h3 className="text-xl font-bold">Don&apos;t see your use case?</h3>
+  1300→              <p className="mt-1 text-sm text-muted-foreground">
+  1301→                We build custom solutions for enterprises every day.
+  1302→              </p>
+  1303→            </div>
+  1304→            <Button
+  1305→              size="sm"
+  1306→              onClick={() => setView("contact")}
+  1307→              className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
+  1308→            >
+  1309→              Contact our team
+  1310→              <ArrowRight className="ml-1 h-3.5 w-3.5" />
+  1311→            </Button>
+  1312→          </motion.div>
+  1313→        </div>
+  1314→      </section>
+  1315→    </PageLayout>
+  1316→  );
+  1317→}
+  1318→
+  1319→/* ============================================================================
+  1320→ * 4. CompanyPage
+  1321→ * ========================================================================== */
+  1322→
+  1323→const VALUES = [
+  1324→  {
+  1325→    icon: Heart,
+  1326→    title: "Customer First",
+  1327→    description: "Every decision starts with what's best for our customers. Their success is our success.",
+  1328→    accent: "#0078D4",
+  1329→  },
+  1330→  {
+  1331→    icon: Sparkles,
+  1332→    title: "Innovation",
+  1333→    description: "We constantly push boundaries with AI, automation and beautifully crafted software.",
+  1334→    accent: "#5C2D91",
+  1335→  },
+  1336→  {
+  1337→    icon: ShieldCheck,
+  1338→    title: "Integrity",
+  1339→    description: "We do what's right — transparent pricing, honest communication and reliable security.",
+  1340→    accent: "#107C10",
+  1341→  },
+  1342→  {
+  1343→    icon: Globe,
+  1344→    title: "Global Impact",
+  1345→    description: "We empower businesses in 90+ countries to operate smarter, faster and more sustainably.",
+  1346→    accent: "#D83B01",
+  1347→  },
+  1348→];
+  1349→
+  1350→const STATS = [
+  1351→  { value: "12,000+", label: "Customers", icon: Users },
+  1352→  { value: "90+", label: "Countries", icon: Globe },
+  1353→  { value: "99.99%", label: "Uptime SLA", icon: Server },
+  1354→  { value: "24/7", label: "Support", icon: Heart },
+  1355→];
+  1356→
+  1357→const TRUST = [
+  1358→  {
+  1359→    icon: Lock,
+  1360→    title: "Encryption everywhere",
+  1361→    description: "AES-256 at rest, TLS 1.3 in transit, with per-tenant encryption keys.",
+  1362→  },
+  1363→  {
+  1364→    icon: ShieldCheck,
+  1365→    title: "Compliance certified",
+  1366→    description: "SOC 2 Type II, ISO 27001, GDPR and HIPAA-ready infrastructure.",
+  1367→  },
+  1368→  {
+  1369→    icon: Server,
+  1370→    title: "99.99% uptime",
+  1371→    description: "Multi-region failover with automatic backups and disaster recovery.",
+  1372→  },
+  1373→  {
+  1374→    icon: Cpu,
+  1375→    title: "Private by design",
+  1376→    description: "Your data is never used to train AI models. Full data residency control.",
+  1377→  },
+  1378→];
+  1379→
+  1380→function CompanyPage() {
+  1381→  const setView = useAppStore((s) => s.setView);
+  1382→
+  1383→  return (
+  1384→    <PageLayout>
+  1385→      {/* About */}
+  1386→      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-muted/40 to-background">
+  1387→        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+  1388→          <motion.div
+  1389→            variants={staggerContainer}
+  1390→            initial="hidden"
+  1391→            animate="visible"
+  1392→            className="mx-auto max-w-3xl text-center"
+  1393→          >
+  1394→            <motion.div variants={fadeUp}>
+  1395→              <Badge className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] hover:bg-[#0078D4]/15">
+  1396→                Our story
+  1397→              </Badge>
+  1398→            </motion.div>
+  1399→            <motion.h1
+  1400→              variants={fadeUp}
+  1401→              className="mt-5 text-4xl font-bold tracking-tight text-foreground sm:text-5xl"
+  1402→            >
+  1403→              On a mission to unify business software
+  1404→            </motion.h1>
+  1405→            <motion.p
+  1406→              variants={fadeUp}
+  1407→              className="mt-5 text-lg leading-relaxed text-muted-foreground"
+  1408→            >
+  1409→              OryxOS was founded in 2021 with a simple belief: businesses deserve better than
+  1410→              a dozen disconnected tools. We build the operating system that brings HR, CRM,
+  1411→              ERP, Projects, Finance and Collaboration together — beautifully integrated,
+  1412→              surprisingly affordable, and powered by AI.
+  1413→            </motion.p>
+  1414→          </motion.div>
+  1415→        </div>
+  1416→      </section>
+  1417→
+  1418→      {/* Stats */}
+  1419→      <section className="border-b border-border bg-muted/30">
+  1420→        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+  1421→          <motion.div
+  1422→            variants={staggerContainer}
+  1423→            initial="hidden"
+  1424→            whileInView="visible"
+  1425→            viewport={{ once: true, amount: 0.2 }}
+  1426→            className="grid grid-cols-2 gap-6 lg:grid-cols-4"
+  1427→          >
+  1428→            {STATS.map((stat) => (
+  1429→              <motion.div
+  1430→                key={stat.label}
+  1431→                variants={fadeUp}
+  1432→                className="rounded-[4px] border border-border bg-background p-6 text-center"
+  1433→              >
+  1434→                <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-[4px] bg-[#0078D4]/10 text-[#0078D4]">
+  1435→                  <stat.icon className="h-5 w-5" />
+  1436→                </div>
+  1437→                <div className="text-3xl font-bold tracking-tight text-foreground">
+  1438→                  {stat.value}
+  1439→                </div>
+  1440→                <div className="mt-1 text-sm text-muted-foreground">{stat.label}</div>
+  1441→              </motion.div>
+  1442→            ))}
+  1443→          </motion.div>
+  1444→        </div>
+  1445→      </section>
+  1446→
+  1447→      {/* Values */}
+  1448→      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+  1449→        <SectionHeading
+  1450→          eyebrow="What we stand for"
+  1451→          title="Our core values"
+  1452→          description="The principles that guide every product decision, customer interaction and hire we make."
+  1453→        />
+  1454→        <motion.div
+  1455→          variants={staggerContainer}
+  1456→          initial="hidden"
+  1457→          whileInView="visible"
+  1458→          viewport={{ once: true, amount: 0.15 }}
+  1459→          className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"
+  1460→        >
+  1461→          {VALUES.map((v) => (
+  1462→            <motion.div key={v.title} variants={fadeUp}>
+  1463→              <Card className="h-full rounded-[4px] border-border/70 transition-all hover:-translate-y-1 hover:shadow-md">
+  1464→                <CardHeader>
+  1465→                  <div
+  1466→                    className="flex h-11 w-11 items-center justify-center rounded-[4px]"
+  1467→                    style={{ backgroundColor: `${v.accent}15`, color: v.accent }}
+  1468→                  >
+  1469→                    <v.icon className="h-5 w-5" />
+  1470→                  </div>
+  1471→                  <CardTitle className="mt-3 text-base">{v.title}</CardTitle>
+  1472→                </CardHeader>
+  1473→                <CardContent>
+  1474→                  <p className="text-sm leading-relaxed text-muted-foreground">
+  1475→                    {v.description}
+  1476→                  </p>
+  1477→                </CardContent>
+  1478→              </Card>
+  1479→            </motion.div>
+  1480→          ))}
+  1481→        </motion.div>
+  1482→      </section>
+  1483→
+  1484→      {/* Trust & Security */}
+  1485→      <section className="border-y border-border bg-muted/30">
+  1486→        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+  1487→          <SectionHeading
+  1488→            eyebrow="Trust & Security"
+  1489→            title="Enterprise-grade by default"
+  1490→            description="Security isn't a feature — it's the foundation of everything we build."
+  1491→          />
+  1492→          <motion.div
+  1493→            variants={staggerContainer}
+  1494→            initial="hidden"
+  1495→            whileInView="visible"
+  1496→            viewport={{ once: true, amount: 0.15 }}
+  1497→            className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4"
+  1498→          >
+  1499→            {TRUST.map((t) => (
+  1500→              <motion.div key={t.title} variants={fadeUp}>
+  1501→                <Card className="h-full rounded-[4px] border-border/70 transition-all hover:-translate-y-1 hover:shadow-md">
+  1502→                  <CardHeader>
+  1503→                    <div className="flex h-11 w-11 items-center justify-center rounded-[4px] bg-[#107C10]/10 text-[#107C10]">
+  1504→                      <t.icon className="h-5 w-5" />
+  1505→                    </div>
+  1506→                    <CardTitle className="mt-3 text-base">{t.title}</CardTitle>
+  1507→                  </CardHeader>
+  1508→                  <CardContent>
+  1509→                    <p className="text-sm leading-relaxed text-muted-foreground">
+  1510→                      {t.description}
+  1511→                    </p>
+  1512→                  </CardContent>
+  1513→                </Card>
+  1514→              </motion.div>
+  1515→            ))}
+  1516→          </motion.div>
+  1517→        </div>
+  1518→      </section>
+  1519→
+  1520→      {/* CTA with gradient */}
+  1521→      <section className="relative overflow-hidden">
+  1522→        <div className="bg-gradient-to-br from-[#0078D4] via-[#005A9E] to-[#5C2D91] px-4 py-16 sm:px-6 lg:px-8">
+  1523→          <motion.div
+  1524→            variants={staggerContainer}
+  1525→            initial="hidden"
+  1526→            whileInView="visible"
+  1527→            viewport={{ once: true }}
+  1528→            className="mx-auto max-w-4xl text-center"
+  1529→          >
+  1530→            <motion.h2
+  1531→              variants={fadeUp}
+  1532→              className="text-3xl font-bold tracking-tight text-white sm:text-4xl"
+  1533→            >
+  1534→              Join 12,000+ teams running on OryxOS
+  1535→            </motion.h2>
+  1536→            <motion.p
+  1537→              variants={fadeUp}
+  1538→              className="mt-4 text-base leading-relaxed text-white/85"
+  1539→            >
+  1540→              Start your free 14-day trial today. No credit card required.
+  1541→            </motion.p>
+  1542→            <motion.div
+  1543→              variants={fadeUp}
+  1544→              className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row"
+  1545→            >
+  1546→              <Button
+  1547→                size="lg"
+  1548→                onClick={() => setView("signup")}
+  1549→                className="rounded-[4px] bg-white text-[#0078D4] hover:bg-white/90"
+  1550→              >
+  1551→                Start free trial
+  1552→                <ArrowRight className="ml-2 h-4 w-4" />
+  1553→              </Button>
+  1554→              <Button
+  1555→                size="lg"
+  1556→                variant="outline"
+  1557→                onClick={() => setView("contact")}
+  1558→                className="rounded-[4px] border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
+  1559→              >
+  1560→                Contact sales
+  1561→              </Button>
+  1562→            </motion.div>
+  1563→          </motion.div>
+  1564→        </div>
+  1565→      </section>
+  1566→    </PageLayout>
+  1567→  );
+  1568→}
+  1569→
+  1570→/* ============================================================================
+  1571→ * 5. ContactPage
+  1572→ * ========================================================================== */
+  1573→
+  1574→const OFFICES = [
+  1575→  {
+  1576→    city: "San Francisco",
+  1577→    country: "United States",
+  1578→    address: "535 Mission St, 14th Floor, San Francisco, CA 94105",
+  1579→    phone: "+1 (415) 555-0142",
+  1580→    icon: Building2,
+  1581→  },
+  1582→  {
+  1583→    city: "London",
+  1584→    country: "United Kingdom",
+  1585→    address: "1 Finsbury Avenue, London EC2M 2PF, United Kingdom",
+  1586→    phone: "+44 20 7946 0123",
+  1587→    icon: Building2,
+  1588→  },
+  1589→  {
+  1590→    city: "Singapore",
+  1591→    country: "Singapore",
+  1592→    address: "8 Marina Boulevard, #42-01, Marina Bay Financial Centre, Singapore 018981",
+  1593→    phone: "+65 6812 4567",
+  1594→    icon: Building2,
+  1595→  },
+  1596→];
+  1597→
+  1598→const CONTACT_FAQS = [
+  1599→  {
+  1600→    q: "How quickly will I get a response?",
+  1601→    a: "Our sales team typically responds within one business day. Support tickets are answered within 4 hours for Professional plans and 1 hour for Enterprise.",
+  1602→  },
+  1603→  {
+  1604→    q: "Can I schedule a product demo?",
+  1605→    a: "Yes — choose 'Product demo' as your subject and include a few preferred time slots. A solutions engineer will reach out to confirm.",
+  1606→  },
+  1607→  {
+  1608→    q: "Do you offer on-premise deployment?",
+  1609→    a: "On-premise and private cloud deployments are available on the Enterprise plan. Contact our sales team for a tailored quote.",
+  1610→  },
+  1611→];
+  1612→
+  1613→const CONTACT_SOCIALS = [
+  1614→  { icon: Twitter, label: "Twitter", handle: "@oryxos" },
+  1615→  { icon: Github, label: "Github", handle: "github.com/oryxos" },
+  1616→  { icon: Linkedin, label: "Linkedin", handle: "linkedin.com/company/oryxos" },
+  1617→  { icon: MessageCircle, label: "Discord", handle: "discord.gg/oryxos" },
+  1618→];
+  1619→
+  1620→function ContactPage() {
+  1621→  const [submitting, setSubmitting] = useState(false);
+  1622→  const [form, setForm] = useState({
+  1623→    name: "",
+  1624→    email: "",
+  1625→    subject: "General inquiry",
+  1626→    message: "",
+  1627→  });
+  1628→
+  1629→  const handleSubmit = async (e: React.FormEvent) => {
+  1630→    e.preventDefault();
+  1631→    if (!form.name || !form.email || !form.message) {
+  1632→      toast.error("Please fill in all required fields.");
+  1633→      return;
+  1634→    }
+  1635→    setSubmitting(true);
+  1636→    // Simulated submit — in a real app this would POST to /api/contact
+  1637→    await new Promise((r) => setTimeout(r, 900));
+  1638→    setSubmitting(false);
+  1639→    toast.success("Thanks! We'll be in touch within 1 business day.");
+  1640→    setForm({ name: "", email: "", subject: "General inquiry", message: "" });
+  1641→  };
+  1642→
+  1643→  return (
+  1644→    <PageLayout>
+  1645→      {/* Hero */}
+  1646→      <section className="relative overflow-hidden border-b border-border bg-gradient-to-b from-muted/40 to-background">
+  1647→        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8">
+  1648→          <motion.div
+  1649→            variants={staggerContainer}
+  1650→            initial="hidden"
+  1651→            animate="visible"
+  1652→            className="mx-auto max-w-3xl text-center"
+  1653→          >
+  1654→            <motion.div variants={fadeUp}>
+  1655→              <Badge className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] hover:bg-[#0078D4]/15">
+  1656→                We&apos;d love to hear from you
+  1657→              </Badge>
+  1658→            </motion.div>
+  1659→            <motion.h1
+  1660→              variants={fadeUp}
+  1661→              className="mt-5 text-4xl font-bold tracking-tight text-foreground sm:text-5xl"
+  1662→            >
+  1663→              Get in touch
+  1664→            </motion.h1>
+  1665→            <motion.p
+  1666→              variants={fadeUp}
+  1667→              className="mt-5 text-lg leading-relaxed text-muted-foreground"
+  1668→            >
+  1669→              Questions about pricing, demos, enterprise plans or partnerships?
+  1670→              Our team is here to help.
+  1671→            </motion.p>
+  1672→          </motion.div>
+  1673→        </div>
+  1674→      </section>
+  1675→
+  1676→      {/* Form + offices */}
+  1677→      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
+  1678→        <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
+  1679→          {/* Form */}
+  1680→          <motion.div
+  1681→            variants={fadeUp}
+  1682→            initial="hidden"
+  1683→            whileInView="visible"
+  1684→            viewport={{ once: true }}
+  1685→          >
+  1686→            <Card className="rounded-[4px] border-border/70">
+  1687→              <CardHeader>
+  1688→                <CardTitle>Send us a message</CardTitle>
+  1689→                <CardDescription>
+  1690→                  Fill out the form below and we&apos;ll respond within one business day.
+  1691→                </CardDescription>
+  1692→              </CardHeader>
+  1693→              <CardContent>
+  1694→                <form onSubmit={handleSubmit} className="space-y-4">
+  1695→                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+  1696→                    <div className="space-y-2">
+  1697→                      <Label htmlFor="name">
+  1698→                        Name <span className="text-destructive">*</span>
+  1699→                      </Label>
+  1700→                      <Input
+  1701→                        id="name"
+  1702→                        value={form.name}
+  1703→                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+  1704→                        placeholder="Jane Doe"
+  1705→                        className="rounded-[4px]"
+  1706→                        required
+  1707→                      />
+  1708→                    </div>
+  1709→                    <div className="space-y-2">
+  1710→                      <Label htmlFor="email">
+  1711→                        Email <span className="text-destructive">*</span>
+  1712→                      </Label>
+  1713→                      <Input
+  1714→                        id="email"
+  1715→                        type="email"
+  1716→                        value={form.email}
+  1717→                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+  1718→                        placeholder="jane@company.com"
+  1719→                        className="rounded-[4px]"
+  1720→                        required
+  1721→                      />
+  1722→                    </div>
+  1723→                  </div>
+  1724→                  <div className="space-y-2">
+  1725→                    <Label htmlFor="subject">Subject</Label>
+  1726→                    <select
+  1727→                      id="subject"
+  1728→                      value={form.subject}
+  1729→                      onChange={(e) => setForm({ ...form, subject: e.target.value })}
+  1730→                      className="flex h-9 w-full rounded-[4px] border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  1731→                    >
+  1732→                      <option>General inquiry</option>
+  1733→                      <option>Product demo</option>
+  1734→                      <option>Pricing question</option>
+  1735→                      <option>Enterprise / SSO</option>
+  1736→                      <option>Partnership</option>
+  1737→                      <option>Support</option>
+  1738→                    </select>
+  1739→                  </div>
+  1740→                  <div className="space-y-2">
+  1741→                    <Label htmlFor="message">
+  1742→                      Message <span className="text-destructive">*</span>
+  1743→                    </Label>
+  1744→                    <Textarea
+  1745→                      id="message"
+  1746→                      value={form.message}
+  1747→                      onChange={(e) => setForm({ ...form, message: e.target.value })}
+  1748→                      placeholder="Tell us how we can help…"
+  1749→                      className="min-h-[140px] rounded-[4px]"
+  1750→                      required
+  1751→                    />
+  1752→                  </div>
+  1753→                  <Button
+  1754→                    type="submit"
+  1755→                    disabled={submitting}
+  1756→                    className="w-full rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E] disabled:opacity-60"
+  1757→                  >
+  1758→                    {submitting ? (
+  1759→                      <>
+  1760→                        <span className="mr-2 h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+  1761→                        Sending…
+  1762→                      </>
+  1763→                    ) : (
+  1764→                      <>
+  1765→                        Send message
+  1766→                        <ArrowRight className="ml-1 h-3.5 w-3.5" />
+  1767→                      </>
+  1768→                    )}
+  1769→                  </Button>
+  1770→                </form>
+  1771→              </CardContent>
+  1772→            </Card>
+  1773→          </motion.div>
+  1774→
+  1775→          {/* Offices + socials */}
+  1776→          <motion.div
+  1777→            variants={fadeUp}
+  1778→            initial="hidden"
+  1779→            whileInView="visible"
+  1780→            viewport={{ once: true }}
+  1781→            className="space-y-6"
+  1782→          >
+  1783→            <div>
+  1784→              <h3 className="text-lg font-semibold">Our offices</h3>
+  1785→              <p className="mt-1 text-sm text-muted-foreground">
+  1786→                Visit us in person — our doors are always open.
+  1787→              </p>
+  1788→            </div>
+  1789→            <div className="space-y-3">
+  1790→              {OFFICES.map((office) => (
+  1791→                <Card
+  1792→                  key={office.city}
+  1793→                  className="rounded-[4px] border-border/70 transition-all hover:-translate-y-0.5 hover:shadow-sm"
+  1794→                >
+  1795→                  <CardContent className="flex items-start gap-4 p-4">
+  1796→                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px] bg-[#0078D4]/10 text-[#0078D4]">
+  1797→                      <office.icon className="h-5 w-5" />
+  1798→                    </div>
+  1799→                    <div className="flex-1">
+  1800→                      <div className="flex items-baseline gap-2">
+  1801→                        <p className="font-semibold text-foreground">{office.city}</p>
+  1802→                        <p className="text-xs text-muted-foreground">{office.country}</p>
+  1803→                      </div>
+  1804→                      <p className="mt-1 flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground">
+  1805→                        <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
+  1806→                        {office.address}
+  1807→                      </p>
+  1808→                      <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+  1809→                        <Phone className="h-3 w-3 shrink-0" />
+  1810→                        {office.phone}
+  1811→                      </p>
+  1812→                    </div>
+  1813→                  </CardContent>
+  1814→                </Card>
+  1815→              ))}
+  1816→            </div>
+  1817→
+  1818→            <Separator />
+  1819→
+  1820→            <div>
+  1821→              <h3 className="text-lg font-semibold">Connect with us</h3>
+  1822→              <p className="mt-1 text-sm text-muted-foreground">
+  1823→                Follow us on social media for product updates and tips.
+  1824→              </p>
+  1825→              <div className="mt-4 grid grid-cols-2 gap-3">
+  1826→                {CONTACT_SOCIALS.map((s) => (
+  1827→                  <button
+  1828→                    key={s.label}
+  1829→                    className="flex items-center gap-3 rounded-[4px] border border-border bg-background p-3 text-left transition-all hover:-translate-y-0.5 hover:border-[#0078D4] hover:shadow-sm"
+  1830→                  >
+  1831→                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] bg-[#0078D4]/10 text-[#0078D4]">
+  1832→                      <s.icon className="h-4 w-4" />
+  1833→                    </div>
+  1834→                    <div>
+  1835→                      <p className="text-sm font-medium text-foreground">{s.label}</p>
+  1836→                      <p className="text-xs text-muted-foreground">{s.handle}</p>
+  1837→                    </div>
+  1838→                  </button>
+  1839→                ))}
+  1840→              </div>
+  1841→            </div>
+  1842→
+  1843→            <Separator />
+  1844→
+  1845→            <div className="rounded-[4px] border border-border bg-muted/30 p-4">
+  1846→              <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+  1847→                <Mail className="h-4 w-4 text-[#0078D4]" />
+  1848→                General inquiries
+  1849→              </div>
+  1850→              <p className="mt-1 text-sm text-muted-foreground">hello@oryxos.com</p>
+  1851→              <div className="mt-3 flex items-center gap-2 text-sm font-medium text-foreground">
+  1852→                <Phone className="h-4 w-4 text-[#0078D4]" />
+  1853→                Sales line
+  1854→              </div>
+  1855→              <p className="mt-1 text-sm text-muted-foreground">+1 (415) 555-0142</p>
+  1856→            </div>
+  1857→          </motion.div>
+  1858→        </div>
+  1859→      </section>
+  1860→
+  1861→      {/* FAQ */}
+  1862→      <section className="border-t border-border bg-muted/30">
+  1863→        <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
+  1864→          <SectionHeading
+  1865→            eyebrow="Contact FAQ"
+  1866→            title="Quick answers"
+  1867→            description="Common questions about reaching out to our team."
+  1868→          />
+  1869→          <motion.div
+  1870→            variants={fadeUp}
+  1871→            initial="hidden"
+  1872→            whileInView="visible"
+  1873→            viewport={{ once: true }}
+  1874→            className="mt-10"
+  1875→          >
+  1876→            <Accordion type="single" collapsible className="w-full">
+  1877→              {CONTACT_FAQS.map((faq, i) => (
+  1878→                <AccordionItem
+  1879→                  key={i}
+  1880→                  value={`cfaq-${i}`}
+  1881→                  className="mb-3 rounded-[4px] border border-border/70 bg-background px-5"
+  1882→                >
+  1883→                  <AccordionTrigger className="text-left font-medium hover:no-underline">
+  1884→                    {faq.q}
+  1885→                  </AccordionTrigger>
+  1886→                  <AccordionContent className="text-muted-foreground leading-relaxed">
+  1887→                    {faq.a}
+  1888→                  </AccordionContent>
+  1889→                </AccordionItem>
+  1890→              ))}
+  1891→            </Accordion>
+  1892→          </motion.div>
+  1893→        </div>
+  1894→      </section>
+  1895→    </PageLayout>
+  1896→  );
+  1897→}
+  1898→
+  1899→/* ============================================================================
+  1900→ * MarketingPages — view router with AnimatePresence
+  1901→ * ========================================================================== */
+  1902→
+  1903→const MARKETING_PAGE_MAP: Record<string, React.ComponentType> = {
+  1904→  products: ProductsPage,
+  1905→  pricing: PricingPage,
+  1906→  solutions: SolutionsPage,
+  1907→  company: CompanyPage,
+  1908→  contact: ContactPage,
+  1909→};
+  1910→
+  1911→export function MarketingPages() {
+  1912→  const view = useAppStore((s) => s.view);
+  1913→  const PageComponent = MARKETING_PAGE_MAP[view];
+  1914→  if (!PageComponent) return null;
+  1915→
+  1916→  return (
+  1917→    <AnimatePresence mode="wait">
+  1918→      <motion.div
+  1919→        key={view}
+  1920→        initial={{ opacity: 0, y: 12 }}
+  1921→        animate={{ opacity: 1, y: 0 }}
+  1922→        exit={{ opacity: 0, y: -12 }}
+  1923→        transition={{ duration: 0.25, ease: "easeOut" }}
+  1924→      >
+  1925→        <PageComponent />
+  1926→      </motion.div>
+  1927→    </AnimatePresence>
+  1928→  );
+  1929→}
+  1930→

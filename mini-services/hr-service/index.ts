@@ -305,7 +305,7 @@ const server = createServer(async (req, res) => {
 
     // ── Attendance ────────────────────────────────────────
     if (path === "/api/attendance" && method === "GET") {
-      const items = db.prepare("SELECT a.*, e.firstName, e.lastName, e.employeeNo FROM attendance a JOIN employees e ON a.employeeId = e.id WHERE a.tenantId = ? ORDER BY a.date DESC LIMIT 100").all(tid);
+      const items = db.prepare("SELECT a.*, e.firstName, e.lastName, e.employeeNo, d.name as departmentName, d.color as departmentColor FROM attendance a JOIN employees e ON a.employeeId = e.id LEFT JOIN departments d ON e.departmentId = d.id WHERE a.tenantId = ? ORDER BY a.date DESC LIMIT 100").all(tid);
       res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
       res.end(JSON.stringify({ items }));
       return;
@@ -313,7 +313,7 @@ const server = createServer(async (req, res) => {
 
     // ── Leave Requests ────────────────────────────────────
     if (path === "/api/leave" && method === "GET") {
-      const items = db.prepare("SELECT l.*, e.firstName, e.lastName, e.employeeNo FROM leave_requests l JOIN employees e ON l.employeeId = e.id WHERE l.tenantId = ? ORDER BY l.createdAt DESC").all(tid);
+      const items = db.prepare("SELECT l.*, e.firstName, e.lastName, e.employeeNo, d.name as departmentName, d.color as departmentColor FROM leave_requests l JOIN employees e ON l.employeeId = e.id LEFT JOIN departments d ON e.departmentId = d.id WHERE l.tenantId = ? ORDER BY l.createdAt DESC").all(tid);
       res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
       res.end(JSON.stringify({ items }));
       return;
@@ -340,7 +340,7 @@ const server = createServer(async (req, res) => {
 
     // ── Payroll ───────────────────────────────────────────
     if (path === "/api/payroll" && method === "GET") {
-      const items = db.prepare("SELECT p.*, e.firstName, e.lastName, e.employeeNo FROM payroll p JOIN employees e ON p.employeeId = e.id WHERE p.tenantId = ? ORDER BY p.createdAt DESC").all(tid);
+      const items = db.prepare("SELECT p.*, e.firstName, e.lastName, e.employeeNo, d.name as departmentName, d.color as departmentColor FROM payroll p JOIN employees e ON p.employeeId = e.id LEFT JOIN departments d ON e.departmentId = d.id WHERE p.tenantId = ? ORDER BY p.createdAt DESC").all(tid);
       const totalNet = items.reduce((s: number, p: any) => s + (p.netPay || 0), 0);
       res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
       res.end(JSON.stringify({ items, totalNetPay: totalNet }));

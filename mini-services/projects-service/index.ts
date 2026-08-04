@@ -383,7 +383,7 @@ const server = createServer(async (req, res) => {
     // ── Milestones ────────────────────────────────────────
     if (path === "/api/milestones" && method === "GET") {
       const projectId = url.searchParams.get("projectId");
-      let query = "SELECT m.*, p.name as projectName FROM milestones m LEFT JOIN projects p ON m.projectId = p.id WHERE m.tenantId = ?";
+      let query = "SELECT m.*, p.name as projectName, p.key as projectKey, p.color as projectColor FROM milestones m LEFT JOIN projects p ON m.projectId = p.id WHERE m.tenantId = ?";
       const params: any[] = [tid];
       if (projectId) { query += " AND m.projectId = ?"; params.push(projectId); }
       query += " ORDER BY m.dueDate ASC";

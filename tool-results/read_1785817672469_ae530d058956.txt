@@ -1,0 +1,1727 @@
+     1→"use client";
+     2→
+     3→import { useState, useEffect } from "react";
+     4→import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+     5→import { api } from "@/lib/api-client";
+     6→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+     7→import { Badge } from "@/components/ui/badge";
+     8→import { Button } from "@/components/ui/button";
+     9→import { Input } from "@/components/ui/input";
+    10→import { Label } from "@/components/ui/label";
+    11→import { Textarea } from "@/components/ui/textarea";
+    12→import { Switch } from "@/components/ui/switch";
+    13→import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+    14→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    15→import {
+    16→  Dialog,
+    17→  DialogContent,
+    18→  DialogDescription,
+    19→  DialogFooter,
+    20→  DialogHeader,
+    21→  DialogTitle,
+    22→} from "@/components/ui/dialog";
+    23→import {
+    24→  Select,
+    25→  SelectContent,
+    26→  SelectItem,
+    27→  SelectTrigger,
+    28→  SelectValue,
+    29→} from "@/components/ui/select";
+    30→import {
+    31→  Table,
+    32→  TableBody,
+    33→  TableCell,
+    34→  TableHead,
+    35→  TableHeader,
+    36→  TableRow,
+    37→} from "@/components/ui/table";
+    38→import { ScrollArea } from "@/components/ui/scroll-area";
+    39→import { Skeleton } from "@/components/ui/skeleton";
+    40→import { toast } from "sonner";
+    41→import {
+    42→  Users,
+    43→  UserPlus,
+    44→  CalendarDays,
+    45→  Clock,
+    46→  Wallet,
+    47→  Search,
+    48→  CheckCircle2,
+    49→  XCircle,
+    50→  MoreHorizontal,
+    51→  Building2,
+    52→  Briefcase,
+    53→  Mail,
+    54→  Phone,
+    55→  MapPin,
+    56→  Calendar,
+    57→  Filter,
+    58→  Download,
+    59→  TrendingUp,
+    60→  UserCheck,
+    61→  DollarSign,
+    62→  Plus,
+    63→  Pencil,
+    64→  Trash2,
+    65→  Clock3,
+    66→  Plane,
+    67→  Stethoscope,
+    68→  Heart,
+    69→  Baby,
+    70→  CalendarOff,
+    71→  Check,
+    72→  X,
+    73→  ArrowUpRight,
+    74→} from "lucide-react";
+    75→
+    76→const HR_ACCENT = "#107C10";
+    77→
+    78→const EMP_STATUS_STYLE: Record<string, { bg: string; text: string; label: string }> = {
+    79→  active: { bg: "#DFF6DD", text: "#107C10", label: "Active" },
+    80→  "on-leave": { bg: "#FFF4CE", text: "#806700", label: "On Leave" },
+    81→  terminated: { bg: "#FDE7E9", text: "#A4262C", label: "Terminated" },
+    82→};
+    83→
+    84→const ATTENDANCE_STATUS: Record<string, { bg: string; text: string; label: string }> = {
+    85→  present: { bg: "#DFF6DD", text: "#107C10", label: "Present" },
+    86→  late: { bg: "#FFF4CE", text: "#806700", label: "Late" },
+    87→  absent: { bg: "#FDE7E9", text: "#A4262C", label: "Absent" },
+    88→  remote: { bg: "#DEECF9", text: "#0078D4", label: "Remote" },
+    89→  "half-day": { bg: "#EAE3F2", text: "#5C2D91", label: "Half-day" },
+    90→};
+    91→
+    92→const LEAVE_STATUS: Record<string, { bg: string; text: string; label: string }> = {
+    93→  pending: { bg: "#FFF4CE", text: "#806700", label: "Pending" },
+    94→  approved: { bg: "#DFF6DD", text: "#107C10", label: "Approved" },
+    95→  rejected: { bg: "#FDE7E9", text: "#A4262C", label: "Rejected" },
+    96→};
+    97→
+    98→const LEAVE_TYPE_ICON: Record<string, any> = {
+    99→  annual: Plane,
+   100→  sick: Stethoscope,
+   101→  personal: CalendarOff,
+   102→  unpaid: CalendarOff,
+   103→  maternity: Baby,
+   104→  paternity: Heart,
+   105→};
+   106→
+   107→const PAYROLL_STATUS: Record<string, { bg: string; text: string; label: string }> = {
+   108→  draft: { bg: "#EDEBE9", text: "#605E5C", label: "Draft" },
+   109→  processed: { bg: "#DEECF9", text: "#0078D4", label: "Processed" },
+   110→  paid: { bg: "#DFF6DD", text: "#107C10", label: "Paid" },
+   111→};
+   112→
+   113→const EMPLOYMENT_TYPE_LABEL: Record<string, string> = {
+   114→  "full-time": "Full-time",
+   115→  "part-time": "Part-time",
+   116→  contract: "Contract",
+   117→  intern: "Intern",
+   118→};
+   119→
+   120→function initialsOf(name: string) {
+   121→  return name
+   122→    .split(" ")
+   123→    .filter(Boolean)
+   124→    .map((p) => p[0])
+   125→    .slice(0, 2)
+   126→    .join("")
+   127→    .toUpperCase();
+   128→}
+   129→
+   130→function formatMoney(n: number) {
+   131→  if (!n) return "$0";
+   132→  return new Intl.NumberFormat("en-US", {
+   133→    style: "currency",
+   134→    currency: "USD",
+   135→    maximumFractionDigits: 0,
+   136→  }).format(n);
+   137→}
+   138→
+   139→function formatDate(d?: string | Date | null) {
+   140→  if (!d) return "—";
+   141→  const date = new Date(d);
+   142→  if (isNaN(date.getTime())) return "—";
+   143→  return date.toLocaleDateString("en-US", {
+   144→    year: "numeric",
+   145→    month: "short",
+   146→    day: "numeric",
+   147→  });
+   148→}
+   149→
+   150→function formatTime(d?: string | Date | null) {
+   151→  if (!d) return "—";
+   152→  const date = new Date(d);
+   153→  if (isNaN(date.getTime())) return "—";
+   154→  return date.toLocaleTimeString("en-US", {
+   155→    hour: "2-digit",
+   156→    minute: "2-digit",
+   157→  });
+   158→}
+   159→
+   160→// ============ Main Module ============
+   161→export function HrModule() {
+   162→  const [tab, setTab] = useState("employees");
+   163→  const [addOpen, setAddOpen] = useState(false);
+   164→  const [search, setSearch] = useState("");
+   165→  const [deptFilter, setDeptFilter] = useState("all");
+   166→  const [statusFilter, setStatusFilter] = useState("all");
+   167→
+   168→  // Queries
+   169→  const { data: empData, isLoading: empLoading } = useQuery({
+   170→    queryKey: ["hr-employees", search, deptFilter, statusFilter],
+   171→    queryFn: () => {
+   172→      const params = new URLSearchParams();
+   173→      if (search) params.set("q", search);
+   174→      if (deptFilter !== "all") params.set("departmentId", deptFilter);
+   175→      if (statusFilter !== "all") params.set("status", statusFilter);
+   176→      return api.get<{ items: any[] }>(`/api/hr/employees?${params.toString()}`);
+   177→    },
+   178→  });
+   179→
+   180→  const { data: deptData } = useQuery({
+   181→    queryKey: ["hr-departments"],
+   182→    queryFn: () => api.get<{ items: any[] }>("/api/hr/departments"),
+   183→  });
+   184→
+   185→  const { data: leaveData } = useQuery({
+   186→    queryKey: ["hr-leave"],
+   187→    queryFn: () => api.get<{ items: any[] }>("/api/hr/leave"),
+   188→  });
+   189→
+   190→  const { data: payrollData } = useQuery({
+   191→    queryKey: ["hr-payroll"],
+   192→    queryFn: () => api.get<{ items: any[]; totals: any }>("/api/hr/payroll"),
+   193→  });
+   194→
+   195→  const employees = empData?.items || [];
+   196→  const departments = deptData?.items || [];
+   197→  const leaves = leaveData?.items || [];
+   198→  const payroll = payrollData?.items || [];
+   199→
+   200→  // Stats
+   201→  const totalEmployees = employees.length;
+   202→  const onLeaveToday = employees.filter((e) => e.status === "on-leave").length;
+   203→  const pendingLeaves = leaves.filter((l) => l.status === "pending").length;
+   204→
+   205→  // Current period payroll (latest)
+   206→  const currentPeriodPayroll = payroll
+   207→    .filter((p) => p.status === "paid" || p.status === "processed")
+   208→    .reduce((s, p) => s + p.netPay, 0);
+   209→
+   210→  const stats = [
+   211→    {
+   212→      label: "Total Employees",
+   213→      value: totalEmployees,
+   214→      icon: Users,
+   215→      color: HR_ACCENT,
+   216→      change: "+3 this month",
+   217→    },
+   218→    {
+   219→      label: "On Leave Today",
+   220→      value: onLeaveToday,
+   221→      icon: UserCheck,
+   222→      color: "#FFB900",
+   223→      change: onLeaveToday > 0 ? "currently away" : "all present",
+   224→    },
+   225→    {
+   226→      label: "Pending Leave Requests",
+   227→      value: pendingLeaves,
+   228→      icon: CalendarDays,
+   229→      color: "#D83B01",
+   230→      change: pendingLeaves > 0 ? "needs action" : "all clear",
+   231→    },
+   232→    {
+   233→      label: "Monthly Payroll",
+   234→      value: formatMoney(currentPeriodPayroll),
+   235→      icon: Wallet,
+   236→      color: "#0078D4",
+   237→      change: "current period",
+   238→    },
+   239→  ];
+   240→
+   241→  return (
+   242→    <div className="p-4 sm:p-6">
+   243→      {/* Header */}
+   244→      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+   245→        <div className="flex items-center gap-3">
+   246→          <div
+   247→            className="flex h-10 w-10 items-center justify-center rounded-[4px]"
+   248→            style={{ backgroundColor: `${HR_ACCENT}15` }}
+   249→          >
+   250→            <Users className="h-5 w-5" style={{ color: HR_ACCENT }} />
+   251→          </div>
+   252→          <div>
+   253→            <h1 className="text-2xl font-bold tracking-tight">Human Resources</h1>
+   254→            <p className="mt-0.5 text-sm text-muted-foreground">
+   255→              {totalEmployees} employees · {departments.length} departments ·{" "}
+   256→              {pendingLeaves} pending approvals
+   257→            </p>
+   258→          </div>
+   259→        </div>
+   260→        <div className="flex gap-2">
+   261→          <Button variant="outline" size="sm" className="rounded-[4px]">
+   262→            <Download className="mr-1.5 h-4 w-4" />
+   263→            Export
+   264→          </Button>
+   265→          <Button
+   266→            size="sm"
+   267→            className="rounded-[4px]"
+   268→            style={{ backgroundColor: HR_ACCENT }}
+   269→            onClick={() => setAddOpen(true)}
+   270→          >
+   271→            <UserPlus className="mr-1.5 h-4 w-4" />
+   272→            Add Employee
+   273→          </Button>
+   274→        </div>
+   275→      </div>
+   276→
+   277→      {/* Stats */}
+   278→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+   279→        {stats.map((s) => (
+   280→          <Card key={s.label} className="rounded-[4px]">
+   281→            <CardContent className="p-4">
+   282→              <div className="flex items-start justify-between">
+   283→                <div
+   284→                  className="flex h-9 w-9 items-center justify-center rounded-[4px]"
+   285→                  style={{ backgroundColor: `${s.color}15` }}
+   286→                >
+   287→                  <s.icon className="h-4 w-4" style={{ color: s.color }} />
+   288→                </div>
+   289→                <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
+   290→              </div>
+   291→              <div className="mt-3 text-2xl font-bold tracking-tight">
+   292→                {empLoading && s.label === "Total Employees" ? (
+   293→                  <Skeleton className="h-7 w-16 rounded-[4px]" />
+   294→                ) : (
+   295→                  s.value
+   296→                )}
+   297→              </div>
+   298→              <div className="mt-0.5 text-xs text-muted-foreground">{s.label}</div>
+   299→              <div className="mt-1.5 text-[10px] font-medium" style={{ color: s.color }}>
+   300→                {s.change}
+   301→              </div>
+   302→            </CardContent>
+   303→          </Card>
+   304→        ))}
+   305→      </div>
+   306→
+   307→      {/* Tabs */}
+   308→      <Tabs value={tab} onValueChange={setTab} className="mt-6">
+   309→        <div className="overflow-x-auto scrollbar-thin">
+   310→          <TabsList className="w-fit rounded-[4px]">
+   311→            <TabsTrigger value="employees" className="rounded-[4px]">
+   312→              <Users className="mr-1.5 h-3.5 w-3.5" />
+   313→              Employees
+   314→            </TabsTrigger>
+   315→            <TabsTrigger value="departments" className="rounded-[4px]">
+   316→              <Building2 className="mr-1.5 h-3.5 w-3.5" />
+   317→              Departments
+   318→            </TabsTrigger>
+   319→            <TabsTrigger value="attendance" className="rounded-[4px]">
+   320→              <Clock className="mr-1.5 h-3.5 w-3.5" />
+   321→              Attendance
+   322→            </TabsTrigger>
+   323→            <TabsTrigger value="leave" className="rounded-[4px]">
+   324→              <CalendarDays className="mr-1.5 h-3.5 w-3.5" />
+   325→              Leave Requests
+   326→              {pendingLeaves > 0 && (
+   327→                <Badge
+   328→                  className="ml-1.5 rounded-[4px] px-1.5 py-0 text-[9px]"
+   329→                  style={{ backgroundColor: "#FDE7E9", color: "#A4262C" }}
+   330→                >
+   331→                  {pendingLeaves}
+   332→                </Badge>
+   333→              )}
+   334→            </TabsTrigger>
+   335→            <TabsTrigger value="payroll" className="rounded-[4px]">
+   336→              <Wallet className="mr-1.5 h-3.5 w-3.5" />
+   337→              Payroll
+   338→            </TabsTrigger>
+   339→          </TabsList>
+   340→        </div>
+   341→
+   342→        <TabsContent value="employees" className="mt-4">
+   343→          <EmployeesTab
+   344→            data={employees}
+   345→            departments={departments}
+   346→            loading={empLoading}
+   347→            search={search}
+   348→            setSearch={setSearch}
+   349→            deptFilter={deptFilter}
+   350→            setDeptFilter={setDeptFilter}
+   351→            statusFilter={statusFilter}
+   352→            setStatusFilter={setStatusFilter}
+   353→          />
+   354→        </TabsContent>
+   355→
+   356→        <TabsContent value="departments" className="mt-4">
+   357→          <DepartmentsTab departments={departments} employees={employees} />
+   358→        </TabsContent>
+   359→
+   360→        <TabsContent value="attendance" className="mt-4">
+   361→          <AttendanceTab />
+   362→        </TabsContent>
+   363→
+   364→        <TabsContent value="leave" className="mt-4">
+   365→          <LeaveTab leaves={leaves} />
+   366→        </TabsContent>
+   367→
+   368→        <TabsContent value="payroll" className="mt-4">
+   369→          <PayrollTab payroll={payroll} totals={payrollData?.totals} />
+   370→        </TabsContent>
+   371→      </Tabs>
+   372→
+   373→      <AddEmployeeDialog open={addOpen} onOpenChange={setAddOpen} departments={departments} />
+   374→    </div>
+   375→  );
+   376→}
+   377→
+   378→// ============ Employees Tab ============
+   379→function EmployeesTab({
+   380→  data,
+   381→  departments,
+   382→  loading,
+   383→  search,
+   384→  setSearch,
+   385→  deptFilter,
+   386→  setDeptFilter,
+   387→  statusFilter,
+   388→  setStatusFilter,
+   389→}: {
+   390→  data: any[];
+   391→  departments: any[];
+   392→  loading: boolean;
+   393→  search: string;
+   394→  setSearch: (v: string) => void;
+   395→  deptFilter: string;
+   396→  setDeptFilter: (v: string) => void;
+   397→  statusFilter: string;
+   398→  setStatusFilter: (v: string) => void;
+   399→}) {
+   400→  const [selected, setSelected] = useState<any | null>(null);
+   401→
+   402→  return (
+   403→    <Card className="rounded-[4px]">
+   404→      <CardHeader className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
+   405→        <div>
+   406→          <CardTitle className="text-base font-semibold">All Employees</CardTitle>
+   407→          <p className="mt-0.5 text-xs text-muted-foreground">
+   408→            {data.length} {data.length === 1 ? "record" : "records"}
+   409→          </p>
+   410→        </div>
+   411→        <div className="flex flex-wrap items-center gap-2">
+   412→          <div className="relative">
+   413→            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+   414→            <Input
+   415→              value={search}
+   416→              onChange={(e) => setSearch(e.target.value)}
+   417→              placeholder="Search employees…"
+   418→              className="h-8 w-full rounded-[4px] pl-8 text-xs sm:w-56"
+   419→            />
+   420→          </div>
+   421→          <Select value={deptFilter} onValueChange={setDeptFilter}>
+   422→            <SelectTrigger size="sm" className="h-8 w-[140px] rounded-[4px] text-xs">
+   423→              <SelectValue placeholder="Department" />
+   424→            </SelectTrigger>
+   425→            <SelectContent className="rounded-[4px]">
+   426→              <SelectItem value="all">All departments</SelectItem>
+   427→              {departments.map((d) => (
+   428→                <SelectItem key={d.id} value={d.id}>
+   429→                  {d.name}
+   430→                </SelectItem>
+   431→              ))}
+   432→            </SelectContent>
+   433→          </Select>
+   434→          <Select value={statusFilter} onValueChange={setStatusFilter}>
+   435→            <SelectTrigger size="sm" className="h-8 w-[120px] rounded-[4px] text-xs">
+   436→              <SelectValue placeholder="Status" />
+   437→            </SelectTrigger>
+   438→            <SelectContent className="rounded-[4px]">
+   439→              <SelectItem value="all">All status</SelectItem>
+   440→              <SelectItem value="active">Active</SelectItem>
+   441→              <SelectItem value="on-leave">On leave</SelectItem>
+   442→              <SelectItem value="terminated">Terminated</SelectItem>
+   443→            </SelectContent>
+   444→          </Select>
+   445→        </div>
+   446→      </CardHeader>
+   447→      <CardContent className="p-0">
+   448→        {loading ? (
+   449→          <div className="space-y-2 p-4">
+   450→            {Array.from({ length: 6 }).map((_, i) => (
+   451→              <Skeleton key={i} className="h-12 w-full rounded-[4px]" />
+   452→            ))}
+   453→          </div>
+   454→        ) : data.length === 0 ? (
+   455→          <EmptyState
+   456→            icon={Users}
+   457→            title="No employees found"
+   458→            description="Try adjusting your search or filters, or add a new employee."
+   459→          />
+   460→        ) : (
+   461→          <div className="max-h-[600px] overflow-y-auto scrollbar-thin">
+   462→            <Table>
+   463→              <TableHeader className="sticky top-0 z-10 bg-card">
+   464→                <TableRow className="border-border hover:bg-transparent">
+   465→                  <TableHead className="pl-4 text-xs">Employee</TableHead>
+   466→                  <TableHead className="text-xs">Emp. No.</TableHead>
+   467→                  <TableHead className="text-xs">Department</TableHead>
+   468→                  <TableHead className="text-xs">Position</TableHead>
+   469→                  <TableHead className="text-xs">Type</TableHead>
+   470→                  <TableHead className="text-xs">Status</TableHead>
+   471→                  <TableHead className="pr-4 text-right text-xs">Actions</TableHead>
+   472→                </TableRow>
+   473→              </TableHeader>
+   474→              <TableBody>
+   475→                {data.map((e) => {
+   476→                  const st = EMP_STATUS_STYLE[e.status] || EMP_STATUS_STYLE.active;
+   477→                  return (
+   478→                    <TableRow
+   479→                      key={e.id}
+   480→                      className="cursor-pointer border-border"
+   481→                      onClick={() => setSelected(e)}
+   482→                    >
+   483→                      <TableCell className="pl-4 py-2.5">
+   484→                        <div className="flex items-center gap-2.5">
+   485→                          <Avatar className="h-8 w-8 rounded-[4px]">
+   486→                            <AvatarImage src={e.avatarUrl || undefined} />
+   487→                            <AvatarFallback
+   488→                              className="rounded-[4px] text-[11px] font-semibold"
+   489→                              style={{ backgroundColor: `${HR_ACCENT}20`, color: HR_ACCENT }}
+   490→                            >
+   491→                              {initialsOf(`${e.firstName} ${e.lastName}`)}
+   492→                            </AvatarFallback>
+   493→                          </Avatar>
+   494→                          <div>
+   495→                            <div className="text-sm font-medium leading-tight">
+   496→                              {e.firstName} {e.lastName}
+   497→                            </div>
+   498→                            <div className="text-[11px] text-muted-foreground">
+   499→                              {e.email}
+   500→                            </div>
+   501→                          </div>
+   502→                        </div>
+   503→                      </TableCell>
+   504→                      <TableCell className="text-xs font-mono text-muted-foreground">
+   505→                        {e.employeeNo}
+   506→                      </TableCell>
+   507→                      <TableCell>
+   508→                        {e.department ? (
+   509→                          <Badge
+   510→                            className="rounded-[4px] text-[10px] font-medium"
+   511→                            style={{
+   512→                              backgroundColor: `${e.department.color}20`,
+   513→                              color: e.department.color,
+   514→                            }}
+   515→                          >
+   516→                            {e.department.name}
+   517→                          </Badge>
+   518→                        ) : (
+   519→                          <span className="text-xs text-muted-foreground">—</span>
+   520→                        )}
+   521→                      </TableCell>
+   522→                      <TableCell className="text-xs text-muted-foreground">
+   523→                        {e.position || "—"}
+   524→                      </TableCell>
+   525→                      <TableCell>
+   526→                        <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+   527→                          {EMPLOYMENT_TYPE_LABEL[e.employmentType] || e.employmentType}
+   528→                        </Badge>
+   529→                      </TableCell>
+   530→                      <TableCell>
+   531→                        <Badge
+   532→                          className="rounded-[4px] text-[10px] font-medium"
+   533→                          style={{ backgroundColor: st.bg, color: st.text }}
+   534→                        >
+   535→                          {st.label}
+   536→                        </Badge>
+   537→                      </TableCell>
+   538→                      <TableCell className="pr-4 text-right">
+   539→                        <Button
+   540→                          variant="ghost"
+   541→                          size="icon"
+   542→                          className="h-7 w-7 rounded-[4px]"
+   543→                          onClick={(ev) => {
+   544→                            ev.stopPropagation();
+   545→                            setSelected(e);
+   546→                          }}
+   547→                        >
+   548→                          <MoreHorizontal className="h-3.5 w-3.5" />
+   549→                        </Button>
+   550→                      </TableCell>
+   551→                    </TableRow>
+   552→                  );
+   553→                })}
+   554→              </TableBody>
+   555→            </Table>
+   556→          </div>
+   557→        )}
+   558→      </CardContent>
+   559→
+   560→      {selected && (
+   561→        <EmployeeDetailDialog
+   562→          employee={selected}
+   563→          open={!!selected}
+   564→          onOpenChange={(o) => !o && setSelected(null)}
+   565→        />
+   566→      )}
+   567→    </Card>
+   568→  );
+   569→}
+   570→
+   571→// ============ Employee Detail Dialog ============
+   572→function EmployeeDetailDialog({
+   573→  employee,
+   574→  open,
+   575→  onOpenChange,
+   576→}: {
+   577→  employee: any;
+   578→  open: boolean;
+   579→  onOpenChange: (o: boolean) => void;
+   580→}) {
+   581→  const [detail, setDetail] = useState<any | null>(null);
+   582→  const [loading, setLoading] = useState(false);
+   583→
+   584→  // Reset & fetch detail whenever the dialog opens for a new employee
+   585→  useEffect(() => {
+   586→    if (!open || !employee?.id) return;
+   587→    let cancelled = false;
+   588→    setDetail(null);
+   589→    setLoading(true);
+   590→    api
+   591→      .get<{ item: any }>(`/api/hr/employees/${employee.id}`)
+   592→      .then((res) => {
+   593→        if (!cancelled) setDetail(res.item);
+   594→      })
+   595→      .catch(() => {
+   596→        if (!cancelled) setDetail(employee);
+   597→      })
+   598→      .finally(() => {
+   599→        if (!cancelled) setLoading(false);
+   600→      });
+   601→    return () => {
+   602→      cancelled = true;
+   603→    };
+   604→  }, [open, employee?.id, employee]);
+   605→
+   606→  const st = EMP_STATUS_STYLE[employee.status] || EMP_STATUS_STYLE.active;
+   607→
+   608→  return (
+   609→    <Dialog open={open} onOpenChange={onOpenChange}>
+   610→      <DialogContent className="max-w-2xl rounded-[4px] p-0">
+   611→        <DialogHeader className="border-b border-border p-4">
+   612→          <div className="flex items-center gap-3">
+   613→            <Avatar className="h-12 w-12 rounded-[4px]">
+   614→              <AvatarImage src={employee.avatarUrl || undefined} />
+   615→              <AvatarFallback
+   616→                className="rounded-[4px] text-sm font-semibold"
+   617→                style={{ backgroundColor: `${HR_ACCENT}20`, color: HR_ACCENT }}
+   618→              >
+   619→                {initialsOf(`${employee.firstName} ${employee.lastName}`)}
+   620→              </AvatarFallback>
+   621→            </Avatar>
+   622→            <div>
+   623→              <DialogTitle className="text-base">
+   624→                {employee.firstName} {employee.lastName}
+   625→              </DialogTitle>
+   626→              <DialogDescription>
+   627→                {employee.position || "Employee"} · {employee.employeeNo}
+   628→              </DialogDescription>
+   629→            </div>
+   630→            <Badge
+   631→              className="ml-auto rounded-[4px] text-[10px]"
+   632→              style={{ backgroundColor: st.bg, color: st.text }}
+   633→            >
+   634→              {st.label}
+   635→            </Badge>
+   636→          </div>
+   637→        </DialogHeader>
+   638→
+   639→        <div className="max-h-[60vh] overflow-y-auto scrollbar-thin">
+   640→          {/* Contact info */}
+   641→          <div className="grid grid-cols-2 gap-3 p-4">
+   642→            <InfoItem icon={Mail} label="Email" value={employee.email} />
+   643→            <InfoItem icon={Phone} label="Phone" value={employee.phone || "—"} />
+   644→            <InfoItem
+   645→              icon={Building2}
+   646→              label="Department"
+   647→              value={employee.department?.name || "—"}
+   648→            />
+   649→            <InfoItem icon={Briefcase} label="Type" value={EMPLOYMENT_TYPE_LABEL[employee.employmentType] || employee.employmentType} />
+   650→            <InfoItem icon={MapPin} label="Location" value={employee.location || "—"} />
+   651→            <InfoItem icon={Calendar} label="Hire date" value={formatDate(employee.hireDate)} />
+   652→            <InfoItem icon={DollarSign} label="Base salary" value={employee.salary ? formatMoney(employee.salary) : "—"} />
+   653→          </div>
+   654→
+   655→          {/* Attendance snapshot */}
+   656→          {detail?.attendance?.length > 0 && (
+   657→            <div className="border-t border-border p-4">
+   658→              <div className="mb-2 text-xs font-semibold text-muted-foreground">
+   659→                RECENT ATTENDANCE
+   660→              </div>
+   661→              <div className="space-y-1.5">
+   662→                {detail.attendance.slice(0, 5).map((a: any) => {
+   663→                  const ast = ATTENDANCE_STATUS[a.status] || ATTENDANCE_STATUS.present;
+   664→                  return (
+   665→                    <div
+   666→                      key={a.id}
+   667→                      className="flex items-center justify-between rounded-[4px] bg-muted/40 px-2.5 py-1.5 text-xs"
+   668→                    >
+   669→                      <span>{formatDate(a.date)}</span>
+   670→                      <div className="flex items-center gap-2">
+   671→                        <span className="text-muted-foreground">
+   672→                          {formatTime(a.checkIn)} → {formatTime(a.checkOut)}
+   673→                        </span>
+   674→                        <Badge
+   675→                          className="rounded-[4px] text-[9px]"
+   676→                          style={{ backgroundColor: ast.bg, color: ast.text }}
+   677→                        >
+   678→                          {ast.label}
+   679→                        </Badge>
+   680→                      </div>
+   681→                    </div>
+   682→                  );
+   683→                })}
+   684→              </div>
+   685→            </div>
+   686→          )}
+   687→
+   688→          {/* Recent leaves */}
+   689→          {detail?.leaveRequests?.length > 0 && (
+   690→            <div className="border-t border-border p-4">
+   691→              <div className="mb-2 text-xs font-semibold text-muted-foreground">
+   692→                RECENT LEAVE REQUESTS
+   693→              </div>
+   694→              <div className="space-y-1.5">
+   695→                {detail.leaveRequests.slice(0, 4).map((l: any) => {
+   696→                  const lst = LEAVE_STATUS[l.status] || LEAVE_STATUS.pending;
+   697→                  return (
+   698→                    <div
+   699→                      key={l.id}
+   700→                      className="flex items-center justify-between rounded-[4px] bg-muted/40 px-2.5 py-1.5 text-xs"
+   701→                    >
+   702→                      <div>
+   703→                        <span className="font-medium capitalize">{l.type}</span>
+   704→                        <span className="ml-2 text-muted-foreground">
+   705→                          {formatDate(l.startDate)} → {formatDate(l.endDate)} ·{" "}
+   706→                          {l.days}d
+   707→                        </span>
+   708→                      </div>
+   709→                      <Badge
+   710→                        className="rounded-[4px] text-[9px]"
+   711→                        style={{ backgroundColor: lst.bg, color: lst.text }}
+   712→                      >
+   713→                        {lst.label}
+   714→                      </Badge>
+   715→                    </div>
+   716→                  );
+   717→                })}
+   718→              </div>
+   719→            </div>
+   720→          )}
+   721→        </div>
+   722→      </DialogContent>
+   723→    </Dialog>
+   724→  );
+   725→}
+   726→
+   727→function InfoItem({
+   728→  icon: Icon,
+   729→  label,
+   730→  value,
+   731→}: {
+   732→  icon: any;
+   733→  label: string;
+   734→  value: string;
+   735→}) {
+   736→  return (
+   737→    <div className="flex items-start gap-2">
+   738→      <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-muted/60">
+   739→        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
+   740→      </div>
+   741→      <div className="min-w-0">
+   742→        <div className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+   743→          {label}
+   744→        </div>
+   745→        <div className="truncate text-sm">{value}</div>
+   746→      </div>
+   747→    </div>
+   748→  );
+   749→}
+   750→
+   751→// ============ Departments Tab ============
+   752→function DepartmentsTab({
+   753→  departments,
+   754→  employees,
+   755→}: {
+   756→  departments: any[];
+   757→  employees: any[];
+   758→}) {
+   759→  const qc = useQueryClient();
+   760→  const [addOpen, setAddOpen] = useState(false);
+   761→
+   762→  const createMutation = useMutation({
+   763→    mutationFn: (data: any) => api.post("/api/hr/departments", data),
+   764→    onSuccess: () => {
+   765→      toast.success("Department created");
+   766→      qc.invalidateQueries({ queryKey: ["hr-departments"] });
+   767→      setAddOpen(false);
+   768→    },
+   769→    onError: (e: any) => toast.error(e.message || "Failed to create department"),
+   770→  });
+   771→
+   772→  return (
+   773→    <div>
+   774→      <div className="mb-3 flex items-center justify-between">
+   775→        <div>
+   776→          <h3 className="text-sm font-semibold">Departments</h3>
+   777→          <p className="text-xs text-muted-foreground">
+   778→            {departments.length} departments across your organization
+   779→          </p>
+   780→        </div>
+   781→        <Button
+   782→          size="sm"
+   783→          variant="outline"
+   784→          className="rounded-[4px]"
+   785→          onClick={() => setAddOpen(true)}
+   786→        >
+   787→          <Plus className="mr-1.5 h-3.5 w-3.5" />
+   788→          New department
+   789→        </Button>
+   790→      </div>
+   791→
+   792→      {departments.length === 0 ? (
+   793→        <EmptyState
+   794→          icon={Building2}
+   795→          title="No departments yet"
+   796→          description="Create departments to organize your workforce."
+   797→        />
+   798→      ) : (
+   799→        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+   800→          {departments.map((d) => {
+   801→            const empCount = d._count?.employees ?? 0;
+   802→            const head =
+   803→              employees.find((e) => e.departmentId === d.id && e.position)?.position || "—";
+   804→            return (
+   805→              <Card
+   806→                key={d.id}
+   807→                className="cursor-pointer rounded-[4px] transition-all hover:shadow-md"
+   808→              >
+   809→                <CardContent className="p-4">
+   810→                  <div className="flex items-start justify-between">
+   811→                    <div
+   812→                      className="flex h-10 w-10 items-center justify-center rounded-[4px]"
+   813→                      style={{ backgroundColor: `${d.color}20` }}
+   814→                    >
+   815→                      <Building2 className="h-5 w-5" style={{ color: d.color }} />
+   816→                    </div>
+   817→                    <span
+   818→                      className="h-3 w-3 rounded-[2px]"
+   819→                      style={{ backgroundColor: d.color }}
+   820→                    />
+   821→                  </div>
+   822→                  <div className="mt-3 text-base font-semibold">{d.name}</div>
+   823→                  <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+   824→                    {d.description || "No description provided."}
+   825→                  </div>
+   826→                  <div className="mt-3 flex items-center justify-between border-t border-border pt-3">
+   827→                    <div className="flex items-center gap-1.5">
+   828→                      <Users className="h-3.5 w-3.5 text-muted-foreground" />
+   829→                      <span className="text-xs font-medium">{empCount} employees</span>
+   830→                    </div>
+   831→                    <Badge
+   832→                      variant="secondary"
+   833→                      className="rounded-[4px] text-[10px]"
+   834→                    >
+   835→                      {head}
+   836→                    </Badge>
+   837→                  </div>
+   838→                </CardContent>
+   839→              </Card>
+   840→            );
+   841→          })}
+   842→        </div>
+   843→      )}
+   844→
+   845→      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+   846→        <DialogContent className="rounded-[4px]">
+   847→          <DialogHeader>
+   848→            <DialogTitle>New department</DialogTitle>
+   849→            <DialogDescription>
+   850→              Create a new department to organize your workforce.
+   851→            </DialogDescription>
+   852→          </DialogHeader>
+   853→          <DepartmentForm
+   854→            onSubmit={(v) => createMutation.mutate(v)}
+   855→            loading={createMutation.isPending}
+   856→          />
+   857→        </DialogContent>
+   858→      </Dialog>
+   859→    </div>
+   860→  );
+   861→}
+   862→
+   863→function DepartmentForm({
+   864→  onSubmit,
+   865→  loading,
+   866→}: {
+   867→  onSubmit: (v: any) => void;
+   868→  loading: boolean;
+   869→}) {
+   870→  const [name, setName] = useState("");
+   871→  const [description, setDescription] = useState("");
+   872→  const [color, setColor] = useState("#0078D4");
+   873→
+   874→  const colors = ["#0078D4", "#107C10", "#D83B01", "#5C2D91", "#FFB900", "#6264A7", "#605E5C", "#008575"];
+   875→
+   876→  return (
+   877→    <form
+   878→      onSubmit={(e) => {
+   879→        e.preventDefault();
+   880→        onSubmit({ name, description, color });
+   881→      }}
+   882→      className="space-y-3"
+   883→    >
+   884→      <div className="space-y-1.5">
+   885→        <Label className="text-xs">Department name</Label>
+   886→        <Input
+   887→          value={name}
+   888→          onChange={(e) => setName(e.target.value)}
+   889→          placeholder="e.g. Engineering"
+   890→          className="rounded-[4px]"
+   891→          required
+   892→        />
+   893→      </div>
+   894→      <div className="space-y-1.5">
+   895→        <Label className="text-xs">Description</Label>
+   896→        <Textarea
+   897→          value={description}
+   898→          onChange={(e) => setDescription(e.target.value)}
+   899→          placeholder="What does this department do?"
+   900→          className="min-h-[70px] rounded-[4px]"
+   901→        />
+   902→      </div>
+   903→      <div className="space-y-1.5">
+   904→        <Label className="text-xs">Color</Label>
+   905→        <div className="flex flex-wrap gap-2">
+   906→          {colors.map((c) => (
+   907→            <button
+   908→              key={c}
+   909→              type="button"
+   910→              onClick={() => setColor(c)}
+   911→              className="flex h-7 w-7 items-center justify-center rounded-[4px] border-2 transition-all"
+   912→              style={{
+   913→                backgroundColor: c,
+   914→                borderColor: color === c ? "#000" : "transparent",
+   915→              }}
+   916→            >
+   917→              {color === c && <Check className="h-3.5 w-3.5 text-white" />}
+   918→            </button>
+   919→          ))}
+   920→        </div>
+   921→      </div>
+   922→      <DialogFooter className="pt-2">
+   923→        <Button type="submit" disabled={loading} className="rounded-[4px]">
+   924→          {loading ? "Creating…" : "Create department"}
+   925→        </Button>
+   926→      </DialogFooter>
+   927→    </form>
+   928→  );
+   929→}
+   930→
+   931→// ============ Attendance Tab ============
+   932→function AttendanceTab() {
+   933→  const { data, isLoading } = useQuery({
+   934→    queryKey: ["hr-attendance"],
+   935→    queryFn: () => api.get<{ items: any[] }>("/api/hr/attendance"),
+   936→  });
+   937→
+   938→  const items = data?.items || [];
+   939→
+   940→  const stats = [
+   941→    {
+   942→      label: "Present",
+   943→      value: items.filter((a) => a.status === "present").length,
+   944→      color: "#107C10",
+   945→    },
+   946→    {
+   947→      label: "Late",
+   948→      value: items.filter((a) => a.status === "late").length,
+   949→      color: "#FFB900",
+   950→    },
+   951→    {
+   952→      label: "Remote",
+   953→      value: items.filter((a) => a.status === "remote").length,
+   954→      color: "#0078D4",
+   955→    },
+   956→    {
+   957→      label: "Absent",
+   958→      value: items.filter((a) => a.status === "absent").length,
+   959→      color: "#A4262C",
+   960→    },
+   961→  ];
+   962→
+   963→  return (
+   964→    <div className="space-y-3">
+   965→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+   966→        {stats.map((s) => (
+   967→          <Card key={s.label} className="rounded-[4px]">
+   968→            <CardContent className="p-3">
+   969→              <div className="flex items-center gap-2">
+   970→                <span
+   971→                  className="h-2.5 w-2.5 rounded-[2px]"
+   972→                  style={{ backgroundColor: s.color }}
+   973→                />
+   974→                <span className="text-xs text-muted-foreground">{s.label}</span>
+   975→              </div>
+   976→              <div className="mt-1 text-xl font-bold" style={{ color: s.color }}>
+   977→                {isLoading ? "—" : s.value}
+   978→              </div>
+   979→            </CardContent>
+   980→          </Card>
+   981→        ))}
+   982→      </div>
+   983→
+   984→      <Card className="rounded-[4px]">
+   985→        <CardHeader className="border-b border-border pb-3">
+   986→          <CardTitle className="text-base font-semibold">Recent Attendance</CardTitle>
+   987→          <p className="text-xs text-muted-foreground">Last 30 days</p>
+   988→        </CardHeader>
+   989→        <CardContent className="p-0">
+   990→          {isLoading ? (
+   991→            <div className="space-y-2 p-4">
+   992→              {Array.from({ length: 8 }).map((_, i) => (
+   993→                <Skeleton key={i} className="h-10 w-full rounded-[4px]" />
+   994→              ))}
+   995→            </div>
+   996→          ) : items.length === 0 ? (
+   997→            <EmptyState
+   998→              icon={Clock}
+   999→              title="No attendance records"
+  1000→              description="Attendance data will appear here once employees check in."
+  1001→            />
+  1002→          ) : (
+  1003→            <div className="max-h-[500px] overflow-y-auto scrollbar-thin">
+  1004→              <Table>
+  1005→                <TableHeader className="sticky top-0 z-10 bg-card">
+  1006→                  <TableRow className="border-border hover:bg-transparent">
+  1007→                    <TableHead className="pl-4 text-xs">Employee</TableHead>
+  1008→                    <TableHead className="text-xs">Department</TableHead>
+  1009→                    <TableHead className="text-xs">Date</TableHead>
+  1010→                    <TableHead className="text-xs">Check-in</TableHead>
+  1011→                    <TableHead className="text-xs">Check-out</TableHead>
+  1012→                    <TableHead className="text-xs">Hours</TableHead>
+  1013→                    <TableHead className="pr-4 text-xs">Status</TableHead>
+  1014→                  </TableRow>
+  1015→                </TableHeader>
+  1016→                <TableBody>
+  1017→                  {items.map((a) => {
+  1018→                    const st =
+  1019→                      ATTENDANCE_STATUS[a.status] || ATTENDANCE_STATUS.present;
+  1020→                    return (
+  1021→                      <TableRow key={a.id} className="border-border">
+  1022→                        <TableCell className="pl-4 py-2.5">
+  1023→                          <div className="flex items-center gap-2">
+  1024→                            <Avatar className="h-7 w-7 rounded-[4px]">
+  1025→                              <AvatarFallback
+  1026→                                className="rounded-[4px] text-[10px] font-semibold"
+  1027→                                style={{
+  1028→                                  backgroundColor: `${HR_ACCENT}20`,
+  1029→                                  color: HR_ACCENT,
+  1030→                                }}
+  1031→                              >
+  1032→                                {initialsOf(
+  1033→                                  `${a.employee?.firstName} ${a.employee?.lastName}`
+  1034→                                )}
+  1035→                              </AvatarFallback>
+  1036→                            </Avatar>
+  1037→                            <div>
+  1038→                              <div className="text-xs font-medium">
+  1039→                                {a.employee?.firstName} {a.employee?.lastName}
+  1040→                              </div>
+  1041→                              <div className="text-[10px] text-muted-foreground">
+  1042→                                {a.employee?.employeeNo}
+  1043→                              </div>
+  1044→                            </div>
+  1045→                          </div>
+  1046→                        </TableCell>
+  1047→                        <TableCell>
+  1048→                          {a.employee?.department ? (
+  1049→                            <Badge
+  1050→                              className="rounded-[4px] text-[10px]"
+  1051→                              style={{
+  1052→                                backgroundColor: `${a.employee.department.color}20`,
+  1053→                                color: a.employee.department.color,
+  1054→                              }}
+  1055→                            >
+  1056→                              {a.employee.department.name}
+  1057→                            </Badge>
+  1058→                          ) : (
+  1059→                            <span className="text-xs text-muted-foreground">—</span>
+  1060→                          )}
+  1061→                        </TableCell>
+  1062→                        <TableCell className="text-xs text-muted-foreground">
+  1063→                          {formatDate(a.date)}
+  1064→                        </TableCell>
+  1065→                        <TableCell className="text-xs">
+  1066→                          {a.checkIn ? formatTime(a.checkIn) : "—"}
+  1067→                        </TableCell>
+  1068→                        <TableCell className="text-xs">
+  1069→                          {a.checkOut ? formatTime(a.checkOut) : "—"}
+  1070→                        </TableCell>
+  1071→                        <TableCell className="text-xs font-medium">
+  1072→                          {a.workHours ? `${a.workHours}h` : "—"}
+  1073→                        </TableCell>
+  1074→                        <TableCell className="pr-4">
+  1075→                          <Badge
+  1076→                            className="rounded-[4px] text-[10px]"
+  1077→                            style={{ backgroundColor: st.bg, color: st.text }}
+  1078→                          >
+  1079→                            {st.label}
+  1080→                          </Badge>
+  1081→                        </TableCell>
+  1082→                      </TableRow>
+  1083→                    );
+  1084→                  })}
+  1085→                </TableBody>
+  1086→              </Table>
+  1087→            </div>
+  1088→          )}
+  1089→        </CardContent>
+  1090→      </Card>
+  1091→    </div>
+  1092→  );
+  1093→}
+  1094→
+  1095→// ============ Leave Tab ============
+  1096→function LeaveTab({ leaves }: { leaves: any[] }) {
+  1097→  const qc = useQueryClient();
+  1098→  const [addOpen, setAddOpen] = useState(false);
+  1099→
+  1100→  const updateMutation = useMutation({
+  1101→    mutationFn: ({ id, status }: { id: string; status: string }) =>
+  1102→      api.patch("/api/hr/leave", { id, status }),
+  1103→    onSuccess: (_v, vars) => {
+  1104→      toast.success(
+  1105→        vars.status === "approved" ? "Leave approved" : "Leave rejected"
+  1106→      );
+  1107→      qc.invalidateQueries({ queryKey: ["hr-leave"] });
+  1108→      qc.invalidateQueries({ queryKey: ["hr-employees"] });
+  1109→    },
+  1110→    onError: (e: any) => toast.error(e.message || "Failed to update leave"),
+  1111→  });
+  1112→
+  1113→  return (
+  1114→    <Card className="rounded-[4px]">
+  1115→      <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-3">
+  1116→        <div>
+  1117→          <CardTitle className="text-base font-semibold">Leave Requests</CardTitle>
+  1118→          <p className="text-xs text-muted-foreground">
+  1119→            {leaves.length} total · {leaves.filter((l) => l.status === "pending").length} pending
+  1120→          </p>
+  1121→        </div>
+  1122→        <Button size="sm" className="rounded-[4px]" style={{ backgroundColor: HR_ACCENT }} onClick={() => setAddOpen(true)}>
+  1123→          <Plus className="mr-1.5 h-3.5 w-3.5" />
+  1124→          Request leave
+  1125→        </Button>
+  1126→      </CardHeader>
+  1127→      <CardContent className="p-0">
+  1128→        {leaves.length === 0 ? (
+  1129→          <EmptyState
+  1130→            icon={CalendarDays}
+  1131→            title="No leave requests"
+  1132→            description="When employees request leave, it will appear here for approval."
+  1133→          />
+  1134→        ) : (
+  1135→          <div className="max-h-[600px] overflow-y-auto scrollbar-thin divide-y divide-border">
+  1136→            {leaves.map((l) => {
+  1137→              const st = LEAVE_STATUS[l.status] || LEAVE_STATUS.pending;
+  1138→              const TypeIcon = LEAVE_TYPE_ICON[l.type] || CalendarOff;
+  1139→              return (
+  1140→                <div
+  1141→                  key={l.id}
+  1142→                  className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+  1143→                >
+  1144→                  <div className="flex items-start gap-3">
+  1145→                    <div
+  1146→                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px]"
+  1147→                      style={{ backgroundColor: `${HR_ACCENT}15` }}
+  1148→                    >
+  1149→                      <TypeIcon className="h-4 w-4" style={{ color: HR_ACCENT }} />
+  1150→                    </div>
+  1151→                    <div>
+  1152→                      <div className="flex items-center gap-2">
+  1153→                        <span className="text-sm font-semibold capitalize">
+  1154→                          {l.type} leave
+  1155→                        </span>
+  1156→                        <Badge
+  1157→                          className="rounded-[4px] text-[10px]"
+  1158→                          style={{ backgroundColor: st.bg, color: st.text }}
+  1159→                        >
+  1160→                          {st.label}
+  1161→                        </Badge>
+  1162→                      </div>
+  1163→                      <div className="mt-0.5 text-xs text-muted-foreground">
+  1164→                        <span className="font-medium text-foreground">
+  1165→                          {l.employee?.firstName} {l.employee?.lastName}
+  1166→                        </span>{" "}
+  1167→                        · {l.employee?.department?.name || "—"} ·{" "}
+  1168→                        {formatDate(l.startDate)} → {formatDate(l.endDate)} ·{" "}
+  1169→                        <span className="font-medium">{l.days} days</span>
+  1170→                      </div>
+  1171→                      {l.reason && (
+  1172→                        <div className="mt-1 text-xs italic text-muted-foreground">
+  1173→                          “{l.reason}”
+  1174→                        </div>
+  1175→                      )}
+  1176→                    </div>
+  1177→                  </div>
+  1178→                  {l.status === "pending" && (
+  1179→                    <div className="flex gap-2 self-end sm:self-center">
+  1180→                      <Button
+  1181→                        size="sm"
+  1182→                        variant="outline"
+  1183→                        className="rounded-[4px] text-destructive hover:text-destructive"
+  1184→                        onClick={() =>
+  1185→                          updateMutation.mutate({ id: l.id, status: "rejected" })
+  1186→                        }
+  1187→                        disabled={updateMutation.isPending}
+  1188→                      >
+  1189→                        <X className="mr-1 h-3.5 w-3.5" />
+  1190→                        Reject
+  1191→                      </Button>
+  1192→                      <Button
+  1193→                        size="sm"
+  1194→                        className="rounded-[4px]"
+  1195→                        style={{ backgroundColor: HR_ACCENT }}
+  1196→                        onClick={() =>
+  1197→                          updateMutation.mutate({ id: l.id, status: "approved" })
+  1198→                        }
+  1199→                        disabled={updateMutation.isPending}
+  1200→                      >
+  1201→                        <Check className="mr-1 h-3.5 w-3.5" />
+  1202→                        Approve
+  1203→                      </Button>
+  1204→                    </div>
+  1205→                  )}
+  1206→                </div>
+  1207→              );
+  1208→            })}
+  1209→          </div>
+  1210→        )}
+  1211→      </CardContent>
+  1212→
+  1213→      <AddLeaveDialog open={addOpen} onOpenChange={setAddOpen} />
+  1214→    </Card>
+  1215→  );
+  1216→}
+  1217→
+  1218→function AddLeaveDialog({
+  1219→  open,
+  1220→  onOpenChange,
+  1221→}: {
+  1222→  open: boolean;
+  1223→  onOpenChange: (o: boolean) => void;
+  1224→}) {
+  1225→  const qc = useQueryClient();
+  1226→  const { data: empData } = useQuery({
+  1227→    queryKey: ["hr-employees", "", "all", "all"],
+  1228→    queryFn: () => api.get<{ items: any[] }>("/api/hr/employees"),
+  1229→  });
+  1230→  const employees = empData?.items || [];
+  1231→
+  1232→  const [employeeId, setEmployeeId] = useState("");
+  1233→  const [type, setType] = useState("annual");
+  1234→  const [startDate, setStartDate] = useState("");
+  1235→  const [endDate, setEndDate] = useState("");
+  1236→  const [reason, setReason] = useState("");
+  1237→
+  1238→  const mutation = useMutation({
+  1239→    mutationFn: (data: any) => api.post("/api/hr/leave", data),
+  1240→    onSuccess: () => {
+  1241→      toast.success("Leave request submitted");
+  1242→      qc.invalidateQueries({ queryKey: ["hr-leave"] });
+  1243→      onOpenChange(false);
+  1244→      setEmployeeId("");
+  1245→      setType("annual");
+  1246→      setStartDate("");
+  1247→      setEndDate("");
+  1248→      setReason("");
+  1249→    },
+  1250→    onError: (e: any) => toast.error(e.message || "Failed to submit"),
+  1251→  });
+  1252→
+  1253→  return (
+  1254→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1255→      <DialogContent className="rounded-[4px]">
+  1256→        <DialogHeader>
+  1257→          <DialogTitle>Request leave</DialogTitle>
+  1258→          <DialogDescription>
+  1259→            Submit a new leave request on behalf of an employee.
+  1260→          </DialogDescription>
+  1261→        </DialogHeader>
+  1262→        <form
+  1263→          onSubmit={(e) => {
+  1264→            e.preventDefault();
+  1265→            mutation.mutate({ employeeId, type, startDate, endDate, reason });
+  1266→          }}
+  1267→          className="space-y-3"
+  1268→        >
+  1269→          <div className="space-y-1.5">
+  1270→            <Label className="text-xs">Employee</Label>
+  1271→            <Select value={employeeId} onValueChange={setEmployeeId} required>
+  1272→              <SelectTrigger className="rounded-[4px]">
+  1273→                <SelectValue placeholder="Select employee" />
+  1274→              </SelectTrigger>
+  1275→              <SelectContent className="rounded-[4px]">
+  1276→                {employees.map((e) => (
+  1277→                  <SelectItem key={e.id} value={e.id}>
+  1278→                    {e.firstName} {e.lastName} — {e.employeeNo}
+  1279→                  </SelectItem>
+  1280→                ))}
+  1281→              </SelectContent>
+  1282→            </Select>
+  1283→          </div>
+  1284→          <div className="space-y-1.5">
+  1285→            <Label className="text-xs">Leave type</Label>
+  1286→            <Select value={type} onValueChange={setType}>
+  1287→              <SelectTrigger className="rounded-[4px]">
+  1288→                <SelectValue />
+  1289→              </SelectTrigger>
+  1290→              <SelectContent className="rounded-[4px]">
+  1291→                <SelectItem value="annual">Annual leave</SelectItem>
+  1292→                <SelectItem value="sick">Sick leave</SelectItem>
+  1293→                <SelectItem value="personal">Personal</SelectItem>
+  1294→                <SelectItem value="unpaid">Unpaid</SelectItem>
+  1295→                <SelectItem value="maternity">Maternity</SelectItem>
+  1296→                <SelectItem value="paternity">Paternity</SelectItem>
+  1297→              </SelectContent>
+  1298→            </Select>
+  1299→          </div>
+  1300→          <div className="grid grid-cols-2 gap-3">
+  1301→            <div className="space-y-1.5">
+  1302→              <Label className="text-xs">Start date</Label>
+  1303→              <Input
+  1304→                type="date"
+  1305→                value={startDate}
+  1306→                onChange={(e) => setStartDate(e.target.value)}
+  1307→                className="rounded-[4px]"
+  1308→                required
+  1309→              />
+  1310→            </div>
+  1311→            <div className="space-y-1.5">
+  1312→              <Label className="text-xs">End date</Label>
+  1313→              <Input
+  1314→                type="date"
+  1315→                value={endDate}
+  1316→                onChange={(e) => setEndDate(e.target.value)}
+  1317→                className="rounded-[4px]"
+  1318→                required
+  1319→              />
+  1320→            </div>
+  1321→          </div>
+  1322→          <div className="space-y-1.5">
+  1323→            <Label className="text-xs">Reason (optional)</Label>
+  1324→            <Textarea
+  1325→              value={reason}
+  1326→              onChange={(e) => setReason(e.target.value)}
+  1327→              placeholder="Briefly describe the reason for leave"
+  1328→              className="min-h-[60px] rounded-[4px]"
+  1329→            />
+  1330→          </div>
+  1331→          <DialogFooter className="pt-2">
+  1332→            <Button type="submit" disabled={mutation.isPending} className="rounded-[4px]">
+  1333→              {mutation.isPending ? "Submitting…" : "Submit request"}
+  1334→            </Button>
+  1335→          </DialogFooter>
+  1336→        </form>
+  1337→      </DialogContent>
+  1338→    </Dialog>
+  1339→  );
+  1340→}
+  1341→
+  1342→// ============ Payroll Tab ============
+  1343→function PayrollTab({ payroll, totals }: { payroll: any[]; totals?: any }) {
+  1344→  return (
+  1345→    <div className="space-y-3">
+  1346→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+  1347→        <Card className="rounded-[4px]">
+  1348→          <CardContent className="p-3">
+  1349→            <div className="flex items-center gap-2">
+  1350→              <Wallet className="h-3.5 w-3.5" style={{ color: HR_ACCENT }} />
+  1351→              <span className="text-xs text-muted-foreground">Total net pay</span>
+  1352→            </div>
+  1353→            <div className="mt-1 text-xl font-bold">
+  1354→              {formatMoney(totals?.totalNetPay || 0)}
+  1355→            </div>
+  1356→          </CardContent>
+  1357→        </Card>
+  1358→        <Card className="rounded-[4px]">
+  1359→          <CardContent className="p-3">
+  1360→            <div className="flex items-center gap-2">
+  1361→              <TrendingUp className="h-3.5 w-3.5 text-[#0078D4]" />
+  1362→              <span className="text-xs text-muted-foreground">Total bonus</span>
+  1363→            </div>
+  1364→            <div className="mt-1 text-xl font-bold text-[#0078D4]">
+  1365→              {formatMoney(totals?.totalBonus || 0)}
+  1366→            </div>
+  1367→          </CardContent>
+  1368→        </Card>
+  1369→        <Card className="rounded-[4px]">
+  1370→          <CardContent className="p-3">
+  1371→            <div className="flex items-center gap-2">
+  1372→              <DollarSign className="h-3.5 w-3.5 text-[#D83B01]" />
+  1373→              <span className="text-xs text-muted-foreground">Total deductions</span>
+  1374→            </div>
+  1375→            <div className="mt-1 text-xl font-bold text-[#D83B01]">
+  1376→              {formatMoney(totals?.totalDeductions || 0)}
+  1377→            </div>
+  1378→          </CardContent>
+  1379→        </Card>
+  1380→        <Card className="rounded-[4px]">
+  1381→          <CardContent className="p-3">
+  1382→            <div className="flex items-center gap-2">
+  1383→              <Users className="h-3.5 w-3.5 text-[#605E5C]" />
+  1384→              <span className="text-xs text-muted-foreground">Records</span>
+  1385→            </div>
+  1386→            <div className="mt-1 text-xl font-bold">{totals?.count || 0}</div>
+  1387→          </CardContent>
+  1388→        </Card>
+  1389→      </div>
+  1390→
+  1391→      <Card className="rounded-[4px]">
+  1392→        <CardHeader className="border-b border-border pb-3">
+  1393→          <CardTitle className="text-base font-semibold">Payroll Records</CardTitle>
+  1394→          <p className="text-xs text-muted-foreground">
+  1395→            Latest payroll runs and their statuses
+  1396→          </p>
+  1397→        </CardHeader>
+  1398→        <CardContent className="p-0">
+  1399→          {payroll.length === 0 ? (
+  1400→            <EmptyState
+  1401→              icon={Wallet}
+  1402→              title="No payroll records"
+  1403→              description="Payroll records will appear here once processed."
+  1404→            />
+  1405→          ) : (
+  1406→            <div className="max-h-[500px] overflow-y-auto scrollbar-thin">
+  1407→              <Table>
+  1408→                <TableHeader className="sticky top-0 z-10 bg-card">
+  1409→                  <TableRow className="border-border hover:bg-transparent">
+  1410→                    <TableHead className="pl-4 text-xs">Employee</TableHead>
+  1411→                    <TableHead className="text-xs">Period</TableHead>
+  1412→                    <TableHead className="text-right text-xs">Base</TableHead>
+  1413→                    <TableHead className="text-right text-xs">Bonus</TableHead>
+  1414→                    <TableHead className="text-right text-xs">Deduct.</TableHead>
+  1415→                    <TableHead className="text-right text-xs">Net pay</TableHead>
+  1416→                    <TableHead className="pr-4 text-xs">Status</TableHead>
+  1417→                  </TableRow>
+  1418→                </TableHeader>
+  1419→                <TableBody>
+  1420→                  {payroll.map((p) => {
+  1421→                    const st = PAYROLL_STATUS[p.status] || PAYROLL_STATUS.draft;
+  1422→                    return (
+  1423→                      <TableRow key={p.id} className="border-border">
+  1424→                        <TableCell className="pl-4 py-2.5">
+  1425→                          <div className="flex items-center gap-2">
+  1426→                            <Avatar className="h-7 w-7 rounded-[4px]">
+  1427→                              <AvatarFallback
+  1428→                                className="rounded-[4px] text-[10px] font-semibold"
+  1429→                                style={{
+  1430→                                  backgroundColor: `${HR_ACCENT}20`,
+  1431→                                  color: HR_ACCENT,
+  1432→                                }}
+  1433→                              >
+  1434→                                {initialsOf(
+  1435→                                  `${p.employee?.firstName} ${p.employee?.lastName}`
+  1436→                                )}
+  1437→                              </AvatarFallback>
+  1438→                            </Avatar>
+  1439→                            <div>
+  1440→                              <div className="text-xs font-medium">
+  1441→                                {p.employee?.firstName} {p.employee?.lastName}
+  1442→                              </div>
+  1443→                              <div className="text-[10px] text-muted-foreground">
+  1444→                                {p.employee?.department?.name || "—"}
+  1445→                              </div>
+  1446→                            </div>
+  1447→                          </div>
+  1448→                        </TableCell>
+  1449→                        <TableCell>
+  1450→                          <Badge
+  1451→                            variant="secondary"
+  1452→                            className="rounded-[4px] font-mono text-[10px]"
+  1453→                          >
+  1454→                            {p.period}
+  1455→                          </Badge>
+  1456→                        </TableCell>
+  1457→                        <TableCell className="text-right text-xs">
+  1458→                          {formatMoney(p.baseSalary)}
+  1459→                        </TableCell>
+  1460→                        <TableCell className="text-right text-xs text-[#107C10]">
+  1461→                          +{formatMoney(p.bonus)}
+  1462→                        </TableCell>
+  1463→                        <TableCell className="text-right text-xs text-[#D83B01]">
+  1464→                          -{formatMoney(p.deductions)}
+  1465→                        </TableCell>
+  1466→                        <TableCell className="text-right text-xs font-bold">
+  1467→                          {formatMoney(p.netPay)}
+  1468→                        </TableCell>
+  1469→                        <TableCell className="pr-4">
+  1470→                          <Badge
+  1471→                            className="rounded-[4px] text-[10px]"
+  1472→                            style={{ backgroundColor: st.bg, color: st.text }}
+  1473→                          >
+  1474→                            {st.label}
+  1475→                          </Badge>
+  1476→                        </TableCell>
+  1477→                      </TableRow>
+  1478→                    );
+  1479→                  })}
+  1480→                </TableBody>
+  1481→              </Table>
+  1482→            </div>
+  1483→          )}
+  1484→        </CardContent>
+  1485→      </Card>
+  1486→    </div>
+  1487→  );
+  1488→}
+  1489→
+  1490→// ============ Add Employee Dialog ============
+  1491→function AddEmployeeDialog({
+  1492→  open,
+  1493→  onOpenChange,
+  1494→  departments,
+  1495→}: {
+  1496→  open: boolean;
+  1497→  onOpenChange: (o: boolean) => void;
+  1498→  departments: any[];
+  1499→}) {
+  1500→  const qc = useQueryClient();
+  1501→  const [form, setForm] = useState({
+  1502→    firstName: "",
+  1503→    lastName: "",
+  1504→    email: "",
+  1505→    phone: "",
+  1506→    employeeNo: "",
+  1507→    departmentId: "",
+  1508→    position: "",
+  1509→    employmentType: "full-time",
+  1510→    status: "active",
+  1511→    hireDate: "",
+  1512→    salary: "",
+  1513→    location: "",
+  1514→  });
+  1515→
+  1516→  const mutation = useMutation({
+  1517→    mutationFn: (data: any) => api.post("/api/hr/employees", data),
+  1518→    onSuccess: () => {
+  1519→      toast.success("Employee added");
+  1520→      qc.invalidateQueries({ queryKey: ["hr-employees"] });
+  1521→      onOpenChange(false);
+  1522→      setForm({
+  1523→        firstName: "",
+  1524→        lastName: "",
+  1525→        email: "",
+  1526→        phone: "",
+  1527→        employeeNo: "",
+  1528→        departmentId: "",
+  1529→        position: "",
+  1530→        employmentType: "full-time",
+  1531→        status: "active",
+  1532→        hireDate: "",
+  1533→        salary: "",
+  1534→        location: "",
+  1535→      });
+  1536→    },
+  1537→    onError: (e: any) => toast.error(e.message || "Failed to add employee"),
+  1538→  });
+  1539→
+  1540→  return (
+  1541→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1542→      <DialogContent className="max-h-[90vh] overflow-y-auto scrollbar-thin rounded-[4px] p-0">
+  1543→        <DialogHeader className="border-b border-border p-4">
+  1544→          <DialogTitle>Add new employee</DialogTitle>
+  1545→          <DialogDescription>
+  1546→            Fill in the employee details below to create a new record.
+  1547→          </DialogDescription>
+  1548→        </DialogHeader>
+  1549→        <form
+  1550→          onSubmit={(e) => {
+  1551→            e.preventDefault();
+  1552→            mutation.mutate(form);
+  1553→          }}
+  1554→          className="space-y-3 p-4"
+  1555→        >
+  1556→          <div className="grid grid-cols-2 gap-3">
+  1557→            <div className="space-y-1.5">
+  1558→              <Label className="text-xs">First name *</Label>
+  1559→              <Input
+  1560→                value={form.firstName}
+  1561→                onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+  1562→                className="rounded-[4px]"
+  1563→                required
+  1564→              />
+  1565→            </div>
+  1566→            <div className="space-y-1.5">
+  1567→              <Label className="text-xs">Last name *</Label>
+  1568→              <Input
+  1569→                value={form.lastName}
+  1570→                onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+  1571→                className="rounded-[4px]"
+  1572→                required
+  1573→              />
+  1574→            </div>
+  1575→          </div>
+  1576→          <div className="grid grid-cols-2 gap-3">
+  1577→            <div className="space-y-1.5">
+  1578→              <Label className="text-xs">Email *</Label>
+  1579→              <Input
+  1580→                type="email"
+  1581→                value={form.email}
+  1582→                onChange={(e) => setForm({ ...form, email: e.target.value })}
+  1583→                className="rounded-[4px]"
+  1584→                required
+  1585→              />
+  1586→            </div>
+  1587→            <div className="space-y-1.5">
+  1588→              <Label className="text-xs">Phone</Label>
+  1589→              <Input
+  1590→                value={form.phone}
+  1591→                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+  1592→                className="rounded-[4px]"
+  1593→              />
+  1594→            </div>
+  1595→          </div>
+  1596→          <div className="grid grid-cols-2 gap-3">
+  1597→            <div className="space-y-1.5">
+  1598→              <Label className="text-xs">Employee # (auto)</Label>
+  1599→              <Input
+  1600→                value={form.employeeNo}
+  1601→                onChange={(e) => setForm({ ...form, employeeNo: e.target.value })}
+  1602→                placeholder="Leave empty to auto-generate"
+  1603→                className="rounded-[4px]"
+  1604→              />
+  1605→            </div>
+  1606→            <div className="space-y-1.5">
+  1607→              <Label className="text-xs">Department</Label>
+  1608→              <Select
+  1609→                value={form.departmentId}
+  1610→                onValueChange={(v) => setForm({ ...form, departmentId: v })}
+  1611→              >
+  1612→                <SelectTrigger className="rounded-[4px]">
+  1613→                  <SelectValue placeholder="Select department" />
+  1614→                </SelectTrigger>
+  1615→                <SelectContent className="rounded-[4px]">
+  1616→                  {departments.map((d) => (
+  1617→                    <SelectItem key={d.id} value={d.id}>
+  1618→                      {d.name}
+  1619→                    </SelectItem>
+  1620→                  ))}
+  1621→                </SelectContent>
+  1622→              </Select>
+  1623→            </div>
+  1624→          </div>
+  1625→          <div className="grid grid-cols-2 gap-3">
+  1626→            <div className="space-y-1.5">
+  1627→              <Label className="text-xs">Position</Label>
+  1628→              <Input
+  1629→                value={form.position}
+  1630→                onChange={(e) => setForm({ ...form, position: e.target.value })}
+  1631→                placeholder="e.g. Senior Engineer"
+  1632→                className="rounded-[4px]"
+  1633→              />
+  1634→            </div>
+  1635→            <div className="space-y-1.5">
+  1636→              <Label className="text-xs">Employment type</Label>
+  1637→              <Select
+  1638→                value={form.employmentType}
+  1639→                onValueChange={(v) => setForm({ ...form, employmentType: v })}
+  1640→              >
+  1641→                <SelectTrigger className="rounded-[4px]">
+  1642→                  <SelectValue />
+  1643→                </SelectTrigger>
+  1644→                <SelectContent className="rounded-[4px]">
+  1645→                  <SelectItem value="full-time">Full-time</SelectItem>
+  1646→                  <SelectItem value="part-time">Part-time</SelectItem>
+  1647→                  <SelectItem value="contract">Contract</SelectItem>
+  1648→                  <SelectItem value="intern">Intern</SelectItem>
+  1649→                </SelectContent>
+  1650→              </Select>
+  1651→            </div>
+  1652→          </div>
+  1653→          <div className="grid grid-cols-2 gap-3">
+  1654→            <div className="space-y-1.5">
+  1655→              <Label className="text-xs">Hire date</Label>
+  1656→              <Input
+  1657→                type="date"
+  1658→                value={form.hireDate}
+  1659→                onChange={(e) => setForm({ ...form, hireDate: e.target.value })}
+  1660→                className="rounded-[4px]"
+  1661→              />
+  1662→            </div>
+  1663→            <div className="space-y-1.5">
+  1664→              <Label className="text-xs">Annual salary (USD)</Label>
+  1665→              <Input
+  1666→                type="number"
+  1667→                value={form.salary}
+  1668→                onChange={(e) => setForm({ ...form, salary: e.target.value })}
+  1669→                placeholder="e.g. 75000"
+  1670→                className="rounded-[4px]"
+  1671→              />
+  1672→            </div>
+  1673→          </div>
+  1674→          <div className="space-y-1.5">
+  1675→            <Label className="text-xs">Location</Label>
+  1676→            <Input
+  1677→              value={form.location}
+  1678→              onChange={(e) => setForm({ ...form, location: e.target.value })}
+  1679→              placeholder="e.g. Doha, Qatar"
+  1680→              className="rounded-[4px]"
+  1681→            />
+  1682→          </div>
+  1683→          <DialogFooter className="border-t border-border pt-3">
+  1684→            <Button
+  1685→              type="button"
+  1686→              variant="outline"
+  1687→              className="rounded-[4px]"
+  1688→              onClick={() => onOpenChange(false)}
+  1689→            >
+  1690→              Cancel
+  1691→            </Button>
+  1692→            <Button
+  1693→              type="submit"
+  1694→              disabled={mutation.isPending}
+  1695→              className="rounded-[4px]"
+  1696→              style={{ backgroundColor: HR_ACCENT }}
+  1697→            >
+  1698→              {mutation.isPending ? "Adding…" : "Add employee"}
+  1699→            </Button>
+  1700→          </DialogFooter>
+  1701→        </form>
+  1702→      </DialogContent>
+  1703→    </Dialog>
+  1704→  );
+  1705→}
+  1706→
+  1707→// ============ Empty State ============
+  1708→function EmptyState({
+  1709→  icon: Icon,
+  1710→  title,
+  1711→  description,
+  1712→}: {
+  1713→  icon: any;
+  1714→  title: string;
+  1715→  description: string;
+  1716→}) {
+  1717→  return (
+  1718→    <div className="flex flex-col items-center justify-center py-12 text-center">
+  1719→      <div className="flex h-12 w-12 items-center justify-center rounded-[4px] bg-muted/60">
+  1720→        <Icon className="h-6 w-6 text-muted-foreground" />
+  1721→      </div>
+  1722→      <div className="mt-3 text-sm font-medium">{title}</div>
+  1723→      <div className="mt-1 max-w-xs text-xs text-muted-foreground">{description}</div>
+  1724→    </div>
+  1725→  );
+  1726→}
+  1727→

@@ -76,10 +76,64 @@ const fmtMoney = (v: number) =>
 const fmtMoneyFull = (v: number) =>
   `$${v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
+const CATEGORY_COLORS: Record<string, string> = {
+  software: "#0078D4",
+  marketing: "#D83B01",
+  travel: "#5C2D91",
+  office: "#107C10",
+  utilities: "#008575",
+  payroll: "#FFB900",
+  other: "#605E5C",
+};
+
+// Normalize the finance microservice overview response so the existing
+// rendering code (which expects the old Prisma-based shape) keeps working.
+// The microservice returns flat top-level fields + expenseByCategory +
+// accounts (with `account` key) + monthlyTrend (with `month` string).
+function normalizeOverview(raw: any) {
+  if (!raw) return raw;
+  const monthlyTrend = (raw.monthlyTrend || []).map((m: any) => ({
+    label: m.label
+      ? m.label
+      : m.month
+        ? new Date(`${m.month}-01T00:00:00`).toLocaleString("en-US", { month: "short" })
+        : "",
+    income: Number(m.income || 0),
+    expense: Number(m.expense || 0),
+  }));
+  const expenseCategories = (raw.expenseByCategory || raw.expenseCategories || []).map((c: any) => {
+    const name = c.name || c.category;
+    const key = String(name).toLowerCase();
+    return {
+      name,
+      value: Number(c.value ?? c.total ?? 0),
+      color: c.color || CATEGORY_COLORS[key] || "#605E5C",
+    };
+  });
+  const accounts = (raw.accounts || []).map((a: any) => ({
+    name: a.name || a.account,
+    balance: Number(a.balance ?? 0),
+    income: Number(a.income ?? 0),
+    expense: Number(a.expense ?? 0),
+  }));
+  const outstandingInvoices =
+    raw.outstandingInvoices && typeof raw.outstandingInvoices === "object"
+      ? Number(raw.outstandingInvoices.amount ?? 0)
+      : Number(raw.outstandingInvoices ?? 0);
+  const stats = raw.stats || {
+    totalRevenue: Number(raw.totalRevenue ?? 0),
+    totalExpenses: Number(raw.totalExpenses ?? 0),
+    netIncome: Number(raw.netIncome ?? 0),
+    outstandingInvoices,
+    overdueCount: raw.invoicesByStatus?.find((s: any) => s.status === "overdue")?.count ?? 0,
+  };
+  return { ...raw, stats, monthlyTrend, expenseCategories, accounts };
+}
+
 export function FinanceModule() {
   const { data, isLoading } = useQuery({
     queryKey: ["finance-overview"],
-    queryFn: () => api.get<any>("/api/finance/overview"),
+    queryFn: async () => normalizeOverview(await api.get<any>("/api/fin/overview")),
   });
 
   const stats = data?.stats;
@@ -329,7 +383,7 @@ export function FinanceModule() {
 function InvoicesTab() {
   const { data, isLoading } = useQuery({
     queryKey: ["finance-invoices"],
-    queryFn: () => api.get<{ items: any[] }>("/api/finance/invoices"),
+    queryFn: () => api.get<{ items: any[] }>("/api/fin/invoices"),
   });
   const [filter, setFilter] = useState("all");
   const items = data?.items || [];
@@ -435,14 +489,14 @@ function ExpensesTab() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: ["finance-expenses"],
-    queryFn: () => api.get<{ items: any[] }>("/api/finance/expenses"),
+    queryFn: () => api.get<{ items: any[] }>("/api/fin/expenses"),
   });
   const [addOpen, setAddOpen] = useState(false);
   const items = data?.items || [];
 
   const approveMutation = useMutation({
     mutationFn: (id: string) =>
-      api.patch("/api/finance/expenses", { id, status: "approved" }),
+      api.patch("/api/fin/expenses", { id, status: "approved" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["finance-expenses"] });
       qc.invalidateQueries({ queryKey: ["finance-overview"] });
@@ -563,7 +617,7 @@ function AddExpenseDialog({ onClose }: { onClose: () => void }) {
     }
     setSaving(true);
     try {
-      await api.post("/api/finance/expenses", {
+      await api.post("/api/fin/expenses", {
         ...form,
         amount: parseFloat(form.amount),
         status: "pending",
@@ -663,7 +717,7 @@ function AddExpenseDialog({ onClose }: { onClose: () => void }) {
 function TransactionsTab() {
   const { data, isLoading } = useQuery({
     queryKey: ["finance-transactions"],
-    queryFn: () => api.get<{ items: any[] }>("/api/finance/transactions"),
+    queryFn: () => api.get<{ items: any[] }>("/api/fin/transactions"),
   });
   const items = data?.items || [];
 
