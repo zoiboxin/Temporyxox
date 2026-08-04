@@ -1565,3 +1565,72 @@ Frontend (Next.js :3000)
 - **17 dashboard modules** wired to microservices
 - **0 lint errors**
 - All services verified healthy
+
+---
+Task ID: UPGRADE-PHASE-8
+Agent: orchestrator (cpanel full build)
+Task: Complete cpanel_app with all menu/submenu pages, branding, and full AdminLayout
+
+## Completed Work
+
+### AdminLayout Upgraded (Full Menu Structure)
+Updated `src/components/cpanel/AdminLayout.tsx` with complete menu matching the reference:
+- **Core Section**: Dashboard, Tenants (4 submenus), Module & Price (5 submenus), User Management (3 submenus), Activity Log
+- **Admin Section**: Investor (3 submenus), Partners (3 submenus), Blog (4 submenus), Careers (3 submenus), Campaigns (4 submenus), Reviews (3 submenus), System Settings (8 submenus), Branding (2 submenus), Issue Tracker
+- Dynamic branding: App name and logo fetched from `/api/branding`, displayed in sidebar header
+- Auto-expand submenus based on current pathname
+- Improved breadcrumb logic for nested paths
+- Collapsible sidebar with framer-motion animation
+
+### Branding Page (`/cpanel_app/branding`) — Full Implementation
+- **App Identity**: App name input, app description textarea
+- **Logo Upload**: Preview box, upload button, remove button
+- **Favicon Upload**: Preview, upload button
+- **Color Theme**: Primary color picker + hex input, Accent color picker + hex input
+- **Live Preview**: Shows how the sidebar header will look with current settings
+- **Save button** with toast notification
+
+### All 46 CPanel Pages Created
+Every menu item and submenu item now has a dedicated page:
+
+| Section | Pages |
+|---------|-------|
+| Dashboard | `/cpanel_app` (full dashboard with stats + microservices) |
+| Tenants | tenants, tenants/domains, tenants/requests, tenants/reserved_words |
+| Modules | modules, modules/create, modules/adopt, modules/plans, modules/settings |
+| Users | users, users/team, roles |
+| Activity | activity (full audit log) |
+| Blog | blog, blog/create, blog/report, blog/settings |
+| Campaigns | campaigns, campaigns/add, campaigns/reports, campaigns/settings |
+| Reviews | reviews, reviews/manage, reviews/settings |
+| Careers | careers, careers/jobs, careers/review |
+| Investors | investors, investors/list, investors/requests |
+| Partners | partners, partners/manage, partners/settings |
+| Settings | settings, settings/performance, settings/security, settings/seo, settings/notifications, settings/regional, settings/backup, settings/system |
+| Branding | branding (full page), branding/leadership |
+| Issues | issues |
+
+### Pages with Full Implementation (not placeholders)
+1. **Dashboard** — Platform stats, quick actions, microservices health panel
+2. **Tenants** — Stats, search, filter, table with tenant data
+3. **Users** — Stats, search, table with user data
+4. **Modules** — Microservices architecture + application modules grid
+5. **Settings** — 8-tab sidebar with General/Security/Performance forms
+6. **Activity** — Audit log with action icons and timestamps
+7. **Blog** — Post grid with search, edit/delete actions
+8. **Campaigns** — Stats + campaigns table with metrics
+9. **Reviews** — Stats, search, filter, review cards with approve/reject
+10. **Branding** — Full branding management (app name, logo, favicon, colors, preview)
+11. **Login** — Split-screen with form + brand panel
+
+### Pages with Placeholder (ready for future implementation)
+37 sub-pages with proper page titles, descriptions, and AdminLayout wrapper.
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- **46 cpanel pages** all return HTTP 200 ✓
+- AdminLayout with full menu structure (11 top-level items, 40+ submenu items) ✓
+- Branding page: app name, logo upload, favicon, color pickers, live preview ✓
+- Dynamic branding: sidebar shows app name from API ✓
+- All submenus expand/collapse with framer-motion ✓
+- Breadcrumbs work for all nested paths ✓
