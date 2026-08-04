@@ -49,6 +49,7 @@ model Tenant {
   articles      KnowledgeArticle[]
   goals         Goal[]
   polls         Poll[]
+  workflows     Workflow[]
 }
 
 model User {
@@ -681,6 +682,32 @@ model PollVote {
 
   @@index([optionId])
   @@index([userId])
+}
+
+// ============================================================
+// AUTOMATION / WORKFLOW MODULE
+// ============================================================
+
+model Workflow {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?
+  trigger     String   // deal_created | task_completed | leave_requested | invoice_overdue | low_stock | new_employee | message_received
+  triggerModule String // crm | projects | hr | finance | erp | collaboration
+  actionsJson String   // JSON array of actions: [{type, config}]
+  status      String   @default("active") // active | paused | draft
+  runsCount   Int      @default(0)
+  lastRunAt   DateTime?
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([trigger])
 }
 
 // ============================================================

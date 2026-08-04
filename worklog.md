@@ -606,3 +606,91 @@ OryxOS was stable from round 3 with 11 modules (HR, CRM, ERP, Projects, Collabor
   8. Add dashboard widgets customization (drag-drop layout)
   9. Add poll comments and discussions
   10. Add activity feed real-time updates via WebSocket
+
+---
+Task ID: CRON-REVIEW-5
+Agent: orchestrator (cron review round 5)
+Task: QA testing, Automation/Workflow module, Team Directory module, landing testimonials + FAQ
+
+## Current Project Status Assessment
+OryxOS was stable from round 4 with 13 modules (HR, CRM, ERP, Projects, Collaboration, Finance, Calendar, Reports, Goals, Knowledge Base, Activity Feed, Team Pulse, AI Assistant) + cpanel + command palette + onboarding wizard. All services running, 0 lint errors. VLM identified missing testimonials and FAQ on landing page.
+
+## Goals / Completed Modifications / Verification Results
+
+### 1. QA Testing (agent-browser + VLM)
+- Tested all 13 modules through Caddy gateway (port 81): all working, no console errors
+- VLM analysis: landing page 8/10 polish, missing testimonials and FAQ sections
+- Fixed bug: duplicate `Users` import in dashboard-shell.tsx caused compile error (500 on landing)
+
+### 2. New Feature: Automation/Workflow Module (#008575 Office teal)
+- **Prisma schema**: added Workflow model (name, description, trigger, triggerModule, actionsJson, status, runsCount, lastRunAt, createdBy)
+- **Seed data**: 7 workflows (New Deal Welcome, Low Stock Alert, Leave Request Auto-Notify, Overdue Invoice Reminder, New Employee Onboarding, Task Completion Celebration, Weekly Pipeline Digest) with 55 total runs
+- **API route**: /api/workflows (GET with status filter, POST create, PATCH update status/runs, DELETE)
+- **UI** (automation-module.tsx, ~480 lines):
+  - 4 stats cards (Active, Paused, Drafts, Total Runs)
+  - Status filter chips (All/Active/Paused/Draft)
+  - Workflow cards with visual flow: Trigger → Actions pipeline
+  - Each trigger has color-coded badge + module label (8 trigger types: deal_created, task_completed, leave_requested, invoice_overdue, low_stock, new_employee, message_received, schedule)
+  - Action chips with icons (send_email, create_task, notify, generate_report, update_metric)
+  - Run now button, pause/resume toggle, delete
+  - Runs count + last run timestamp
+  - Add-workflow dialog: name, description, trigger selector, dynamic actions (add/remove, type selector)
+  - 6 suggested templates (Birthday Reminder, Deal Stale Alert, Welcome Series, Weekly Timesheet, Inventory Restock, Feedback Loop)
+
+### 3. New Feature: Team Directory Module (#107C10 Office green)
+- **API route**: /api/directory (GET — aggregates employees with department info + users list)
+- **UI** (directory-module.tsx, ~400 lines):
+  - 3 view modes: Grid (employee cards), List (table), Org Chart (grouped by department)
+  - Search by name, role, or email
+  - Department filter chips with colors + counts
+  - Employee cards: avatar with department-colored initials, name, position, department badge, status indicator
+  - List view: table with avatar, name, position, department, email, type, status
+  - Org Chart view: departments as cards with colored headers, employees grouped underneath
+  - Employee detail dialog: gradient header, large avatar, contact info (email, phone, location, employment type, hire date, status), quick action buttons (email, call)
+  - Unassigned employees section for those without a department
+
+### 4. Landing Page Enhancements (Testimonials + FAQ)
+- **Testimonials section**: "Loved by teams worldwide" with 3 customer quotes
+  - 5-star ratings, quote text, author avatar with colored initials, name + role
+  - Jamie Kowalski (COO, Horizon), Sofia Martinez (VP Sales, BrightWave), Liam Chen (CTO, NexaCore)
+- **FAQ section**: 6 expandable questions with chevron toggle
+  - Topics: differentiation, security, migration, AI Assistant, free trial, on-premise deployment
+  - Uses native HTML `<details>`/`<summary>` for accessibility + no JS
+  - "Still have questions? Talk to our team →" CTA
+- VLM confirmed: testimonials + FAQ present, landing page polish 9/10, "high" conversion optimization
+
+### 5. Module Constants & Store Updates
+- Added "automation" (Workflow icon, #008575) and "directory" (Users icon, #107C10) to MODULES array
+- Added to DashboardModule type in app-store.ts
+- Added Workflow to ICON_MAP in dashboard-shell.tsx and command-palette.tsx
+- Both modules auto-included in command palette search and sidebar navigation
+
+### 6. Bug Fixes
+- **Duplicate Users import**: `Users` was imported both in the main lucide-react block (line 32) and in the new import line (line 78), causing "name defined multiple times" error → removed the duplicate from the new import line
+- **Prisma client regen**: after adding Workflow model, regenerated Prisma client + restarted dev server
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 3 services healthy: Next.js (200), notification-service (ok), messaging-service (socket.io OK) ✓
+- agent-browser verified:
+  - Automation module renders with 7 workflows, trigger→action flow visualization, status filters, run buttons ✓
+  - Directory module renders with 11 employees, 5 departments, Grid/List/Org Chart views ✓
+  - Employee detail dialog with gradient header + contact info ✓
+  - Landing page testimonials + FAQ sections present ✓
+- VLM confirmed: landing page 9/10 polish, "high" conversion optimization ✓
+- API verified: /api/workflows returns 7 workflows, /api/directory returns 11 employees + 5 departments + 3 users ✓
+
+## Unresolved Issues / Risks / Next Steps
+- **Prisma client regen**: MUST run `bun run db:generate` + restart dev server after ANY schema change
+- **Onboarding persistence**: still uses localStorage (not DB)
+- **Next steps recommended**:
+  1. Add file uploads to Collaboration (message attachments)
+  2. Add email notification integration via notification-service
+  3. Add billing/Stripe integration in Finance module
+  4. Add SSO/SAML in Settings
+  5. Add AI automation workflows (auto-generate reports, smart insights)
+  6. Add recurring events support in Calendar
+  7. Polish dark mode across all charts
+  8. Add dashboard widgets customization (drag-drop layout)
+  9. Add workflow execution logs/history
+  10. Add employee skill tracking in Directory

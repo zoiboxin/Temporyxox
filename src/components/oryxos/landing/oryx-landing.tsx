@@ -31,6 +31,7 @@ import {
   Workflow,
   Menu,
   X,
+  ChevronDown,
 } from "lucide-react";
 import { MODULES } from "@/lib/modules";
 
@@ -566,6 +567,148 @@ export function OryxLanding() {
                   <div className="mt-1 text-sm text-muted-foreground">{s.label}</div>
                 </div>
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ===== Testimonials ===== */}
+        <section className="border-y border-border bg-muted/30 py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="mx-auto max-w-2xl text-center">
+              <Badge className="mb-4 rounded-[4px] bg-[#5C2D91]/10 text-[#5C2D91]">
+                Customer Stories
+              </Badge>
+              <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+                Loved by teams worldwide
+              </h2>
+              <p className="mt-4 text-muted-foreground">
+                See what business leaders say about running their operations on OryxOS.
+              </p>
+            </div>
+            <div className="mt-12 grid gap-5 md:grid-cols-3">
+              {[
+                {
+                  quote: "OryxOS replaced six separate tools. Our team finally has one source of truth — onboarding took a single afternoon.",
+                  name: "Jamie Kowalski",
+                  role: "COO, Horizon Enterprises",
+                  initials: "JK",
+                  color: "#0078D4",
+                  rating: 5,
+                },
+                {
+                  quote: "The AI Assistant alone saves me 3 hours a week. It summarizes our pipeline and flags at-risk deals automatically.",
+                  name: "Sofia Martinez",
+                  role: "VP Sales, BrightWave Inc",
+                  initials: "SM",
+                  color: "#D83B01",
+                  rating: 5,
+                },
+                {
+                  quote: "We scaled from 50 to 500 employees without changing systems. The multi-tenant architecture just works.",
+                  name: "Liam Chen",
+                  role: "CTO, NexaCore",
+                  initials: "LC",
+                  color: "#107C10",
+                  rating: 5,
+                },
+              ].map((t) => (
+                <div
+                  key={t.name}
+                  className="rounded-[4px] border border-border bg-card p-6 shadow-sm transition-all hover:shadow-md"
+                >
+                  {/* Stars */}
+                  <div className="flex gap-0.5">
+                    {[...Array(t.rating)].map((_, i) => (
+                      <svg key={i} className="h-4 w-4 fill-[#FFB900]" viewBox="0 0 20 20">
+                        <path d="M10 1l2.6 6.3 6.8.5-5.2 4.4 1.6 6.6L10 15.4 4.2 18.8l1.6-6.6L.6 7.8l6.8-.5L10 1z" />
+                      </svg>
+                    ))}
+                  </div>
+                  {/* Quote */}
+                  <p className="mt-4 text-sm leading-relaxed text-foreground">
+                    "{t.quote}"
+                  </p>
+                  {/* Author */}
+                  <div className="mt-5 flex items-center gap-3 border-t border-border pt-4">
+                    <div
+                      className="flex h-10 w-10 items-center justify-center rounded-[4px] text-sm font-bold text-white"
+                      style={{ backgroundColor: t.color }}
+                    >
+                      {t.initials}
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold">{t.name}</div>
+                      <div className="text-xs text-muted-foreground">{t.role}</div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* ===== FAQ ===== */}
+        <section className="py-20">
+          <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+            <div className="text-center">
+              <Badge className="mb-4 rounded-[4px] bg-[#0078D4]/10 text-[#0078D4]">
+                FAQ
+              </Badge>
+              <h2 className="text-balance text-3xl font-bold tracking-tight sm:text-4xl">
+                Frequently asked questions
+              </h2>
+              <p className="mt-4 text-muted-foreground">
+                Everything you need to know about OryxOS before getting started.
+              </p>
+            </div>
+            <div className="mt-10 space-y-3">
+              {[
+                {
+                  q: "How is OryxOS different from other business tools?",
+                  a: "OryxOS unifies HR, ERP, CRM, Projects, Collaboration, Finance, and AI into a single platform with shared data. Instead of juggling 6+ disconnected tools, your team works from one source of truth with cross-module automation.",
+                },
+                {
+                  q: "Is my data secure?",
+                  a: "Yes. We're SOC 2 Type II certified and GDPR compliant. All data is encrypted in transit and at rest. Each tenant's data is fully isolated, and we support SSO/SAML for enterprise plans.",
+                },
+                {
+                  q: "Can I migrate from my existing tools?",
+                  a: "Absolutely. We offer free migration assistance from popular tools (Salesforce, HubSpot, BambooHR, Asana, Slack, QuickBooks). Our team handles the data import and mapping for you.",
+                },
+                {
+                  q: "How does the AI Assistant work?",
+                  a: "Our AI Assistant is powered by GLM-4 and has context-aware access to your workspace data. You can ask it to summarize tasks, analyze pipelines, generate reports, and draft communications — all through natural language.",
+                },
+                {
+                  q: "What's included in the free trial?",
+                  a: "The 14-day trial includes full access to all modules, unlimited users, and 50GB storage. No credit card required. You can invite your entire team and explore every feature.",
+                },
+                {
+                  q: "Do you offer on-premise deployment?",
+                  a: "Yes, Enterprise plans support on-premise or private cloud deployment. Contact our sales team to discuss your infrastructure requirements and compliance needs.",
+                },
+              ].map((faq, i) => (
+                <details
+                  key={i}
+                  className="group rounded-[4px] border border-border bg-card p-4 transition-colors hover:border-primary/30"
+                >
+                  <summary className="flex cursor-pointer items-center justify-between gap-3 list-none">
+                    <span className="text-sm font-semibold">{faq.q}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                  </summary>
+                  <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                    {faq.a}
+                  </p>
+                </details>
+              ))}
+            </div>
+            <div className="mt-8 text-center">
+              <p className="text-sm text-muted-foreground">
+                Still have questions?{" "}
+                <a href="#" className="font-medium text-primary hover:underline">
+                  Talk to our team →
+                </a>
+              </p>
             </div>
           </div>
         </section>

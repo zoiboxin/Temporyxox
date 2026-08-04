@@ -19,6 +19,7 @@ import {
   BookOpen,
   Activity,
   Gauge,
+  Workflow,
   Settings,
   Shield,
   LogOut,
@@ -48,6 +49,7 @@ const ICONS: Record<string, any> = {
   BookOpen,
   Activity,
   Gauge,
+  Workflow,
 };
 
 interface CommandItem {

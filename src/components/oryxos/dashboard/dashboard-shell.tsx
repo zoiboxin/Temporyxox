@@ -71,9 +71,11 @@ import { GoalsModule } from "@/components/oryxos/modules/goals-module";
 import { KnowledgeModule } from "@/components/oryxos/modules/knowledge-module";
 import { ActivityModule } from "@/components/oryxos/modules/activity-module";
 import { PulseModule } from "@/components/oryxos/modules/pulse-module";
+import { AutomationModule } from "@/components/oryxos/modules/automation-module";
+import { DirectoryModule } from "@/components/oryxos/modules/directory-module";
 import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
 import { OnboardingWizard } from "@/components/oryxos/onboarding/onboarding-wizard";
-import { Wallet, CalendarDays, BarChart3, Target, BookOpen, Activity, Gauge } from "lucide-react";
+import { Wallet, CalendarDays, BarChart3, Target, BookOpen, Activity, Gauge, Workflow } from "lucide-react";
 
 const ICON_MAP: Record<string, any> = {
   LayoutDashboard,
@@ -90,6 +92,7 @@ const ICON_MAP: Record<string, any> = {
   BookOpen,
   Activity,
   Gauge,
+  Workflow,
 };
 
 export function DashboardShell() {
@@ -178,6 +181,10 @@ export function DashboardShell() {
         return <ActivityModule />;
       case "pulse":
         return <PulseModule />;
+      case "automation":
+        return <AutomationModule />;
+      case "directory":
+        return <DirectoryModule />;
       case "ai-assistant":
         return <AiAssistantModule />;
       case "settings":
