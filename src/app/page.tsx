@@ -4,10 +4,13 @@ import { useEffect, useState } from "react";
 import { useAppStore } from "@/stores/app-store";
 import { api } from "@/lib/api-client";
 import { OryxLanding } from "@/components/oryxos/landing/oryx-landing";
+import { MarketingPages } from "@/components/oryxos/landing/marketing-pages";
 import { AuthScreen } from "@/components/oryxos/auth/auth-screen";
 import { DashboardShell } from "@/components/oryxos/dashboard/dashboard-shell";
 import { CPanelApp } from "@/components/oryxos/cpanel/cpanel-app";
 import { FullScreenLoader } from "@/components/oryxos/shared/full-screen-loader";
+
+const MARKETING_VIEWS = ["products", "pricing", "solutions", "company", "contact"];
 
 export default function Page() {
   const view = useAppStore((s) => s.view);
@@ -91,6 +94,11 @@ export default function Page() {
 
   if (view === "cpanel" && user) {
     return <CPanelApp />;
+  }
+
+  // Marketing pages — public, no auth required
+  if (MARKETING_VIEWS.includes(view)) {
+    return <MarketingPages />;
   }
 
   return <OryxLanding />;

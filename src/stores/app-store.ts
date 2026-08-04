@@ -6,7 +6,12 @@ export type AppView =
   | "signin"
   | "signup"
   | "dashboard"
-  | "cpanel";
+  | "cpanel"
+  | "products"
+  | "pricing"
+  | "solutions"
+  | "company"
+  | "contact";
 
 export type DashboardModule =
   | "overview"

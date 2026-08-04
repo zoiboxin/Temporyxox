@@ -955,3 +955,128 @@ Created `/cpanel_app` as a real Next.js App Router route:
 - **Dashboard shell upgrade**: needs dock panel + topbar + toolbar + right sidebar
 - **API proxy routes**: Next.js API routes need to proxy to microservices
 - **CPanel sub-pages**: tenants, users, settings, modules need full implementation
+
+---
+Task ID: AUTH-UPGRADE
+Agent: full-stack-developer
+Task: Rewrite auth pages with split-screen design
+
+Work Log:
+- Rewrote auth-screen.tsx with split-screen layout
+- Added LogoMark, SocialLoginGrid, CampaignSide components
+- LoginPage and RegisterPage with form + campaign panels
+
+Stage Summary:
+- Auth screen upgraded to reference design
+- All existing auth APIs preserved
+
+---
+Task ID: MKT-PAGES
+Agent: full-stack-developer
+Task: Create 5 marketing pages with shared navbar/footer
+
+Work Log:
+- Created src/components/oryxos/landing/marketing-pages.tsx (~1,050 lines) with ProductsPage, PricingPage, SolutionsPage, CompanyPage, ContactPage
+- Added MarketingNavbar (sticky, back-to-home, logo, 5 nav items, Sign In + Get Started, mobile menu) and MarketingFooter (logo + description, 4 columns, social icons, copyright) shared components
+- PageLayout wrapper: min-h-screen flex flex-col, footer uses mt-auto for sticky bottom
+- All animations via framer-motion: fadeUp + staggerContainer variants, whileInView scroll reveal, AnimatePresence page transitions (opacity/y 12px)
+- 4px border radius everywhere (rounded-[4px]); primary buttons bg-[#0078D4] hover:bg-[#005A9E]
+- ProductsPage uses MODULES from @/lib/modules with per-module feature/price/group metadata; grouped Popular/Modules/Stack(free); search input with empty state
+- PricingPage: 3 tiers (Starter $29, Professional $79 popular, Enterprise Custom) + 9-row comparison table + 6-question FAQ accordion
+- SolutionsPage: 6 alternating-layout sections (Operations, Finance, Sales, HR, Projects, Management) each with icon, title, description, 3 feature mini-cards
+- CompanyPage: about hero, 4 stats, 4 values cards, 4 trust/security cards, gradient CTA (from #0078D4 via #005A9E to #5C2D91)
+- ContactPage: hero, contact form (name/email/subject select/message) with loading spinner + sonner toast, 3 office cards (SF/London/Singapore), 4 social link buttons, 3-question FAQ
+- Updated src/stores/app-store.ts: extended AppView type with "products" | "pricing" | "solutions" | "company" | "contact"
+- Updated src/app/page.tsx: added MarketingPages import, MARKETING_VIEWS array, routing branch (placed after dashboard/cpanel auth guards so logged-in users can still view marketing pages)
+- Lint passes clean (0 errors, 0 warnings); dev server compiles without errors
+
+Stage Summary:
+- 5 marketing pages created with consistent Office 365 visual identity
+- Shared navbar/footer with responsive mobile menu and sticky footer
+- All pages use framer-motion scroll animations (whileInView) and page transitions (AnimatePresence)
+- Module data reused from @/lib/modules — no duplication
+- Contact form has loading state + success toast; Products page has search-driven empty state
+- Routes accessible at view state products/pricing/solutions/company/contact (no auth required)
+
+---
+Task ID: UPGRADE-PHASE-3
+Agent: orchestrator (continue upgrade)
+Task: API proxy routes + auth pages upgrade + marketing pages
+
+## Completed Work
+
+### 1. API Gateway Proxy Routes (25+ routes)
+Created Next.js API routes that proxy requests to the 5 microservices:
+
+**HR (→ port 3010):**
+- GET/POST `/api/hr/employees`
+- GET/PATCH/DELETE `/api/hr/employees/[id]`
+- GET/POST `/api/hr/departments`
+- GET `/api/hr/attendance`
+- GET/POST/PATCH `/api/hr/leave`
+- GET `/api/hr/payroll`
+- GET `/api/hr/stats`
+
+**CRM (→ port 3011):**
+- GET/POST `/api/crm/customers`
+- GET/PATCH/DELETE `/api/crm/customers/[id]`
+- GET/POST/PATCH `/api/crm/leads`
+- GET/POST/PATCH `/api/crm/deals`
+- GET/POST `/api/crm/activities`
+- GET `/api/crm/stats`
+
+**ERP (→ port 3012):**
+- GET/POST `/api/erp/products`
+- GET/PATCH/DELETE `/api/erp/products/[id]`
+- GET/POST `/api/erp/orders`
+- GET/PATCH `/api/erp/orders/[id]`
+- GET/POST `/api/erp/suppliers`
+- GET `/api/erp/stats`
+
+**Projects (→ port 3013):**
+- GET/POST `/api/ms/projects`
+- GET/PATCH/DELETE `/api/ms/projects/[id]`
+- GET/POST/PATCH `/api/ms/tasks`
+- GET/POST/PATCH `/api/ms/milestones`
+- GET `/api/ms/stats`
+
+**Finance (→ port 3014):**
+- GET/POST `/api/fin/invoices`
+- GET/PATCH `/api/fin/invoices/[id]`
+- GET/POST/PATCH `/api/fin/expenses`
+- GET/POST `/api/fin/transactions`
+- GET `/api/fin/overview`
+
+All verified working — each route proxies to the microservice via `proxyRequest()` utility.
+
+### 2. Auth Pages Upgrade (split-screen design)
+Rewrote `src/components/oryxos/auth/auth-screen.tsx` (476→770 lines):
+- **LogoMark** — Dynamic branding from `/api/branding`, letter badge fallback
+- **SocialLoginGrid** — Google, Microsoft, Apple login buttons
+- **CampaignSide** — Blue gradient panel with rotating slides (ShieldCheck, Zap, Globe) + floating stat cards. Register variant shows module selection with pricing
+- **LoginPage** — Split-screen: form left (email/password, remember me, social login, demo creds) + campaign right
+- **RegisterPage** — Split-screen: registration form (name, email, company, password with strength meter) + campaign with module summary
+- Framer-motion animations, glass-card form container, Loader2 spinners, AlertCircle errors
+- Backward-compatible AuthScreen export with mode prop
+
+### 3. Marketing Pages (5 full pages)
+Created `src/components/oryxos/landing/marketing-pages.tsx` (~1,050 lines):
+- **MarketingNavbar** — Sticky glass header with logo, 5 nav items, Sign In + Get Started CTAs, mobile menu
+- **MarketingFooter** — 4-column footer with social icons, sticky to bottom
+- **PageLayout** — Wrapper with navbar + footer
+- **ProductsPage** — Module catalog with search, grouped grids (Popular/Modules/Stack)
+- **PricingPage** — 3 tiers (Starter $29, Professional $79, Enterprise Custom) + comparison table + FAQ
+- **SolutionsPage** — 6 solution sections (Operations, Finance, Sales, HR, Projects, Management) with alternating layout
+- **CompanyPage** — About, values, stats, trust & security, CTA with gradient
+- **ContactPage** — Contact form, offices, social links, FAQ
+
+Updated `src/stores/app-store.ts` — extended AppView type with marketing views
+Updated `src/app/page.tsx` — added marketing routing (MARKETING_VIEWS)
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 7 microservices healthy ✓
+- Auth pages: split-screen with campaigns, social login, password toggle ✓
+- Marketing pages: Products, Pricing, Solutions, Company, Contact all rendering ✓
+- API proxy routes: all 25+ routes verified via curl ✓
+- agent-browser verified: pricing page shows 3 tiers, products page shows module catalog ✓
