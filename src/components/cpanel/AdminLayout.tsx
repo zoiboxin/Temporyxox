@@ -9,7 +9,7 @@ import {
   ChevronLeft, ChevronDown, Activity, Box, Bell, Globe, Lock,
   Megaphone, FileText, Star, Bug, Palette, PlusCircle, Sliders, Search,
   Target, Handshake, Briefcase, Mail, Database, Cpu, Monitor, Zap,
-  MessageSquare, Bot, Upload, Image as ImageIcon,
+  MessageSquare, Bot, Upload, Image as ImageIcon, Layout,
 } from "lucide-react";
 
 interface MenuItem {
@@ -122,6 +122,7 @@ const defaultMenuItems: MenuItem[] = [
     name: "Branding", icon: Palette, path: "/cpanel_app/branding", hasSubmenu: true, submenuKey: "branding", section: "admin",
     submenu: [
       { name: "Logo & App Name", icon: ImageIcon, path: "/cpanel_app/branding" },
+      { name: "Page Customization", icon: Layout, path: "/cpanel_app/branding/pages" },
       { name: "Leadership Team", icon: Users, path: "/cpanel_app/branding/leadership" },
     ],
   },
