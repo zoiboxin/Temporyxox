@@ -110,6 +110,7 @@ const defaultMenuItems: MenuItem[] = [
       { name: "General", icon: Sliders, path: "/cpanel_app/settings" },
       { name: "Performance", icon: Zap, path: "/cpanel_app/settings/performance" },
       { name: "Security", icon: Lock, path: "/cpanel_app/settings/security" },
+      { name: "OTP & Messaging", icon: MessageSquare, path: "/cpanel_app/settings/otp" },
       { name: "SEO", icon: Search, path: "/cpanel_app/settings/seo" },
       { name: "Notifications", icon: Bell, path: "/cpanel_app/settings/notifications" },
       { name: "Regional", icon: Globe, path: "/cpanel_app/settings/regional" },

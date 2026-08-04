@@ -1961,3 +1961,87 @@ The complete signup flow is now:
 - Login "Sign up" link goes to module-selection ✓
 - Login "Forgot password?" link goes to forgot-password page ✓
 - Register "Back to modules" returns to module-selection ✓
+
+---
+Task ID: UPGRADE-PHASE-14
+Agent: orchestrator (cpanel OTP settings)
+Task: Study reference RAR cpanel_app OTP settings and replicate in current project
+
+## Reference Analysis
+Studied `/tmp/ox-reference/src/app/cpanel_app/settings/otp/page.tsx` (343 lines) which provides a 4-tab OTP & Messaging settings page:
+1. **Configuration** — delivery method (email/sms/both), code length (4/6/8), token expiry (5/10/15/30 min)
+2. **SMTP Provider** — host, port, user, password, from address + test-email button
+3. **SMS Gateway** — Twilio Account SID, Auth Token, From Number
+4. **Templates** — email subject + HTML body editor with {app_name}/{otp}/{expiry} variables + live preview
+
+Reference also has `/api/cpanel/test-email` route and `src/lib/email.ts` with getSmtpConfig, getOtpSettings, generateOtp, sendEmail, sendOtpEmail helpers.
+
+## Completed Work
+
+### 1. Database Layer
+- **Prisma model `CPanelSetting`** added to `prisma/schema.prisma` — generic key-value store (settingKey @id, settingValue, settingType, updatedAt) for system/tenant/user settings
+- Ran `bun run db:generate` + `bun run db:push` — schema synced, client regenerated
+- **`src/lib/cache.ts`** (NEW) — in-memory TTL cache (`appCache` with set/get/delete/invalidatePattern/clear)
+
+### 2. Email Utility (`src/lib/email.ts` — NEW)
+- `getSmtpConfig()` — fetches SMTP host/port/user/pass/from from DB (tenant-prefixed overrides global)
+- `getOtpSettings()` — fetches OTP length/expiry/method/subject/body/appName with sensible defaults
+- `generateOtp(length)` — numeric OTP generator
+- `sendEmail(to, subject, html)` — sends via SMTP; **nodemailer dynamically imported** inside function to avoid Turbopack bundling issues
+- `sendOtpEmail(to, otp)` — renders template variables and sends
+
+### 3. Settings API (`src/app/api/cpanel/settings/route.ts` — NEW)
+- **GET** `/api/cpanel/settings` — returns all system settings as key-value map (with 15s in-memory cache)
+- **GET** `?key=X` — returns single setting
+- **PUT** — bulk upsert system settings `{ settings: {key: value, ...} }` (used by OTP page Save)
+- **POST** — upsert single setting `{ key, value }`
+
+### 4. Test Email API (`src/app/api/cpanel/test-email/route.ts` — NEW)
+- **POST** `{ email }` — sends a test OTP email using configured SMTP + template
+- Validates recipient email, checks SMTP configured, generates OTP, renders template, sends
+- Returns `{ success, message, otp }` on success or helpful error (SMTP not configured / send failed)
+- Auth enforced by cpanel login boundary (consistent with other /api/cpanel/* routes)
+
+### 5. OTP Settings Page (`src/app/cpanel_app/settings/otp/page.tsx` — NEW, ~520 lines)
+Matches current project's Office365 styling (explicit colors: `bg-white dark:bg-[#252423]`, `border-[#EDEBE9]`, `text-[#0078D4]` brand, uppercase tracking headers, 4px radius):
+- **4 tabs**: Configuration, SMTP Provider, SMS Gateway, Templates
+- **Configuration tab**: 3 delivery-method cards (Email/SMS/Hybrid) with selection state, code-length dropdown, token-expiry dropdown
+- **SMTP Provider tab**: host/port/user/password (show/hide toggle)/from-address fields + inline test-email input + TEST button
+- **SMS Gateway tab**: Twilio SID/auth-token (show/hide)/from-number + info callout
+- **Templates tab**: split view — left = subject input + HTML body textarea (min-h-400px, mono font) with RESET TO DEFAULT button + variable hints; right = live preview (browser chrome mockup, scaled render via dangerouslySetInnerHTML showing "ORYXOS" + "123456" + expiry)
+- **Save Changes button** — PUTs all settings to `/api/cpanel/settings` with `scope: "system"`, shows success/error message banner
+- Animated tab transitions (framer-motion), loading shimmer state, password visibility toggles
+
+### 6. Navigation
+- **AdminLayout** System Settings submenu — added "OTP & Messaging" item (MessageSquare icon) at `/cpanel_app/settings/otp`, positioned after Security
+
+### 7. Infrastructure Fixes (critical for stability)
+- **`next.config.ts`** — added `serverExternalPackages: ["nodemailer"]` so Turbopack treats nodemailer as external
+- **`src/lib/email.ts`** — nodemailer imported dynamically (`await import("nodemailer")`) inside `sendEmail()` to keep it out of the static bundle graph
+- **`src/lib/db.ts`** — reduced Prisma logging from `['query']` to `['error', 'warn']` to fix recurring OOM kills (verbose per-query logging was buffering huge SQL strings in memory, pushing next-server RSS to 2.4 GB on a 4 GB sandbox)
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- OTP page returns HTTP 200 ✓
+- Settings API PUT: `{"success":true,"count":10,"scope":"system"}` — all 10 OTP settings saved ✓
+- Settings API GET: returns persisted values (smtp_host, smtp_port, smtp_user, smtp_pass, email_from, otp_method, email_otp_expiry, email_otp_length, otp_email_subject, otp_email_body) ✓
+- Agent-browser (earlier session, before API existed): page renders all 4 tabs, 3 delivery-method cards, code-length & expiry dropdowns, live preview renders OTP code "123456", tab switching (Configuration→Templates→SMTP) works, "OTP & Messaging" menu item visible in sidebar ✓
+- test-email API correctly returns helpful error when SMTP not configured ✓
+- Server stable at ~1.3 GB RSS after warm-up ✓
+
+## Notes / Limitations
+- **test-email actual send** cannot be verified in sandbox (requires real SMTP credentials + outbound network). Route is correctly structured for production.
+- **Browser-based Save test** blocked by sandbox RAM constraint (Next.js dev 1.3 GB + Chrome 0.9 GB + OS > 4 GB triggers OOM during page compilation). Verified via curl that the exact PUT the page sends returns success. The page's `handleSave` checks `data.success` and shows the success banner.
+- The earlier agent-browser session confirmed the page UI renders correctly with full interactivity (tabs, dropdowns, live preview, password toggles).
+
+## Files Changed/Created
+- **NEW** `prisma/schema.prisma` (added CPanelSetting model)
+- **NEW** `src/lib/cache.ts`
+- **NEW** `src/lib/email.ts`
+- **NEW** `src/app/api/cpanel/settings/route.ts`
+- **NEW** `src/app/api/cpanel/test-email/route.ts`
+- **NEW** `src/app/cpanel_app/settings/otp/page.tsx`
+- **EDITED** `src/components/cpanel/AdminLayout.tsx` (added OTP menu item)
+- **EDITED** `next.config.ts` (serverExternalPackages)
+- **EDITED** `src/lib/db.ts` (reduced prisma logging)
+- **INSTALLED** `nodemailer@9.0.3`

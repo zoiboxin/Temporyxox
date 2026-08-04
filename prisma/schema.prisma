@@ -736,6 +736,15 @@ model Notification {
 // CPANEL — Platform administration & audit
 // ============================================================
 
+// Generic key-value store for cpanel system/tenant/user settings
+// (SMTP, OTP, branding, feature flags, etc.)
+model CPanelSetting {
+  settingKey   String   @id
+  settingValue String
+  settingType  String   @default("system") // "system" | "tenant" | "user"
+  updatedAt    DateTime @updatedAt
+}
+
 model AuditLog {
   id          String   @id @default(cuid())
   tenantId    String
