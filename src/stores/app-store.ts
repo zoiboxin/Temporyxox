@@ -18,6 +18,8 @@ export type DashboardModule =
   | "finance"
   | "calendar"
   | "reports"
+  | "goals"
+  | "knowledge"
   | "ai-assistant"
   | "settings";
 

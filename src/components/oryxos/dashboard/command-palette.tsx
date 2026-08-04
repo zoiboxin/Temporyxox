@@ -15,6 +15,8 @@ import {
   Wallet,
   CalendarDays,
   BarChart3,
+  Target,
+  BookOpen,
   Settings,
   Shield,
   LogOut,
@@ -40,6 +42,8 @@ const ICONS: Record<string, any> = {
   Wallet,
   CalendarDays,
   BarChart3,
+  Target,
+  BookOpen,
 };
 
 interface CommandItem {

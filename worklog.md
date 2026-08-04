@@ -425,3 +425,90 @@ OryxOS was stable from round 1 with 8 modules (HR, CRM, ERP, Projects, Collabora
   8. Add dashboard widgets customization (drag-drop layout)
   9. Add dark mode polish for all charts
   10. Add real-time collaboration cursors in Projects kanban
+
+---
+Task ID: CRON-REVIEW-3
+Agent: orchestrator (cron review round 3)
+Task: QA testing, Goals/OKR module, Knowledge Base module, breadcrumb navigation
+
+## Current Project Status Assessment
+OryxOS was stable from round 2 with 9 modules (HR, CRM, ERP, Projects, Collaboration, Finance, Calendar, Reports, AI Assistant) + cpanel + command palette + onboarding wizard. All services running, 0 lint errors. VLM rated dashboard 8/10, suggested adding breadcrumbs and better spacing.
+
+## Goals / Completed Modifications / Verification Results
+
+### 1. QA Testing (agent-browser + VLM)
+- Tested all modules through Caddy gateway (port 81): all working, no console errors
+- VLM analysis: dashboard 8/10 polish, suggested breadcrumbs, gradient accents, micro-interactions
+- No functional bugs found
+
+### 2. New Feature: Goals & OKRs Module (#D83B01 Office orange)
+- **Prisma schema**: added Goal model with self-relation (parentId for key results under objectives), fields: title, type (objective|key-result), status, priority, progress, targetValue, currentValue, unit, dueDate, completedAt
+- **Seed data**: 10 goals (4 objectives + 6 key results), linked via parentId — includes "Increase ARR to $2M", "Launch Mobile App", "Reduce Churn", "Hire 5 Engineers", "SOC 2 Certification"
+- **API route**: /api/goals (GET with status/type filter + children include, POST with auto-progress calculation from currentValue/targetValue, PATCH for progress/status/currentValue updates, DELETE)
+- **UI** (goals-module.tsx, ~420 lines):
+  - 4 stats cards (Total Goals, Active, Completed, Avg Progress)
+  - Objective cards with expandable key results (chevron toggle)
+  - Progress bars with +/-10% buttons, complete button, delete button
+  - Key result rows with target/current value tracking, inline update editing
+  - Priority color coding (low/medium/high/critical), status badges
+  - Due date with days-left + overdue indicators
+  - Add-goal dialog with title, description, type, priority, target/current/unit, due date
+  - Auto-progress calculation: when currentValue/targetValue provided, progress = (current/target)*100
+
+### 3. New Feature: Knowledge Base Module (#107C10 Office green)
+- **Prisma schema**: added KnowledgeArticle model with title, slug, content (markdown), excerpt, category, tagsJson, authorId, status, views, helpfulYes/No, pinned
+- **Seed data**: 8 articles across categories (general, hr, crm, erp, projects, it, policy) — includes "Getting Started with OryxOS", "Employee Onboarding Checklist", "CRM Pipeline Best Practices", "Inventory Management Guide", "Project Kanban Guide", "Company Holiday Policy", "AI Assistant Guide", "Security Best Practices"
+- **API route**: /api/knowledge/articles (GET with search q + category filter, POST with auto-slug generation)
+- **UI** (knowledge-module.tsx, ~400 lines):
+  - Search bar with real-time filtering
+  - Category filter chips with counts (All, General, HR, CRM, ERP, Projects, IT, Policy)
+  - Pinned articles section (highlighted with pin icon)
+  - All articles grid with category-colored cards
+  - Article cards show: category badge, title, excerpt, tags, views, helpful count, updated date
+  - Article detail view: full markdown rendering (headings, lists, checkboxes, code, bold), back button, category badge, views/updated/tags meta, helpful feedback (thumbs up/down with counts)
+  - Add-article dialog with title, category, excerpt, markdown content textarea
+
+### 4. Breadcrumb Navigation + Gradient Accent (Styling)
+- **Breadcrumb**: top bar now shows "Home / [Module Name]" with clickable Home link that navigates to overview
+- **Module icon**: enlarged to h-7 w-7 with shadow-sm for depth
+- **Gradient accent bar**: thin 2px gradient line below top bar that changes color based on current module (e.g., HR green, CRM blue, Projects purple) — creates visual context for which module you're in
+- VLM confirmed: breadcrumb visible, gradient accent visible, polish 9/10
+
+### 5. Module Constants & Store Updates
+- Added "goals" (Target icon, #D83B01) and "knowledge" (BookOpen icon, #107C10) to MODULES array
+- Added to DashboardModule type in app-store.ts
+- Added Target, BookOpen to ICON_MAP in dashboard-shell.tsx and command-palette.tsx
+- Both modules auto-included in command palette search and sidebar navigation
+
+### 6. Bug Fix: Prisma Client Regeneration
+- After adding Goal and KnowledgeArticle models to schema, the Prisma client wasn't regenerated properly
+- Symptom: `db.goal is undefined` error (500 on /api/goals)
+- Fix: ran `bun run db:generate` + restarted Next.js dev server to pick up new models
+- Verified: /api/goals returns 10 goals, /api/knowledge/articles returns 8 articles
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 3 services healthy: Next.js (200), notification-service (ok), messaging-service (socket.io OK) ✓
+- agent-browser verified:
+  - Goals module renders with 4 objectives + expandable key results + stats ✓
+  - Knowledge Base renders with search, category filters, pinned section, article cards ✓
+  - Article detail view renders markdown content with headings + back button ✓
+  - Breadcrumb "Home / Overview" visible in top bar ✓
+  - Gradient accent bar below top bar ✓
+- VLM confirmed: dashboard polish 9/10, breadcrumb + gradient visible ✓
+- API verified: /api/goals returns 10 goals, /api/knowledge/articles returns 8 articles ✓
+
+## Unresolved Issues / Risks / Next Steps
+- **Dev server restart needed after schema changes**: Prisma client must be regenerated + dev server restarted when adding new models
+- **Onboarding persistence**: still uses localStorage (not DB)
+- **Next steps recommended**:
+  1. Add file uploads to Collaboration (message attachments)
+  2. Add email notification integration via notification-service
+  3. Add billing/Stripe integration in Finance module
+  4. Add SSO/SAML in Settings
+  5. Add AI automation workflows (auto-generate reports, smart insights)
+  6. Add recurring events support in Calendar
+  7. Polish dark mode across all charts
+  8. Add dashboard widgets customization (drag-drop layout)
+  9. Add goal dependencies and milestone tracking
+  10. Add article versioning and edit history in Knowledge Base

@@ -67,9 +67,11 @@ import { SettingsModule } from "@/components/oryxos/modules/settings-module";
 import { FinanceModule } from "@/components/oryxos/modules/finance-module";
 import { CalendarModule } from "@/components/oryxos/modules/calendar-module";
 import { ReportsModule } from "@/components/oryxos/modules/reports-module";
+import { GoalsModule } from "@/components/oryxos/modules/goals-module";
+import { KnowledgeModule } from "@/components/oryxos/modules/knowledge-module";
 import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
 import { OnboardingWizard } from "@/components/oryxos/onboarding/onboarding-wizard";
-import { Wallet, CalendarDays, BarChart3 } from "lucide-react";
+import { Wallet, CalendarDays, BarChart3, Target, BookOpen } from "lucide-react";
 
 const ICON_MAP: Record<string, any> = {
   LayoutDashboard,
@@ -82,6 +84,8 @@ const ICON_MAP: Record<string, any> = {
   Wallet,
   CalendarDays,
   BarChart3,
+  Target,
+  BookOpen,
 };
 
 export function DashboardShell() {
@@ -162,6 +166,10 @@ export function DashboardShell() {
         return <CalendarModule />;
       case "reports":
         return <ReportsModule />;
+      case "goals":
+        return <GoalsModule />;
+      case "knowledge":
+        return <KnowledgeModule />;
       case "ai-assistant":
         return <AiAssistantModule />;
       case "settings":
@@ -225,15 +233,24 @@ export function DashboardShell() {
         {/* Breadcrumb / module title */}
         <div className="hidden items-center gap-2 md:flex">
           <span
-            className="flex h-6 w-6 items-center justify-center rounded-[4px]"
+            className="flex h-7 w-7 items-center justify-center rounded-[4px] shadow-sm"
             style={{ backgroundColor: currentModule.color }}
           >
             {(() => {
               const Ic = ICON_MAP[currentModule.icon] || LayoutDashboard;
-              return <Ic className="h-3.5 w-3.5 text-white" />;
+              return <Ic className="h-4 w-4 text-white" />;
             })()}
           </span>
-          <span className="text-sm font-semibold">{currentModule.label}</span>
+          <nav className="flex items-center gap-1.5 text-sm">
+            <button
+              onClick={() => setModule("overview" as any)}
+              className="text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Home
+            </button>
+            <span className="text-muted-foreground/40">/</span>
+            <span className="font-semibold text-foreground">{currentModule.label}</span>
+          </nav>
         </div>
 
         {/* Search / Command Palette trigger */}
@@ -492,6 +509,13 @@ export function DashboardShell() {
 
         {/* Main content */}
         <main className="flex flex-1 flex-col overflow-hidden">
+          {/* Module gradient accent bar */}
+          <div
+            className="h-0.5 shrink-0"
+            style={{
+              background: `linear-gradient(90deg, ${currentModule.color} 0%, ${currentModule.color}40 50%, transparent 100%)`,
+            }}
+          />
           <div className="flex-1 overflow-y-auto scrollbar-thin">
             {renderModule()}
           </div>

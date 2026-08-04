@@ -46,6 +46,8 @@ model Tenant {
   expenses      Expense[]
   transactions  Transaction[]
   events        CalendarEvent[]
+  articles      KnowledgeArticle[]
+  goals         Goal[]
 }
 
 model User {
@@ -569,6 +571,68 @@ model CalendarEvent {
 
   @@index([tenantId])
   @@index([start])
+}
+
+// ============================================================
+// KNOWLEDGE BASE MODULE
+// ============================================================
+
+model KnowledgeArticle {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  slug        String
+  content     String // markdown content
+  excerpt     String?
+  category    String   @default("general") // general | hr | crm | erp | projects | it | policy
+  tagsJson    String? // JSON array of tags
+  authorId    String?
+  status      String   @default("published") // draft | published | archived
+  views       Int      @default(0)
+  helpfulYes Int      @default(0)
+  helpfulNo  Int      @default(0)
+  pinned      Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([category])
+  @@index([status])
+}
+
+// ============================================================
+// GOALS / OKR MODULE
+// ============================================================
+
+model Goal {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  description String?
+  type        String   @default("objective") // objective | key-result | task
+  ownerId     String?
+  parentId    String? // for key results under objectives
+  status      String   @default("active") // active | completed | paused | archived
+  priority    String   @default("medium") // low | medium | high | critical
+  progress    Int      @default(0) // 0-100
+  targetValue Float?
+  currentValue Float?
+  unit        String? // % | $ | count | etc
+  startDate   DateTime?
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  parent      Goal?    @relation("GoalChildren", fields: [parentId], references: [id], onDelete: Cascade)
+  children    Goal[]   @relation("GoalChildren")
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([parentId])
 }
 
 // ============================================================
