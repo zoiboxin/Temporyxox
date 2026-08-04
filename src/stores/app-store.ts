@@ -20,6 +20,8 @@ export type DashboardModule =
   | "reports"
   | "goals"
   | "knowledge"
+  | "activity"
+  | "pulse"
   | "ai-assistant"
   | "settings";
 

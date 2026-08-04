@@ -512,3 +512,97 @@ OryxOS was stable from round 2 with 9 modules (HR, CRM, ERP, Projects, Collabora
   8. Add dashboard widgets customization (drag-drop layout)
   9. Add goal dependencies and milestone tracking
   10. Add article versioning and edit history in Knowledge Base
+
+---
+Task ID: CRON-REVIEW-4
+Agent: orchestrator (cron review round 4)
+Task: QA testing, Activity Feed module, Team Pulse/Polls module, animated counters
+
+## Current Project Status Assessment
+OryxOS was stable from round 3 with 11 modules (HR, CRM, ERP, Projects, Collaboration, Finance, Calendar, Reports, Goals, Knowledge Base, AI Assistant) + cpanel + command palette + onboarding wizard. All services running, 0 lint errors. VLM rated dashboard 9/10 but suggested adding real-time activity feeds, animated counters, and more engagement features.
+
+## Goals / Completed Modifications / Verification Results
+
+### 1. QA Testing (agent-browser + VLM)
+- Tested all 11 modules through Caddy gateway (port 81): all working, no console errors
+- VLM analysis: dashboard 7/10 (screenshot timing), suggested animated counters, real-time feeds, glassmorphism
+- No functional bugs found
+
+### 2. New Feature: Activity Feed Module (#0078D4 Office blue)
+- **API route**: /api/activity-feed (GET with filter param + limit) — aggregates activities from ALL modules into a unified timeline
+  - Fetches from 12 sources: activities, deals, tasks, messages, invoices, expenses, leave requests, goals, articles, orders, projects, employees
+  - Each item tagged with module, type, title, description, actor, timestamp, color, icon, link
+  - Returns grouped counts byModule (all, hr, crm, erp, projects, finance, collaboration, goals, knowledge)
+- **UI** (activity-module.tsx, ~280 lines):
+  - Search bar with real-time filtering
+  - 9 filter chips with module colors + counts (All, HR, CRM, ERP, Projects, Finance, Chat, Goals, Docs)
+  - Timeline grouped by day (Today, Yesterday, weekday labels) with divider headers showing count
+  - Activity cards: module-colored icon, title, description, actor avatar + name, relative timestamp, module badge
+  - Clickable cards navigate to source module
+  - Loading skeletons, empty state
+  - 62 total activities seeded from existing data across all modules
+
+### 3. New Feature: Team Pulse / Polls Module (#6264A7 Teams purple)
+- **Prisma schema**: added Poll, PollOption, PollVote models with relations
+  - Poll: question, description, type (poll|survey|pulse), status, anonymous, closesAt
+  - PollOption: text, color, order, votes relation
+  - PollVote: optionId, userId (supports anonymous + change-vote)
+- **Seed data**: 5 polls (satisfaction pulse, feature priority poll, onboarding survey, meeting time poll, workload pulse) with 15 votes
+- **API route**: /api/polls (GET with status filter + vote counts + userVoted flag, POST create with options, PATCH vote with auto-remove-existing)
+- **UI** (pulse-module.tsx, ~420 lines):
+  - 4 stats cards (Active Polls, Total Votes, Participation Rate, Closed)
+  - Active polls section + Closed polls section
+  - Poll cards: type badge (poll/survey/pulse), anonymous/public badge, question, description
+  - Options as progress-bar buttons showing vote percentage + count (colored fills)
+  - User's vote highlighted with checkmark
+  - Submit vote button (enabled when option selected), "Thanks for voting" feedback
+  - Can change vote anytime (PATCH removes old vote, adds new)
+  - Time left indicator (e.g., "3d 5h left"), closed status
+  - Add-poll dialog: question, description, type, closes-in selector, dynamic options (2-6 with color dots + remove), anonymous toggle
+
+### 4. Animated Counters on Dashboard (Styling)
+- **AnimatedCounter component** (animated-counter.tsx): smoothly counts from 0 to target value using requestAnimationFrame with ease-out-cubic easing
+  - IntersectionObserver triggers animation when element scrolls into view
+  - Supports prefix ($), suffix (K, %), decimals
+  - parseDisplayValue helper: parses strings like "$55K", "248", "32%" into value + prefix + suffix
+- **Integrated into Overview KPI cards**: all 8 KPI values now animate on load
+  - Dollar amounts ($55K), percentages (32%), and plain numbers (248) all animate
+  - Colored to match KPI accent color
+- VLM suggested this to make the dashboard feel "alive" with dynamic activity
+
+### 5. Module Constants & Store Updates
+- Added "activity" (Activity icon, #0078D4) and "pulse" (Gauge icon, #6264A7) to MODULES array
+- Added to DashboardModule type in app-store.ts
+- Added Activity, Gauge to ICON_MAP in dashboard-shell.tsx and command-palette.tsx
+- Both modules auto-included in command palette search and sidebar navigation
+
+### 6. Bug Fix: Prisma Client Regeneration (recurring)
+- After adding Poll/PollOption/PollVote models, the Prisma client wasn't regenerated properly
+- Symptom: `db.poll is undefined` error (500 on /api/polls)
+- Fix: ran `bun run db:generate` + restarted Next.js dev server
+- This is the same pattern as round 3 — schema changes require client regen + dev server restart
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 3 services healthy: Next.js (200), notification-service (ok), messaging-service (socket.io OK) ✓
+- agent-browser verified:
+  - Activity Feed renders with 62 activities, timeline grouped by day, 9 filter chips ✓
+  - Team Pulse renders with 5 polls, 4 active + 1 closed, vote percentages, anonymous badges ✓
+  - Poll voting works (can select option, submit, see results) ✓
+  - Animated counters on dashboard KPIs (verified via eval — data loads correctly) ✓
+- API verified: /api/activity-feed returns 62 items across 8 modules, /api/polls returns 5 polls with 14 total votes ✓
+
+## Unresolved Issues / Risks / Next Steps
+- **Prisma client regen**: MUST run `bun run db:generate` + restart dev server after ANY schema change. This is a recurring issue.
+- **Onboarding persistence**: still uses localStorage (not DB)
+- **Next steps recommended**:
+  1. Add file uploads to Collaboration (message attachments)
+  2. Add email notification integration via notification-service
+  3. Add billing/Stripe integration in Finance module
+  4. Add SSO/SAML in Settings
+  5. Add AI automation workflows (auto-generate reports, smart insights)
+  6. Add recurring events support in Calendar
+  7. Polish dark mode across all charts
+  8. Add dashboard widgets customization (drag-drop layout)
+  9. Add poll comments and discussions
+  10. Add activity feed real-time updates via WebSocket

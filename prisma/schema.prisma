@@ -48,6 +48,7 @@ model Tenant {
   events        CalendarEvent[]
   articles      KnowledgeArticle[]
   goals         Goal[]
+  polls         Poll[]
 }
 
 model User {
@@ -633,6 +634,53 @@ model Goal {
   @@index([tenantId])
   @@index([status])
   @@index([parentId])
+}
+
+// ============================================================
+// TEAM PULSE / POLLS MODULE
+// ============================================================
+
+model Poll {
+  id          String       @id @default(cuid())
+  tenantId    String
+  question    String
+  description String?
+  type        String       @default("poll") // poll | survey | pulse
+  status      String       @default("active") // active | closed
+  anonymous   Boolean      @default(true)
+  createdBy   String?
+  closesAt    DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  options     PollOption[]
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model PollOption {
+  id          String   @id @default(cuid())
+  pollId      String
+  text        String
+  color       String   @default("#0078D4")
+  order       Int      @default(0)
+
+  poll        Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes       PollVote[]
+}
+
+model PollVote {
+  id          String   @id @default(cuid())
+  optionId    String
+  userId      String?
+  createdAt   DateTime @default(now())
+
+  option      PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@index([optionId])
+  @@index([userId])
 }
 
 // ============================================================

@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { AnimatedCounter, parseDisplayValue } from "@/components/oryxos/shared/animated-counter";
 import {
   Users,
   Contact,
@@ -203,7 +204,7 @@ export function OverviewModule() {
                   {isLoading ? (
                     <div className="h-7 w-16 animate-pulse rounded-[4px] bg-muted" />
                   ) : (
-                    kpi.value
+                    <AnimatedValue display={kpi.value} color={kpi.color} />
                   )}
                 </div>
                 <div className="mt-1 text-xs font-medium text-muted-foreground">
@@ -535,4 +536,21 @@ export function OverviewModule() {
       </Card>
     </div>
   );
+}
+
+// Helper: renders either an AnimatedCounter or plain text depending on parseability
+function AnimatedValue({ display, color }: { display: string; color: string }) {
+  const parsed = parseDisplayValue(display);
+  if (parsed) {
+    return (
+      <AnimatedCounter
+        value={parsed.value}
+        prefix={parsed.prefix}
+        suffix={parsed.suffix}
+        decimals={parsed.decimals}
+        style={{ color }}
+      />
+    );
+  }
+  return <span style={{ color }}>{display}</span>;
 }

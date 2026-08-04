@@ -17,6 +17,8 @@ import {
   BarChart3,
   Target,
   BookOpen,
+  Activity,
+  Gauge,
   Settings,
   Shield,
   LogOut,
@@ -44,6 +46,8 @@ const ICONS: Record<string, any> = {
   BarChart3,
   Target,
   BookOpen,
+  Activity,
+  Gauge,
 };
 
 interface CommandItem {
