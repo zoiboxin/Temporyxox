@@ -781,3 +781,177 @@ OryxOS was stable from round 5 with 15 modules (HR, CRM, ERP, Projects, Collabor
   8. Add dashboard widgets customization (drag-drop layout)
   9. Add workflow execution logs/history
   10. Add employee skill tracking in Directory
+
+---
+Task ID: MS-CRM-ERP
+Agent: microservice-builder
+Task: Build CRM (port 3011) and ERP (port 3012) microservices with individual databases
+
+Work Log:
+- Created crm-service with crm.db (customers, leads, deals, activities)
+- Created erp-service with erp.db (products, suppliers, orders, order_items)
+- Both running and verified via /health
+- Pattern modeled after hr-service (port 3010): bun:sqlite, http.createServer, CORS, x-tenant-id header
+- All routes tested: stats, list (with search/filter/grouped options), single-record GET/PATCH/DELETE where applicable
+
+CRM (port 3011) — 4 tables, 20 seed records:
+  - customers (6) — Innovation Industries, Al-Rashid Holdings, TechWave, Gulf Trading, Greenfield Energy, Hadid Consulting
+  - leads (5) — across stages new/contacted/qualified
+  - deals (5) — across stages prospecting/qualified/proposal/negotiation/closed-won
+  - activities (4) — call/email/meeting/task types
+  - Stats: 6 customers, 5 leads, 5 deals, pipeline $595,000, revenue $215,000
+
+ERP (port 3012) — 4 tables, 11 seed records + 3 orders with 11 line items:
+  - products (6) — Office Supplies / Electronics / Furniture
+  - suppliers (2) — Global Tech Distribution, OfficeGear Wholesale
+  - orders (3) — 2 sales + 1 purchase order (in-transit), with order_items join
+  - Stats: 6 products, 2 low-stock alerts, 2 open orders, inventory value $17,412.50
+
+Stage Summary:
+- CRM: port 3011, 4 database tables (customers, leads, deals, activities), 20 seed records
+- ERP: port 3012, 4 database tables (products, suppliers, orders, order_items), 11 base seed records + 11 order line items across 3 orders
+- Both services use bun:sqlite (zero external deps), WAL mode, foreign keys enabled
+- Both running via `bun --hot index.ts` with logs at /home/z/my-project/crm-service.log and erp-service.log
+- Tenant isolation via x-tenant-id header (default: "default-tenant")
+- Frontend can call via XTransformPort query param: fetch('/api/crm/...?XTransformPort=3011') and fetch('/api/erp/...?XTransformPort=3012')
+
+---
+Task ID: MS-PROJ-FIN
+Agent: microservice-builder
+Task: Build Projects (port 3013) and Finance (port 3014) microservices with individual databases
+
+Work Log:
+- Created projects-service at /home/z/my-project/mini-services/projects-service/ with projects.db
+- Created finance-service at /home/z/my-project/mini-services/finance-service/ with finance.db
+- Followed the HR service template exactly: bun:sqlite, Node http, CORS, x-tenant-id header, WAL mode, positional ? params
+- Projects schema: projects (15 cols), tasks (16 cols incl. order + labels), milestones (7 cols) — all with tenantId
+- Finance schema: invoices (19 cols incl. items JSON), expenses (12 cols), transactions (11 cols) — all with tenantId
+- Implemented auto-invoiceNo (INV-YYYY-NNNN / PUR-YYYY-NNNN) and auto-totals (subtotal/taxAmount/total computed from items[] + taxRate + discount)
+- Implemented expense approve/reject action via PATCH body { action: "approve" | "reject", approvedBy }
+- Fixed seed-data item property names (qty/price -> quantity/unitPrice) so computeTotals returns correct values
+- Made finance seed dates relative (monthsAgo helper) so monthlyTrend dashboard shows real data within the "last 6 months" window
+- Both services started via `bun --hot index.ts`, verified via /health and full CRUD smoke tests
+
+Stage Summary:
+- Projects: port 3013, 3 database tables (projects/tasks/milestones), 20 seed records (4 projects + 12 tasks + 4 milestones)
+  - Routes: GET/POST /api/projects (search), GET/PATCH/DELETE /api/projects/:id (incl. tasks+milestones), GET/POST/PATCH /api/tasks (filter projectId/status), GET/POST/PATCH /api/milestones, GET /api/stats, GET /health
+  - Stats verified: totalProjects=4, activeProjects=2, totalTasks=12, doneTasks=3, completionRate=25%, overdueTasks=2, totalMilestones=4, totalBudget=$495,000
+- Finance: port 3014, 3 database tables (invoices/expenses/transactions), 29 seed records (7 invoices + 10 expenses + 12 transactions)
+  - Routes: GET/POST /api/invoices (status filter, auto-invoiceNo, auto-totals), GET/PATCH /api/invoices/:id, GET/POST/PATCH /api/expenses (approve action), GET/POST/PATCH /api/transactions, GET /api/overview, GET /health
+  - Overview verified: totalRevenue=$14,045, totalExpenses=$5,280 (approved only), netIncome=$8,765, outstandingInvoices=2 invoices/$7,820, monthlyTrend=5 months, expenseByCategory=3 cats, accounts=3 accounts
+- DB files: /home/z/my-project/mini-services/projects-service/projects.db, /home/z/my-project/mini-services/finance-service/finance.db
+- Logs: /home/z/my-project/projects-service.log, /home/z/my-project/finance-service.log
+- Frontend integration: call via fetch('/api/projects/...?XTransformPort=3013') and fetch('/api/finance/...?XTransformPort=3014')
+
+---
+Task ID: UPGRADE-PHASE-1-2
+Agent: orchestrator (upgrade from reference RAR)
+Task: Design system upgrade + microservices architecture + cpanel_app route
+
+## Current Project Status Assessment
+User provided a reference RAR file ("ox v3 28-7 2pm.rar") containing an enterprise SaaS platform (806 files, 156 Prisma models, PostgreSQL with per-tenant DBs). User requested: upgrade design system (no font change), create cpanel_app, update marketing/sign-in/sign-up/dashboard, and build modules as microservices with individual databases.
+
+## Goals / Completed Modifications / Verification Results
+
+### Phase 1: Design System (globals.css + layout.tsx)
+- **globals.css** upgraded from 227 → ~550 lines:
+  - ORYXOS brand CSS variables (--oryxos-cta, --oryxos-surface-glass, --oryxos-glow)
+  - Glassmorphism utilities (.glass, .glass-card with backdrop-filter)
+  - Gradient brand utilities (.gradient-brand, .gradient-brand-text, .gradient-glow)
+  - Shimmer loading animation
+  - Noise texture overlay (.noise)
+  - Dashboard loading bar animation
+  - Sidebar hover-expand
+  - Module accent classes (15 modules: .module-crm, .module-hrm, etc.)
+  - welcome-pop, unread-pulse, marquee, float, pulse-glow keyframes
+  - Custom scrollbar styling (WebKit + Firefox)
+  - .btn-cta, .cpanel-input, .topbar-icon-btn classes
+  - Focus-visible ring overrides
+  - Selection styling
+  - **Font preserved**: Geist Sans + Geist Mono (unchanged)
+- **layout.tsx** updated:
+  - CSP meta tag (allows YouTube/Vimeo embeds, Cloudflare)
+  - Inline dark-mode script (prevents FOUC)
+  - Updated metadata
+
+### Phase 2: Microservices Architecture (5 new services)
+Each microservice has its OWN SQLite database and runs on a separate port:
+
+| Service | Port | Database | Tables | Seed Data |
+|---------|------|----------|--------|-----------|
+| HR | 3010 | hr.db | employees, departments, attendance, leave_requests, payroll | 10 employees, 4 depts |
+| CRM | 3011 | crm.db | customers, leads, deals, activities | 6+5+5+4 records |
+| ERP | 3012 | erp.db | products, suppliers, orders, order_items | 6+2+3 orders |
+| Projects | 3013 | projects.db | projects, tasks, milestones | 4+12+4 records |
+| Finance | 3014 | finance.db | invoices, expenses, transactions | 7+10+12 records |
+
+Plus existing:
+| Notification | 3001 | (in-memory) | — | — |
+| Messaging | 3003 | (in-memory) | — | — |
+
+**Total: 7 microservices running**
+
+Technical pattern:
+- `bun:sqlite` (Bun's built-in SQLite — zero external dependencies)
+- `bun --hot index.ts` for auto-restart
+- CORS headers on all responses
+- Tenant isolation via `x-tenant-id` header
+- REST API with positional SQL parameters
+- `/health` endpoint on each service
+- Auto-seed on first run
+
+### API Gateway
+- Created `src/lib/api-gateway.ts`:
+  - `proxyRequest(service, path, req)` — forwards Next.js API requests to microservices
+  - `checkAllServices()` — health checks all 7 services
+  - `SERVICE_PORTS` map for all service ports
+
+### Phase 4: cpanel_app Route (separate Next.js route)
+Created `/cpanel_app` as a real Next.js App Router route:
+
+- **`src/app/cpanel_app/layout.tsx`** — Nested layout with metadata
+- **`src/app/cpanel_app/page.tsx`** — Platform dashboard:
+  - 4 stat cards (Total Tenants, Active Users, Active Modules, Security Score)
+  - Quick Actions grid (6 actions)
+  - Microservices status panel with live health checks + animated progress bars
+  - All 7 services shown with port + online/offline status
+- **`src/app/cpanel_app/login/page.tsx`** — Split-screen admin login:
+  - Left: username/password form (demo: admin / OryxOS2025!)
+  - Right: brand panel with security badges
+- **Placeholder pages**: tenants, users, settings, modules, activity
+
+- **`src/components/cpanel/AdminLayout.tsx`** (250+ lines):
+  - Collapsible sidebar (260px ↔ 64px) with framer-motion animation
+  - 3 menu sections: Core (Dashboard, Tenants, Modules, Users, Activity), Administration (Blog, Campaigns, Reviews, Settings, Branding, Issues)
+  - Expandable submenus with chevron toggle
+  - Active indicator (layoutId animation)
+  - Breadcrumbs (auto-generated from pathname)
+  - Header with Admin Center label, bell, settings, user info
+  - Session check → redirect to /cpanel_app/login if not authenticated
+  - Logout handler
+
+### CPanel APIs
+- **`/api/cpanel/auth`** — GET (session check), POST (login), DELETE (logout)
+  - Simple admin auth (admin / OryxOS2025!)
+  - Cookie-based sessions
+- **`/api/cpanel/overview`** — GET platform stats + microservice health
+- **`/api/branding`** — GET app_name, logo_url, description
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 7 microservices healthy:
+  - HR:3010 ✓, CRM:3011 ✓, ERP:3012 ✓, Projects:3013 ✓, Finance:3014 ✓, Notification:3001 ✓, Messaging:3003 ✓
+- agent-browser verified:
+  - cpanel_app dashboard renders with stats, quick actions, microservices panel ✓
+  - All 7 services showing ONLINE (except Messaging which uses socket.io) ✓
+  - AdminLayout sidebar with expandable submenus ✓
+  - Breadcrumbs working ✓
+  - Login page with split-screen design ✓
+
+## Unresolved Issues / Next Steps
+- **Messaging health check**: shows "OFFLINE" because socket.io doesn't respond to /health the same way — service is actually running
+- **Auth pages upgrade**: main app sign in/sign up still use old design (need split-screen with campaigns)
+- **Marketing pages**: 13 full pages from reference need to be created
+- **Dashboard shell upgrade**: needs dock panel + topbar + toolbar + right sidebar
+- **API proxy routes**: Next.js API routes need to proxy to microservices
+- **CPanel sub-pages**: tenants, users, settings, modules need full implementation
