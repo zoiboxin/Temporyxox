@@ -1804,3 +1804,78 @@ Task: Implement ALL remaining 16 cpanel placeholder pages
 | Login | login |
 
 **Total: 46 fully implemented cpanel pages**
+
+---
+Task ID: UPGRADE-PHASE-12
+Agent: orchestrator (footer + careers + final fixes)
+Task: Fix footer links, update careers page with Apply form, verify all pages
+
+## Completed Work
+
+### 1. Landing Page Footer Links Fixed
+All footer links now route to the correct marketing pages:
+
+**Platform column:**
+- Overview → landing
+- Modules → products
+- Pricing → pricing
+- Solutions → solutions
+- Resources → resources
+
+**Company column:**
+- About Us → company
+- Careers → careers (was: company)
+- Blog → blog (was: company)
+- Community → community (new)
+- Contact → contact
+
+**Resources column:**
+- Documentation → support (was: products)
+- Help Center → support (was: contact)
+- Resources → resources
+- Support → support (new)
+- API Reference → support
+
+**Legal column:**
+- Privacy Policy → privacy (was: contact)
+- Terms of Service → terms (was: contact)
+- Cookie Policy → privacy (was: contact)
+- GDPR → privacy (new)
+
+**Bottom bar links:**
+- Privacy → privacy (was: contact)
+- Terms → terms (was: contact)
+- Cookies → privacy (was: contact)
+- Support → support (was: SLA → contact)
+
+### 2. Landing Page Navbar Expanded
+Added all 8 nav items (was only 4):
+- Products, Solutions, Pricing, Resources, Company, Careers, Blog, Contact
+
+### 3. Careers Page Updated with Apply Form
+- **Apply button** on each job listing now opens a modal form (was: redirected to contact page)
+- **"Don't see your role?" CTA** now opens the same form with "General Application" (was: redirected to contact)
+- **Apply form modal** includes:
+  - Job title display ("Apply for: [Position]")
+  - Full Name (required)
+  - Email (required)
+  - Phone (optional)
+  - Portfolio / LinkedIn URL (optional)
+  - Resume URL (required, paste link)
+  - Cover Letter (textarea)
+  - Submit Application button
+  - Success state with green checkmark and confirmation message
+  - Auto-close after 3 seconds on success
+  - Backdrop click to close
+  - Close (X) button
+
+### 4. Bug Fix
+- Added missing `CheckCircle2` import to marketing-pages.tsx
+
+### 5. Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 46 cpanel pages return HTTP 200 ✓
+- All 12 marketing views return HTTP 200 ✓
+- Footer links verified: Careers → careers page ✓, Blog → blog page ✓, Privacy Policy → privacy page ✓
+- Apply form verified: Opens modal with job title, form fields, submit button ✓
+- Navbar expanded with all 8 nav items ✓

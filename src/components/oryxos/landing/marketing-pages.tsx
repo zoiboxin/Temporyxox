@@ -91,6 +91,7 @@ import {
   UsersRound,
   Trophy,
   CreditCard,
+  CheckCircle2,
 } from "lucide-react";
 
 /* ============================================================================
@@ -2430,11 +2431,27 @@ const BENEFITS = [
 function CareersPage() {
   const setView = useAppStore((s) => s.setView);
   const [dept, setDept] = useState("All");
+  const [showApplyForm, setShowApplyForm] = useState(false);
+  const [selectedJob, setSelectedJob] = useState<string | null>(null);
+  const [applyForm, setApplyForm] = useState({ name: "", email: "", phone: "", portfolio: "", coverLetter: "", resume: "" });
+  const [submitted, setSubmitted] = useState(false);
 
   const filteredJobs =
     dept === "All"
       ? JOB_OPENINGS
       : JOB_OPENINGS.filter((j) => j.department === dept);
+
+  const handleApply = (jobTitle: string) => {
+    setSelectedJob(jobTitle);
+    setShowApplyForm(true);
+    setSubmitted(false);
+  };
+
+  const handleSubmitApply = (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitted(true);
+    setTimeout(() => { setShowApplyForm(false); setApplyForm({ name: "", email: "", phone: "", portfolio: "", coverLetter: "", resume: "" }); }, 3000);
+  };
 
   return (
     <PageLayout>
@@ -2564,7 +2581,7 @@ function CareersPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => setView("contact")}
+                        onClick={() => handleApply(job.title)}
                         className="rounded-[4px] group-hover:border-[#0078D4] group-hover:text-[#0078D4]"
                       >
                         Apply
@@ -2643,7 +2660,7 @@ function CareersPage() {
               </p>
             </div>
             <Button
-              onClick={() => setView("contact")}
+              onClick={() => handleApply("General Application")}
               className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
             >
               Send us a note
@@ -2652,6 +2669,44 @@ function CareersPage() {
           </motion.div>
         </div>
       </section>
+
+      {/* Apply Form Modal */}
+      {showApplyForm && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowApplyForm(false)}>
+          <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="bg-background rounded-[4px] border border-border shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            {submitted ? (
+              <div className="p-8 text-center">
+                <div className="w-16 h-16 mx-auto rounded-full bg-[#107C10]/10 flex items-center justify-center mb-4"><CheckCircle2 className="w-8 h-8 text-[#107C10]" /></div>
+                <h3 className="text-xl font-bold mb-2">Application Submitted!</h3>
+                <p className="text-sm text-muted-foreground">Thank you for your interest in joining OryxOS. We&apos;ll review your application and get back to you within 5-7 business days.</p>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+                  <div><h3 className="text-lg font-bold">Apply for: {selectedJob}</h3><p className="text-xs text-muted-foreground mt-0.5">Fill out the form below to submit your application</p></div>
+                  <button onClick={() => setShowApplyForm(false)} className="p-2 rounded-[4px] hover:bg-muted text-muted-foreground"><X className="w-4 h-4" /></button>
+                </div>
+                <form onSubmit={handleSubmitApply} className="p-6 space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div><Label className="text-xs font-semibold">Full Name *</Label><Input value={applyForm.name} onChange={(e) => setApplyForm({ ...applyForm, name: e.target.value })} required placeholder="John Smith" className="mt-1 rounded-[4px]" /></div>
+                    <div><Label className="text-xs font-semibold">Email *</Label><Input type="email" value={applyForm.email} onChange={(e) => setApplyForm({ ...applyForm, email: e.target.value })} required placeholder="john@email.com" className="mt-1 rounded-[4px]" /></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div><Label className="text-xs font-semibold">Phone</Label><Input value={applyForm.phone} onChange={(e) => setApplyForm({ ...applyForm, phone: e.target.value })} placeholder="+1-555-0100" className="mt-1 rounded-[4px]" /></div>
+                    <div><Label className="text-xs font-semibold">Portfolio / LinkedIn</Label><Input value={applyForm.portfolio} onChange={(e) => setApplyForm({ ...applyForm, portfolio: e.target.value })} placeholder="https://..." className="mt-1 rounded-[4px]" /></div>
+                  </div>
+                  <div><Label className="text-xs font-semibold">Resume URL *</Label><Input value={applyForm.resume} onChange={(e) => setApplyForm({ ...applyForm, resume: e.target.value })} required placeholder="https://docs.google.com/... or Dropbox link" className="mt-1 rounded-[4px]" /><p className="text-[10px] text-muted-foreground mt-1">Paste a link to your resume (Google Docs, Dropbox, etc.)</p></div>
+                  <div><Label className="text-xs font-semibold">Cover Letter</Label><Textarea value={applyForm.coverLetter} onChange={(e) => setApplyForm({ ...applyForm, coverLetter: e.target.value })} rows={4} placeholder="Tell us why you'd be a great fit..." className="mt-1 rounded-[4px]" /></div>
+                  <div className="flex justify-end gap-3 pt-2">
+                    <Button type="button" variant="outline" onClick={() => setShowApplyForm(false)} className="rounded-[4px]">Cancel</Button>
+                    <Button type="submit" className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]">Submit Application <ArrowRight className="ml-1 h-3 w-3" /></Button>
+                  </div>
+                </form>
+              </>
+            )}
+          </motion.div>
+        </div>
+      )}
     </PageLayout>
   );
 }

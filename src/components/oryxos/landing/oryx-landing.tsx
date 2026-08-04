@@ -337,9 +337,13 @@ export function OryxLanding() {
     label: string;
     onClick: () => void;
   }[] = [
+    { label: "Products", onClick: () => navigate("products") },
     { label: "Solutions", onClick: () => navigate("solutions") },
     { label: "Pricing", onClick: () => navigate("pricing") },
+    { label: "Resources", onClick: () => navigate("resources") },
     { label: "Company", onClick: () => navigate("company") },
+    { label: "Careers", onClick: () => navigate("careers") },
+    { label: "Blog", onClick: () => navigate("blog") },
     { label: "Contact", onClick: () => navigate("contact") },
   ];
 
@@ -1362,38 +1366,38 @@ export function OryxLanding() {
                 links: [
                   { label: "Overview", view: "landing" as const },
                   { label: "Modules", view: "products" as const },
-                  { label: "AI Assistant", view: "products" as const },
-                  { label: "Integrations", view: "solutions" as const },
-                  { label: "API", view: "products" as const },
+                  { label: "Pricing", view: "pricing" as const },
+                  { label: "Solutions", view: "solutions" as const },
+                  { label: "Resources", view: "resources" as const },
                 ],
               },
               {
                 title: "Company",
                 links: [
-                  { label: "About", view: "company" as const },
-                  { label: "Careers", view: "company" as const },
-                  { label: "Blog", view: "company" as const },
-                  { label: "Customers", view: "company" as const },
-                  { label: "Partners", view: "company" as const },
+                  { label: "About Us", view: "company" as const },
+                  { label: "Careers", view: "careers" as const },
+                  { label: "Blog", view: "blog" as const },
+                  { label: "Community", view: "community" as const },
+                  { label: "Contact", view: "contact" as const },
                 ],
               },
               {
                 title: "Resources",
                 links: [
-                  { label: "Documentation", view: "products" as const },
-                  { label: "Help Center", view: "contact" as const },
-                  { label: "Status", view: "contact" as const },
-                  { label: "Security", view: "solutions" as const },
-                  { label: "Contact", view: "contact" as const },
+                  { label: "Documentation", view: "support" as const },
+                  { label: "Help Center", view: "support" as const },
+                  { label: "Resources", view: "resources" as const },
+                  { label: "Support", view: "support" as const },
+                  { label: "API Reference", view: "support" as const },
                 ],
               },
               {
                 title: "Legal",
                 links: [
-                  { label: "Privacy", view: "contact" as const },
-                  { label: "Terms", view: "contact" as const },
-                  { label: "Cookies", view: "contact" as const },
-                  { label: "SLA", view: "contact" as const },
+                  { label: "Privacy Policy", view: "privacy" as const },
+                  { label: "Terms of Service", view: "terms" as const },
+                  { label: "Cookie Policy", view: "privacy" as const },
+                  { label: "GDPR", view: "privacy" as const },
                 ],
               },
             ].map((col) => (
@@ -1423,31 +1427,31 @@ export function OryxLanding() {
             <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
               <button
                 type="button"
-                onClick={() => navigate("contact")}
+                onClick={() => navigate("privacy")}
                 className="hover:text-primary"
               >
                 Privacy
               </button>
               <button
                 type="button"
-                onClick={() => navigate("contact")}
+                onClick={() => navigate("terms")}
                 className="hover:text-primary"
               >
                 Terms
               </button>
               <button
                 type="button"
-                onClick={() => navigate("contact")}
+                onClick={() => navigate("privacy")}
                 className="hover:text-primary"
               >
                 Cookies
               </button>
               <button
                 type="button"
-                onClick={() => navigate("contact")}
+                onClick={() => navigate("support")}
                 className="hover:text-primary"
               >
-                SLA
+                Support
               </button>
             </div>
           </div>
