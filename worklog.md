@@ -3173,3 +3173,70 @@ Server component, Next.js 16 App Router async-params convention (`params: Promis
 - The TodoListWidget and QuickNotesWidget state is ephemeral (resets on page refresh). Persistence would require API routes + DB tables for per-user todos/notes — out of scope for this rebuild task.
 - The company profile contact form is demo-only — it doesn't actually send email. The `onSubmit` handler simulates a 700ms async submit then shows a success toast. Real email sending would require a server action or API route that calls the existing `src/lib/email.ts` helper.
 - The company profile page links back to OryxOS marketing routes via `/?view=X` query params (e.g., `/`, `/?view=pricing`, `/?view=signup`, `/?view=terms`, `/?view=privacy`). These work because `src/app/page.tsx` reads the `?view=` param on mount and sets the SPA view accordingly.
+
+---
+Task ID: REBUILD-FINAL
+Agent: orchestrator
+Task: Rebuild all lost features — step-by-step plan and execution
+
+## Root Cause
+Files created by subagents during previous conversation turns were written to disk but never committed to git. When the sandbox reset between turns, all uncommitted files were lost. Only files committed in early turns survived.
+
+## Rebuild Plan (6 steps)
+
+### STEP 1: App Store + MODULES Catalog (COMMITTED)
+- Restored `src/stores/app-store.ts` with all SubTab types (HRM, CRM, ERP, Projects, Finance, Assets, Procurement, Inventory, VendorManagement, Expenses, Workspace, Settings) + dock state (quickDropDocked, stickyNotesDocked, dockedNoteIds) + sidebarHidden + 3-state toggleSidebar
+- Restored `src/lib/modules.ts` with 33 modules + OFFICE_ACCENTS
+
+### STEP 2: All 16 Standalone Modules (COMMITTED in 2 batches)
+- Batch A (10 modules): tasks, documents, assets, security-center, contacts, visitors, forms, sales, vendor-management, profile
+- Batch B (6 modules + 4 supporting files): workspace, expenses, quickdrop, sticky-notes, inventory, procurement + quickdrop-store + right-sidebar + mini-chat + floating-panel
+- Total: 16 module files + 1 store + 3 dashboard component files
+
+### STEP 3: Dashboard Shell (COMMITTED)
+- Rewrote `src/components/oryxos/dashboard/dashboard-shell.tsx` (1020 → 2004 lines)
+- All 33 module imports + render cases
+- 5 sidebar groups (Workspace, Modules, Business, Productivity, Insights & Tools)
+- 12 sub-tab navigation systems (inline submenus)
+- Left dock (48px): logo + 8 quick modules + settings popover + report issue + logout
+- Right sidebar dock (40px): notifications bell + messaging + docked QuickDrop/StickyNotes
+- Report issue modal (Bug icon → dialog → POST /api/cpanel/issues)
+- Logout confirmation modal
+- User panel Sheet (avatar upload, status, quick actions, quiet mode)
+- Floating QuickDrop panel
+- 3-state sidebar toggle (expanded → collapsed → hidden)
+- Topbar with company name link to /company/{slug}
+
+### STEP 4: 5 Microservices + Gateway + Proxy Routes (COMMITTED)
+- Assets service (port 3015, assets.db, 488 lines)
+- Procurement service (port 3016, procurement.db, 535 lines)
+- Inventory service (port 3017, inventory.db, 556 lines)
+- Vendor service (port 3018, vendors.db, 736 lines)
+- Expense service (port 3019, expenses.db, 662 lines)
+- API gateway updated with 5 new service ports
+- 51 proxy route files created
+
+### STEP 5: Enhanced Overview + Company Profile (COMMITTED)
+- Overview module rewritten (750 → ~1830 lines): time-of-day greeting, Active Workspaces Grid (3 view modes), Mini Calendar, Todo List Widget, Quick Notes Widget
+- Company profile page (`/company/[slug]`): server component + client component with banner, logo, 6 tabs (About, Posts, Projects, Team, Products, Contact), mini e-commerce with cart, contact form, CompanyNotFound fallback
+
+### STEP 6: Final Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- Root route: HTTP 200 (34ms) ✓
+- /company/test: HTTP 200 ✓
+- 33 module files ✓
+- 4 dashboard component files ✓
+- 12 microservices ✓
+- Server stable at ~2.0 GB RSS ✓
+- All 5 rebuild steps committed to git ✓
+
+## Git Commits
+1. `793183b` — STEP 1: App store + MODULES catalog
+2. `e88fef4` — STEP 2a: 10 standalone modules
+3. `19063aa` — STEP 2b: 6 remaining modules + supporting files
+4. `64221de` — STEP 3: Dashboard shell
+5. `570e722` — STEP 4: 5 microservices + gateway + proxy routes
+6. `7ebc741` — STEP 5: Enhanced Overview + Company profile
+
+## Lesson Learned
+**Always commit to git after each build step.** The sandbox resets between conversation turns, losing all uncommitted files. Git commits survive resets.
