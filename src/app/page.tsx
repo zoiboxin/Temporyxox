@@ -97,7 +97,16 @@ export default function Page() {
     if (hash === "cpanel_app" || hash === "cpanel") {
       if (user) setView("cpanel");
     }
-  }, [user, setView]);
+    // Also pick up ?view=X query param (e.g. /?view=blog&blog=slug for shareable
+    // marketing deep-links opened in a new tab).
+    const params = new URLSearchParams(window.location.search);
+    const qv = params.get("view");
+    if (qv && MARKETING_VIEWS.includes(qv)) {
+      setView(qv as typeof view);
+    } else if (qv === "signin" || qv === "signup" || qv === "landing") {
+      setView(qv);
+    }
+  }, [user, setView, view]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

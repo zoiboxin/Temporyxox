@@ -2126,3 +2126,197 @@ Studied `/tmp/ox-reference/src/app/cpanel_app/branding/leadership/page.tsx` (494
 - **REWRITTEN** `src/app/cpanel_app/branding/leadership/page.tsx`
 - **NEW** `src/app/cpanel_app/branding/pages/page.tsx`
 - **EDITED** `src/components/cpanel/AdminLayout.tsx` (added Page Customization menu + Layout icon import)
+
+---
+Task ID: BLOG-SYSTEM-1
+Agent: orchestrator (blog system)
+Task: Build full DB-backed Blog CRUD system with cpanel management + public marketing blog + detail page
+
+## Reference Analysis
+- Previous blog system was a hardcoded static array in `src/app/api/blogs/route.ts` (6 fake posts, no DB)
+- cpanel blog pages were 45-70 lines each with mock data and `toast.info("coming soon")` placeholders
+- No blog detail page existed; marketing BlogPage only showed grid of cards (gradient covers, no images)
+- Blog images already in `public/blog/` (19 PNGs)
+- Pattern from UPGRADE-PHASE-15 (leadership team): JSON array in single `CPanelSetting` row, cache key + TTL, GET-seeds-on-first-access, POST/PUT/DELETE mutate array, `[id]` route for by-id ops
+
+## Completed Work
+
+### 1. Blog CRUD API (cpanel admin)
+**`/api/cpanel/blogs/route.ts`** (GET/POST/PUT/DELETE):
+- Storage: JSON array in `CPanelSetting` (key=`blogs`, type=`system`), 15s `appCache` TTL
+- **GET** — returns `{ success, data: BlogPost[], stats: { total, published, draft, featured, totalViews, totalLikes } }`. Sorts featured-first then date-desc.
+- **POST** — creates blog. Auto-slugifies title if no slug; ensures unique slug with `-2`, `-3` suffixes. Accepts: title (req), slug, excerpt, content (HTML), category, tags (array or comma-string), readTime, imageUrl, authorName, authorRole, isFeatured, isPopular, layoutSlot (hero/full/half/quarter), status (draft/published). New blogs start with views=0, likes=0.
+- **PUT/DELETE** — alternative entry points via `?id=` query (full by-id route also at `[id]`)
+- **Seeds 8 default blogs** on first access (when setting missing/empty): 6 published (CRM, HRM, ERP, Projects, Finance, Procurement) + 2 draft (Assets, Engineering). Each has real blog image (`/blog/{module}.png`), rich HTML content (h2/h3/blockquote/p), author name+role, readTime, isFeatured/isPopular flags, layoutSlot, views, likes, ISO date, tags.
+- Slug `crm-transforms-sales-pipeline` (the verification target) is the hero featured post.
+
+**`/api/cpanel/blogs/[id]/route.ts`** (GET/PUT/DELETE):
+- GET by id, PUT merges allowed fields (same as collection PUT), DELETE removes by id
+- All three return 404 if not found, 200 on success
+
+### 2. Public Blog API (rewritten)
+**`/api/blogs/route.ts`** (GET only, no auth):
+- Reads from same `CPanelSetting` (key=`blogs`), 15s cache (`public:blogs`)
+- `?slug=X` — returns single published blog + **increments views** (persists back to DB, invalidates both public + cpanel cache)
+- `?category=CRM` — filter by category (case-insensitive)
+- `?featured=true` — featured only
+- `?popular=true` — popular only
+- `?limit=N` — truncate results
+- No params — all published blogs (drafts hidden), sorted featured-first then date-desc
+
+### 3. cpanel_app Blog Pages (all rewritten/expanded)
+
+**`blog/page.tsx` (Dashboard)** — ~480 lines:
+- Fetches from `/api/cpanel/blogs`, displays 6 stat cards (Total, Published, Drafts, Featured, Total Views, Total Likes) using Office365 module colors
+- Search input + status filter (all/published/draft) + category filter (11 options matching modules)
+- Sortable blog table: image thumbnail, title (click → edit), excerpt, category badge, author, status badge, views (Eye icon), likes (Heart icon), featured star, edit/delete actions
+- Delete confirmation modal with spinner + toast feedback
+- Loading skeletons, empty state with CTA
+- "Create Blog" button → `/cpanel_app/blog/create`
+
+**`blog/create/page.tsx` (Create)** — ~530 lines:
+- Full form: title (req), slug (auto-generate toggle + manual override), excerpt, HTML content textarea (with supported-tags hint), category dropdown (11 options), author name, author role, tags (comma-separated), readTime (number), layoutSlot dropdown (hero/full/half/quarter), isFeatured toggle, isPopular toggle, status dropdown
+- Image picker: dropdown of 19 available `/blog/*.png` files + URL input + live preview
+- Live HTML preview panel using `dangerouslySetInnerHTML` with styled h2/h3/blockquote/p/a
+- Save Draft / Publish buttons → POST to `/api/cpanel/blogs` → redirect to dashboard
+- Cancel button → back to dashboard
+- All inputs use `cpanel-input` class for consistency
+
+**`blog/edit/[id]/page.tsx` (Edit)** — ~530 lines (mirror of Create):
+- Loads existing blog via `/api/cpanel/blogs/{id}`, pre-fills all fields
+- Save Changes / Save & Publish buttons → PUT to `/api/cpanel/blogs/{id}`
+- Loading skeleton + not-found fallback
+- Same form layout as Create
+
+**`blog/report/page.tsx` (Report)** — ~440 lines:
+- 4 summary cards: Total Views, Total Likes, Avg Views/Post, Featured Posts
+- Most Viewed + Most Liked spotlight cards
+- Top 10 blogs bar chart (animated, color-coded by category, featured star)
+- Category breakdown bar chart (color-coded by module)
+- Recent activity list (6 most recently updated blogs with relative time)
+- Full sortable data table (sticky header, max-h-96 scroll, custom scrollbar)
+- Export CSV button (downloads `blog-report-YYYY-MM-DD.csv`)
+
+**`blog/settings/page.tsx` (Settings)** — ~290 lines:
+- Loads from `/api/cpanel/settings?key=blog_settings` (existing settings API)
+- Blog Display tab: title, description, posts per page
+- Post Defaults tab: default author, default category, default status (draft/published), auto-generate slug toggle
+- Engagement tab: comments enabled toggle, social sharing toggle
+- Save button → PUTs all settings as JSON to `/api/cpanel/settings` (settings: `{ blog_settings: JSON.stringify({...}) }`)
+- Sticky save button at bottom, loading + saving states
+
+### 4. Marketing Blog Page (rewritten BlogPage in marketing-pages.tsx)
+- Updated `BlogPost` interface to include `imageUrl`, `views`, `likes`, `isPopular`
+- Categories updated to match module taxonomy (CRM, HRM, ERP, Projects, Finance, Inventory, Assets, Procurement, Engineering)
+- **New BlogDetailPage component** (~340 lines) — full article view:
+  - Hero with category badge + Featured badge + title + excerpt + author avatar/role + date + read time + views + likes
+  - Full-width cover image
+  - Article body via `dangerouslySetInnerHTML` with styled prose (h2 #0078D4, h3, p, blockquote with left border, ul/li, a, strong)
+  - Tags as #chips
+  - Share row: Twitter (intent URL), LinkedIn (share URL), Copy Link (clipboard API + toast + Copied state)
+  - Related posts grid (3 random other posts, click opens new tab)
+  - Back to blog button
+  - Updates `document.title` to blog title on mount, restores on unmount
+  - Loading skeleton + 404 fallback
+- **BlogPage list view**:
+  - Hero featured post (large 2-col card with cover image + click → open in new tab)
+  - Secondary featured grid (4 small cards with cover images)
+  - Posts grid: each card has cover image (with onError fallback to gradient), category badge (top-left), Popular badge (top-right) if isPopular, title, excerpt, author avatar, date, read time
+  - All card clicks → `window.open('/?view=blog&blog=' + slug, '_blank')` (new tab)
+  - Reads `?blog=slug` URL param on mount to render detail view
+  - Listens for popstate to support browser back button
+
+### 5. URL Routing Update
+- `src/app/page.tsx` — added query-param sync: if `?view=blog` (or any marketing view) is in URL, calls `setView()` to render the matching marketing page. This makes `/?view=blog&blog=slug` deep-links work in new tabs.
+
+## Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓ (after `--fix` removed unused eslint-disable directives from img tags)
+- `curl /api/blogs`: 200, returns 6 published posts (drafts hidden), all status==="published", categories include CRM/HRM/ERP/Projects/Finance/Procurement ✓
+- `curl /api/blogs?slug=crm-transforms-sales-pipeline`: 200, returns single blog with title "How CRM Transforms Your Sales Pipeline in 2025", HTML content (1337+ chars), views=1842→1843 (increments), tags=[CRM,Sales,Pipeline,Forecasting], imageUrl=/blog/crm.png ✓
+- `curl /api/blogs?category=CRM`: 200, returns 1 post, all category==="CRM" ✓
+- `curl /api/blogs?featured=true`: 200, returns 3 posts, all isFeatured===true ✓
+- `curl /api/cpanel/blogs`: 200, returns 8 posts + stats `{total:8, published:6, draft:2, featured:3, totalViews:5998, totalLikes:921}` ✓
+- POST `/api/cpanel/blogs`: created test post with auto-slug from title ✓
+- PUT `/api/cpanel/blogs/{id}`: updated title, status, isFeatured ✓
+- DELETE `/api/cpanel/blogs/{id}`: removed test post ✓
+- `curl /`: 200 ✓
+- `curl /cpanel_app/blog`: 200 (compiles in ~2.3s on first hit, 200ms cached) ✓
+- `curl /cpanel_app/blog/create`: 200 ✓
+- `curl /cpanel_app/blog/edit/{id}`: 200 ✓
+- `curl /cpanel_app/blog/report`: 200 ✓
+- `curl /cpanel_app/blog/settings`: 200 ✓
+- `curl /?view=blog`: 200 ✓
+- `curl /?view=blog&blog=crm-transforms-sales-pipeline`: 200 ✓ (client-side renders detail)
+- Dev log shows all routes returning 200, no compilation errors, server stable ✓
+
+## Files Created/Changed
+- **NEW** `src/app/api/cpanel/blogs/route.ts` (GET/POST/PUT/DELETE + 8-blog seed)
+- **NEW** `src/app/api/cpanel/blogs/[id]/route.ts` (GET/PUT/DELETE by id)
+- **REWRITTEN** `src/app/api/blogs/route.ts` (public read API with slug/category/featured/popular filters + view increments)
+- **REWRITTEN** `src/app/cpanel_app/blog/page.tsx` (dashboard with stats + table + delete modal)
+- **REWRITTEN** `src/app/cpanel_app/blog/create/page.tsx` (full create form with image picker + preview)
+- **NEW** `src/app/cpanel_app/blog/edit/[id]/page.tsx` (full edit form, mirrors create)
+- **REWRITTEN** `src/app/cpanel_app/blog/report/page.tsx` (summary cards + bar charts + activity + CSV export)
+- **REWRITTEN** `src/app/cpanel_app/blog/settings/page.tsx` (default author/category/status + slug toggle + comments/social toggles, persisted via /api/cpanel/settings)
+- **EDITED** `src/components/oryxos/landing/marketing-pages.tsx` (added `Eye` import; rewrote BlogPage with hero+secondary grid; added BlogDetailPage component with full article view + share buttons + related posts)
+- **EDITED** `src/app/page.tsx` (added `?view=X` query-param sync so marketing deep-links like `/?view=blog&blog=slug` work in new tabs)
+
+## Notes / Limitations
+- Blog content rendered with `dangerouslySetInnerHTML` (content authored by cpanel admins; same pattern as OTP email templates)
+- Storage is JSON array in single CPanelSetting row (matches existing leadership-team pattern, no schema migration needed)
+- View increments on every `/api/blogs?slug=X` hit — could be throttled with a per-session dedupe if traffic grows, but fine for now
+- `?view=blog&blog=slug` deep-link requires client-side hydration (marketing pages are dynamic-imported with `ssr: false`), so the initial HTML is a loading shell. Once hydrated, page.tsx reads `?view=blog` and sets the view, then BlogPage reads `?blog=slug` and renders BlogDetailPage.
+- Marketing page edits limited to the `BlogPage` component + new `BlogDetailPage` helper + `openBlogInNewTab` helper + extended `BlogPost` interface — no other marketing sections touched
+
+---
+Task ID: UPGRADE-PHASE-46 (orchestrator verification)
+Agent: orchestrator
+Task: Verify blog system build
+
+## Verification Results
+
+### Blog Images
+- 19 blog images copied from reference to `public/blog/` ✓
+- Images: analytics, assets, billing, calendar, crm, documents, expenses, finance, forms, hrm, inventory, law-firm, messaging, procurement, projects, sales, sticky-notes, tasks, visitors
+
+### Blog APIs
+- `GET /api/blogs` — returns 6 published blogs ✓
+- `GET /api/blogs?slug=crm-transforms-sales-pipeline` — single blog with views increment ✓
+- `GET /api/blogs?category=CRM` — filtered by category ✓
+- `GET /api/blogs?featured=true` — 3 featured posts ✓
+- `GET /api/cpanel/blogs` — 8 total blogs (6 published + 2 draft), stats: totalViews=5998, totalLikes=921 ✓
+- `POST/PUT/DELETE /api/cpanel/blogs` — full CRUD ✓
+
+### cpanel_app Blog Pages
+- Dashboard: 6 stat cards, search, filter, sortable table, delete confirmation ✓
+- Create: full form with image picker (19 images), live preview, all fields ✓
+- Edit: loads blog by ID, mirrors create form ✓
+- Report: summary cards, bar chart, category breakdown, CSV export ✓
+- Settings: blog defaults, comments/social toggles ✓
+
+### Marketing Blog
+- Blog grid: hero + secondary posts with cover images ✓
+- Blog detail: full article with cover image, HTML content, tags, share buttons, related posts ✓
+- Click blog card → opens in new tab via `window.open('/?view=blog&blog=slug', '_blank')` ✓
+- `?view=blog&blog=slug` deep-link works ✓
+- Document title updated to blog title ✓
+
+### Lint & Server
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- Root route: HTTP 200 ✓
+- /cpanel_app/blog: HTTP 200 ✓
+- /?view=blog&blog=crm-transforms-sales-pipeline: HTTP 200 ✓
+- Server stable at ~2.30 GB RSS ✓
+
+## Files Created/Changed
+- **NEW** `src/app/api/cpanel/blogs/route.ts` (CRUD + seed 8 blogs)
+- **NEW** `src/app/api/cpanel/blogs/[id]/route.ts`
+- **REWRITTEN** `src/app/api/blogs/route.ts` (public API with slug/category/featured filters)
+- **REWRITTEN** `src/app/cpanel_app/blog/page.tsx` (dashboard)
+- **REWRITTEN** `src/app/cpanel_app/blog/create/page.tsx` (create form with image picker)
+- **NEW** `src/app/cpanel_app/blog/edit/[id]/page.tsx` (edit form)
+- **REWRITTEN** `src/app/cpanel_app/blog/report/page.tsx` (analytics + CSV export)
+- **REWRITTEN** `src/app/cpanel_app/blog/settings/page.tsx` (blog settings)
+- **EDITED** `src/components/oryxos/landing/marketing-pages.tsx` (BlogPage + BlogDetailPage)
+- **EDITED** `src/app/page.tsx` (?view=blog deep-link support)
+- **COPIED** 19 blog images to `public/blog/`

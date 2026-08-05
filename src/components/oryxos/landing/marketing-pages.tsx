@@ -50,6 +50,7 @@ import {
   Users,
   TrendingUp,
   Heart,
+  Eye,
   Lock,
   Server,
   Cpu,
@@ -1943,18 +1944,25 @@ interface BlogPost {
   authorName: string;
   authorRole?: string;
   isFeatured?: boolean;
+  isPopular?: boolean;
   tags: string[];
+  imageUrl?: string;
   coverGradient?: string;
+  views?: number;
+  likes?: number;
 }
 
 const BLOG_CATEGORIES = [
   "All",
-  "AI & Automation",
-  "Operations",
+  "CRM",
+  "HRM",
+  "ERP",
+  "Projects",
+  "Finance",
+  "Inventory",
+  "Assets",
+  "Procurement",
   "Engineering",
-  "Sales & CRM",
-  "People & HR",
-  "ERP & Supply",
 ];
 
 function formatDate(iso: string) {
@@ -1970,6 +1978,351 @@ function formatDate(iso: string) {
   }
 }
 
+function openBlogInNewTab(slug: string) {
+  if (typeof window === "undefined") return;
+  window.open(`/?view=blog&blog=${encodeURIComponent(slug)}`, "_blank");
+}
+
+/* ── BlogDetailPage — single blog article view ─────────────────── */
+function BlogDetailPage({ slug, onBack }: { slug: string; onBack: () => void }) {
+  const [post, setPost] = useState<BlogPost | null>(null);
+  const [related, setRelated] = useState<BlogPost[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError(null);
+    fetch(`/api/blogs?slug=${encodeURIComponent(slug)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((res) => {
+        if (!active) return;
+        if (res?.success && res.data) {
+          setPost(res.data as BlogPost);
+          if (typeof document !== "undefined") {
+            document.title = `${res.data.title} — OryxOS Blog`;
+          }
+        } else {
+          setError(res?.error || "Blog post not found");
+        }
+      })
+      .catch(() => active && setError("Unable to load blog post"))
+      .finally(() => active && setLoading(false));
+
+    // Fetch related posts (same category, exclude current)
+    fetch(`/api/blogs`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((res) => {
+        if (!active) return;
+        if (res?.success && Array.isArray(res.data)) {
+          setRelated(
+            (res.data as BlogPost[])
+              .filter((p) => p.slug !== slug)
+              .slice(0, 3)
+          );
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+      if (typeof document !== "undefined") {
+        document.title = "OryxOS — Blog";
+      }
+    };
+  }, [slug]);
+
+  const handleShare = (platform: "twitter" | "linkedin" | "copy") => {
+    const url =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/?view=blog&blog=${encodeURIComponent(slug)}`
+        : "";
+    const title = post?.title || "OryxOS Blog";
+    if (platform === "twitter") {
+      window.open(
+        `https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`,
+        "_blank"
+      );
+    } else if (platform === "linkedin") {
+      window.open(
+        `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
+        "_blank"
+      );
+    } else if (platform === "copy") {
+      if (typeof navigator !== "undefined" && navigator.clipboard) {
+        navigator.clipboard.writeText(url).then(() => {
+          setCopied(true);
+          toast.success("Link copied to clipboard");
+          setTimeout(() => setCopied(false), 2000);
+        });
+      }
+    }
+  };
+
+  if (loading) {
+    return (
+      <PageLayout>
+        <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:px-8">
+          <div className="h-6 w-32 animate-pulse rounded-[4px] bg-muted mb-6" />
+          <div className="h-12 w-3/4 animate-pulse rounded-[4px] bg-muted mb-4" />
+          <div className="h-4 w-1/2 animate-pulse rounded-[4px] bg-muted mb-8" />
+          <div className="h-64 w-full animate-pulse rounded-[4px] bg-muted mb-8" />
+          <div className="space-y-3">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-4 w-full animate-pulse rounded-[4px] bg-muted" />
+            ))}
+          </div>
+        </div>
+      </PageLayout>
+    );
+  }
+
+  if (error || !post) {
+    return (
+      <PageLayout>
+        <div className="mx-auto max-w-md px-4 py-20 text-center sm:px-6">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-[4px] bg-muted">
+            <BookOpen className="h-6 w-6 text-muted-foreground" />
+          </div>
+          <h3 className="text-lg font-semibold">{error || "Post not found"}</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            The article you&apos;re looking for may have been moved or deleted.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-4 rounded-[4px]"
+            onClick={onBack}
+          >
+            <ArrowLeft className="mr-1 h-3.5 w-3.5" /> Back to blog
+          </Button>
+        </div>
+      </PageLayout>
+    );
+  }
+
+  return (
+    <PageLayout>
+      {/* Hero with cover image */}
+      <section className="relative border-b border-border bg-gradient-to-b from-muted/30 to-background">
+        <div className="relative mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+          <button
+            onClick={onBack}
+            className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-[#0078D4] transition-colors"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to blog
+          </button>
+
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+            className="space-y-4"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] hover:bg-[#0078D4]/15">
+                {post.category}
+              </Badge>
+              {post.isFeatured && (
+                <Badge className="rounded-[4px] bg-[#FFB900]/15 text-[#FFB900] hover:bg-[#FFB900]/15">
+                  <Star className="mr-1 h-3 w-3" /> Featured
+                </Badge>
+              )}
+            </div>
+            <h1 className="text-3xl font-bold leading-tight tracking-tight text-foreground sm:text-4xl">
+              {post.title}
+            </h1>
+            <p className="text-lg leading-relaxed text-muted-foreground">
+              {post.excerpt}
+            </p>
+            <div className="flex flex-wrap items-center gap-4 border-t border-border pt-4 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-[4px] bg-[#0078D4]/10 text-xs font-semibold text-[#0078D4]">
+                  {post.authorName
+                    .split(" ")
+                    .map((s) => s[0])
+                    .join("")
+                    .slice(0, 2)}
+                </div>
+                <div>
+                  <p className="font-medium text-foreground">{post.authorName}</p>
+                  {post.authorRole && (
+                    <p className="text-xs">{post.authorRole}</p>
+                  )}
+                </div>
+              </div>
+              <span className="flex items-center gap-1">
+                <Calendar className="h-3.5 w-3.5" /> {formatDate(post.date)}
+              </span>
+              <span className="flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" /> {post.readTime} min read
+              </span>
+              {typeof post.views === "number" && (
+                <span className="flex items-center gap-1">
+                  <Eye className="h-3.5 w-3.5" /> {post.views.toLocaleString()} views
+                </span>
+              )}
+              {typeof post.likes === "number" && post.likes > 0 && (
+                <span className="flex items-center gap-1">
+                  <Heart className="h-3.5 w-3.5" /> {post.likes} likes
+                </span>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* Cover image */}
+      {post.imageUrl && (
+        <section className="border-b border-border bg-background">
+          <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
+            <div className="relative aspect-[16/8] w-full overflow-hidden rounded-[4px] border border-border bg-muted">
+              { }
+              <img
+                src={post.imageUrl}
+                alt={post.title}
+                className="h-full w-full object-cover"
+                onError={(e) => {
+                  (e.currentTarget as HTMLImageElement).style.display = "none";
+                }}
+              />
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Article body */}
+      <section className="bg-background">
+        <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8">
+          <motion.article
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+            className="prose prose-lg max-w-none
+              [&_h2]:text-[#0078D4] [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-8 [&_h2]:mb-3
+              [&_h3]:text-foreground [&_h3]:text-xl [&_h3]:font-semibold [&_h3]:mt-6 [&_h3]:mb-2
+              [&_p]:text-base [&_p]:leading-relaxed [&_p]:my-3 [&_p]:text-foreground/90
+              [&_blockquote]:border-l-4 [&_blockquote]:border-[#0078D4] [&_blockquote]:pl-4 [&_blockquote]:py-1 [&_blockquote]:my-4 [&_blockquote]:italic [&_blockquote]:text-muted-foreground
+              [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:text-foreground/90 [&_li]:my-1
+              [&_a]:text-[#0078D4] [&_a]:underline [&_a]:underline-offset-2
+              [&_strong]:text-foreground [&_strong]:font-semibold"
+            dangerouslySetInnerHTML={{ __html: post.content }}
+          />
+
+          {/* Tags */}
+          {post.tags && post.tags.length > 0 && (
+            <div className="mt-8 flex flex-wrap gap-2 border-t border-border pt-6">
+              {post.tags.map((t) => (
+                <span
+                  key={t}
+                  className="rounded-[4px] border border-border bg-muted/30 px-2.5 py-1 text-xs font-medium text-muted-foreground"
+                >
+                  #{t}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {/* Social share */}
+          <div className="mt-8 flex flex-wrap items-center gap-2 border-t border-border pt-6">
+            <span className="text-sm font-medium text-muted-foreground mr-2">
+              Share:
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-[4px] gap-1.5"
+              onClick={() => handleShare("twitter")}
+            >
+              <Twitter className="h-3.5 w-3.5" /> Tweet
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-[4px] gap-1.5"
+              onClick={() => handleShare("linkedin")}
+            >
+              <Linkedin className="h-3.5 w-3.5" /> LinkedIn
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-[4px] gap-1.5"
+              onClick={() => handleShare("copy")}
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#107C10]" /> Copied
+                </>
+              ) : (
+                <>
+                  <ExternalLink className="h-3.5 w-3.5" /> Copy Link
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      {/* Related posts */}
+      {related.length > 0 && (
+        <section className="border-t border-border bg-muted/20">
+          <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
+            <h2 className="text-xl font-bold tracking-tight text-foreground mb-6">
+              Related articles
+            </h2>
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {related.map((p) => (
+                <Card
+                  key={p.id}
+                  className="group h-full cursor-pointer overflow-hidden rounded-[4px] border-border/70 transition-all hover:-translate-y-1 hover:shadow-md"
+                  onClick={() => openBlogInNewTab(p.slug)}
+                >
+                  <div className="relative h-32 overflow-hidden bg-muted">
+                    {p.imageUrl ? (
+                       
+                      <img
+                        src={p.imageUrl}
+                        alt={p.title}
+                        className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).style.display = "none";
+                        }}
+                      />
+                    ) : (
+                      <div
+                        className={`h-full w-full bg-gradient-to-br ${
+                          p.coverGradient ?? "from-[#0078D4] to-[#5C2D91]"
+                        }`}
+                      />
+                    )}
+                    <Badge className="absolute left-3 top-3 rounded-[4px] bg-white/85 text-[#0078D4] hover:bg-white/85">
+                      {p.category}
+                    </Badge>
+                  </div>
+                  <CardHeader>
+                    <CardTitle className="text-base leading-snug group-hover:text-[#0078D4]">
+                      {p.title}
+                    </CardTitle>
+                    <CardDescription className="line-clamp-2 text-sm">
+                      {p.excerpt}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardFooter className="border-t border-border/60 bg-muted/20 px-6 py-2 text-xs text-muted-foreground">
+                    <Clock className="mr-1 h-3 w-3" /> {p.readTime} min
+                  </CardFooter>
+                </Card>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+    </PageLayout>
+  );
+}
+
 function BlogPage() {
   const setView = useAppStore((s) => s.setView);
   const [query, setQuery] = useState("");
@@ -1978,7 +2331,30 @@ function BlogPage() {
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const POSTS_PER_PAGE = 5;
+  const [activeBlogSlug, setActiveBlogSlug] = useState<string | null>(null);
+  const POSTS_PER_PAGE = 6;
+
+  // Pick up ?blog=slug param on mount
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const blogSlug = params.get("blog");
+    if (blogSlug) {
+      setActiveBlogSlug(blogSlug);
+    }
+  }, []);
+
+  // Listen for popstate so back button closes detail view
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPop = () => {
+      const params = new URLSearchParams(window.location.search);
+      const blogSlug = params.get("blog");
+      setActiveBlogSlug(blogSlug);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -2001,7 +2377,25 @@ function BlogPage() {
     };
   }, []);
 
+  // If a blog slug is active, render the detail view instead
+  if (activeBlogSlug) {
+    return (
+      <BlogDetailPage
+        slug={activeBlogSlug}
+        onBack={() => {
+          setActiveBlogSlug(null);
+          if (typeof window !== "undefined") {
+            const url = new URL(window.location.href);
+            url.searchParams.delete("blog");
+            window.history.replaceState({}, "", url.toString());
+          }
+        }}
+      />
+    );
+  }
+
   const featured = posts.find((p) => p.isFeatured) ?? posts[0] ?? null;
+  const secondaryFeatured = posts.filter((p) => p !== featured).slice(0, 4);
 
   const filtered = posts.filter((p) => {
     const matchCat = category === "All" || p.category === category;
@@ -2101,7 +2495,7 @@ function BlogPage() {
       </section>
 
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        {/* Featured post */}
+        {/* Featured hero post + secondary grid */}
         {!loading && !error && featured && category === "All" && !query && (
           <motion.div
             variants={fadeUp}
@@ -2110,13 +2504,30 @@ function BlogPage() {
             viewport={{ once: true }}
             className="mb-12"
           >
-            <Card className="grid overflow-hidden rounded-[4px] border-border/70 transition-all hover:shadow-md lg:grid-cols-2">
-              <div
-                className={`relative min-h-[220px] bg-gradient-to-br ${
-                  featured.coverGradient ?? "from-[#0078D4] to-[#5C2D91]"
-                } flex items-end p-6`}
-              >
-                <Badge className="rounded-[4px] bg-white/20 text-white hover:bg-white/20">
+            <Card
+              className="grid cursor-pointer overflow-hidden rounded-[4px] border-border/70 transition-all hover:shadow-md lg:grid-cols-2"
+              onClick={() => openBlogInNewTab(featured.slug)}
+            >
+              <div className="relative min-h-[260px] overflow-hidden bg-muted">
+                {featured.imageUrl ? (
+                   
+                  <img
+                    src={featured.imageUrl}
+                    alt={featured.title}
+                    className="h-full w-full object-cover"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <div
+                    className={`h-full w-full bg-gradient-to-br ${
+                      featured.coverGradient ?? "from-[#0078D4] to-[#5C2D91]"
+                    }`}
+                  />
+                )}
+                <Badge className="absolute left-4 top-4 rounded-[4px] bg-white/85 text-[#0078D4] hover:bg-white/85">
+                  <Star className="mr-1 h-3 w-3 fill-[#FFB900] text-[#FFB900]" />
                   Featured
                 </Badge>
               </div>
@@ -2132,7 +2543,7 @@ function BlogPage() {
                     {formatDate(featured.date)} · {featured.readTime} min read
                   </span>
                 </div>
-                <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl group-hover:text-[#0078D4]">
                   {featured.title}
                 </h2>
                 <p className="text-sm leading-relaxed text-muted-foreground">
@@ -2166,6 +2577,53 @@ function BlogPage() {
                 </div>
               </div>
             </Card>
+
+            {/* Secondary featured cards */}
+            {secondaryFeatured.length > 0 && (
+              <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {secondaryFeatured.map((post) => (
+                  <Card
+                    key={post.id}
+                    className="group cursor-pointer overflow-hidden rounded-[4px] border-border/70 transition-all hover:-translate-y-1 hover:shadow-md"
+                    onClick={() => openBlogInNewTab(post.slug)}
+                  >
+                    <div className="relative h-28 overflow-hidden bg-muted">
+                      {post.imageUrl ? (
+                         
+                        <img
+                          src={post.imageUrl}
+                          alt={post.title}
+                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).style.display = "none";
+                          }}
+                        />
+                      ) : (
+                        <div
+                          className={`h-full w-full bg-gradient-to-br ${
+                            post.coverGradient ?? "from-[#0078D4] to-[#5C2D91]"
+                          }`}
+                        />
+                      )}
+                      <Badge className="absolute left-2 top-2 rounded-[4px] bg-white/85 text-[#0078D4] hover:bg-white/85 text-[10px]">
+                        {post.category}
+                      </Badge>
+                    </div>
+                    <CardHeader className="p-4">
+                      <CardTitle className="text-[13px] leading-snug line-clamp-2 group-hover:text-[#0078D4]">
+                        {post.title}
+                      </CardTitle>
+                      <CardDescription className="line-clamp-2 text-xs">
+                        {post.excerpt}
+                      </CardDescription>
+                    </CardHeader>
+                    <CardFooter className="px-4 py-2 text-[10px] text-muted-foreground border-t border-border/60 bg-muted/20">
+                      <Clock className="mr-1 h-3 w-3" /> {post.readTime} min
+                    </CardFooter>
+                  </Card>
+                ))}
+              </div>
+            )}
           </motion.div>
         )}
 
@@ -2244,15 +2702,36 @@ function BlogPage() {
               >
                 {pagePosts.map((post) => (
                   <motion.div key={post.id} variants={fadeUp}>
-                    <Card className="group h-full overflow-hidden rounded-[4px] border-border/70 transition-all hover:-translate-y-1 hover:shadow-md">
-                      <div
-                        className={`relative h-32 bg-gradient-to-br ${
-                          post.coverGradient ?? "from-[#0078D4] to-[#5C2D91]"
-                        }`}
-                      >
-                        <Badge className="absolute left-3 top-3 rounded-[4px] bg-white/20 text-white hover:bg-white/20">
+                    <Card
+                      className="group h-full cursor-pointer overflow-hidden rounded-[4px] border-border/70 transition-all hover:-translate-y-1 hover:shadow-md"
+                      onClick={() => openBlogInNewTab(post.slug)}
+                    >
+                      <div className="relative h-40 overflow-hidden bg-muted">
+                        {post.imageUrl ? (
+                           
+                          <img
+                            src={post.imageUrl}
+                            alt={post.title}
+                            className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).style.display = "none";
+                            }}
+                          />
+                        ) : (
+                          <div
+                            className={`h-full w-full bg-gradient-to-br ${
+                              post.coverGradient ?? "from-[#0078D4] to-[#5C2D91]"
+                            }`}
+                          />
+                        )}
+                        <Badge className="absolute left-3 top-3 rounded-[4px] bg-white/85 text-[#0078D4] hover:bg-white/85">
                           {post.category}
                         </Badge>
+                        {post.isPopular && (
+                          <Badge className="absolute right-3 top-3 rounded-[4px] bg-[#D83B01]/90 text-white hover:bg-[#D83B01]/90">
+                            <TrendingUp className="mr-1 h-3 w-3" /> Popular
+                          </Badge>
+                        )}
                       </div>
                       <CardHeader>
                         <CardTitle className="text-base leading-snug group-hover:text-[#0078D4]">

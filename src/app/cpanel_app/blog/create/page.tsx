@@ -1,29 +1,211 @@
 "use client";
 
-import AdminLayout from "@/components/cpanel/AdminLayout";
 import { motion } from "framer-motion";
-import { FileText, Plus, Save, Eye, Image as ImageIcon, Tag, Clock } from "lucide-react";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  FileText,
+  Save,
+  Image as ImageIcon,
+  Eye,
+  Star,
+  Flame,
+  ArrowLeft,
+} from "lucide-react";
+import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import AdminLayout from "@/components/cpanel/AdminLayout";
 
-export default function CreateBlogPage() {
-  const [post, setPost] = useState({
-    title: "", slug: "", category: "General", excerpt: "", content: "", tags: "", readTime: 5, isFeatured: false, status: "draft",
+interface BlogFormData {
+  id?: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  category: string;
+  tags: string;
+  readTime: number;
+  imageUrl: string;
+  authorName: string;
+  authorRole: string;
+  isFeatured: boolean;
+  isPopular: boolean;
+  layoutSlot: "hero" | "full" | "half" | "quarter";
+  status: "draft" | "published";
+}
+
+const AVAILABLE_IMAGES = [
+  { path: "/blog/analytics.png", label: "Analytics" },
+  { path: "/blog/assets.png", label: "Assets" },
+  { path: "/blog/billing.png", label: "Billing" },
+  { path: "/blog/calendar.png", label: "Calendar" },
+  { path: "/blog/crm.png", label: "CRM" },
+  { path: "/blog/documents.png", label: "Documents" },
+  { path: "/blog/expenses.png", label: "Expenses" },
+  { path: "/blog/finance.png", label: "Finance" },
+  { path: "/blog/forms.png", label: "Forms" },
+  { path: "/blog/hrm.png", label: "HRM" },
+  { path: "/blog/inventory.png", label: "Inventory" },
+  { path: "/blog/law-firm.png", label: "Law Firm" },
+  { path: "/blog/messaging.png", label: "Messaging" },
+  { path: "/blog/procurement.png", label: "Procurement" },
+  { path: "/blog/projects.png", label: "Projects" },
+  { path: "/blog/sales.png", label: "Sales" },
+  { path: "/blog/sticky-notes.png", label: "Sticky Notes" },
+  { path: "/blog/tasks.png", label: "Tasks" },
+  { path: "/blog/visitors.png", label: "Visitors" },
+];
+
+const CATEGORIES = [
+  "CRM",
+  "HRM",
+  "ERP",
+  "Projects",
+  "Finance",
+  "Inventory",
+  "Assets",
+  "Procurement",
+  "Engineering",
+  "Operations",
+  "General",
+];
+
+const LAYOUT_SLOTS = [
+  { value: "hero", label: "Hero (large featured)" },
+  { value: "full", label: "Full width" },
+  { value: "half", label: "Half width" },
+  { value: "quarter", label: "Quarter width" },
+];
+
+function slugify(s: string): string {
+  return s
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export default function BlogCreatePage() {
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  const [autoSlug, setAutoSlug] = useState(true);
+  const [post, setPost] = useState<BlogFormData>({
+    title: "",
+    slug: "",
+    excerpt: "",
+    content: "",
+    category: "CRM",
+    tags: "",
+    readTime: 5,
+    imageUrl: "/blog/crm.png",
+    authorName: "OryxOS Editorial",
+    authorRole: "Editorial Team",
+    isFeatured: false,
+    isPopular: false,
+    layoutSlot: "full",
+    status: "draft",
   });
 
-  const generateSlug = (title: string) => title.toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  // Auto-update slug from title
+  useEffect(() => {
+    if (autoSlug) {
+      setPost((p) => ({ ...p, slug: slugify(p.title) }));
+    }
+  }, [post.title, autoSlug]);
+
+  const update = <K extends keyof BlogFormData>(k: K, v: BlogFormData[K]) =>
+    setPost((p) => ({ ...p, [k]: v }));
+
+  const handleSave = async (publish = false) => {
+    if (!post.title.trim()) {
+      toast.error("Title is required");
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        ...post,
+        status: publish ? "published" : post.status,
+        tags: post.tags
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean),
+      };
+      const res = await fetch("/api/cpanel/blogs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data?.success) {
+        toast.success(publish ? "Blog published!" : "Blog created successfully");
+        router.push("/cpanel_app/blog");
+      } else {
+        toast.error(data?.error || "Failed to save blog");
+      }
+    } catch {
+      toast.error("Failed to save blog");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <AdminLayout>
-      <motion.div initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
-        <div className="mb-8 flex items-center justify-between">
-          <div>
-            <h1 className="text-[28px] font-bold text-[#323130] dark:text-white tracking-tight uppercase">Create Blog Post</h1>
-            <p className="text-[#605E5C] dark:text-white/60 text-[14px] font-medium mt-1">Write and publish a new blog article</p>
+      <motion.div
+        initial={{ opacity: 0, x: -20 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.4 }}
+      >
+        {/* Header */}
+        <div className="mb-6 flex items-start justify-between gap-4 flex-wrap">
+          <div className="flex items-start gap-3">
+            <button
+              onClick={() => router.push("/cpanel_app/blog")}
+              className="mt-1 p-2 rounded-[4px] border border-[#EDEBE9] dark:border-white/10 text-[#605E5C] dark:text-white/70 hover:bg-[#F3F2F1] dark:hover:bg-white/5 transition-colors"
+              title="Back to dashboard"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div>
+              <h1 className="text-[28px] font-bold text-[#323130] dark:text-white tracking-tight uppercase">
+                Create Blog Post
+              </h1>
+              <p className="text-[#605E5C] dark:text-white/60 text-[14px] font-medium mt-1">
+                Write and publish a new article
+              </p>
+            </div>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => toast.success("Draft saved!")} className="border border-[#EDEBE9] dark:border-white/10 text-[#605E5C] dark:text-white/60 px-4 py-2.5 rounded-[4px] text-sm font-medium hover:bg-[#F3F2F1] transition-colors">Save Draft</button>
-            <button onClick={() => toast.success("Blog post published!")} className="bg-[#0078D4] hover:bg-[#005A9E] text-white px-4 py-2.5 rounded-[4px] text-sm font-semibold transition-colors flex items-center gap-2"><Save className="w-4 h-4" /> Publish</button>
+            <button
+              onClick={() => router.push("/cpanel_app/blog")}
+              disabled={saving}
+              className="border border-[#EDEBE9] dark:border-white/10 text-[#605E5C] dark:text-white/70 px-4 py-2.5 rounded-[4px] text-sm font-medium hover:bg-[#F3F2F1] dark:hover:bg-white/5 transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={() => handleSave(false)}
+              disabled={saving}
+              className="border border-[#0078D4] text-[#0078D4] px-4 py-2.5 rounded-[4px] text-sm font-semibold hover:bg-[#0078D4]/5 transition-colors disabled:opacity-50 flex items-center gap-2"
+            >
+              <Save className="w-4 h-4" /> Save Draft
+            </button>
+            <button
+              onClick={() => handleSave(true)}
+              disabled={saving}
+              className="bg-[#0078D4] hover:bg-[#005A9E] text-white px-4 py-2.5 rounded-[4px] text-sm font-semibold transition-colors flex items-center gap-2 disabled:opacity-50"
+            >
+              {saving ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  Saving…
+                </>
+              ) : (
+                <>
+                  <FileText className="w-4 h-4" /> Publish
+                </>
+              )}
+            </button>
           </div>
         </div>
 
@@ -32,39 +214,284 @@ export default function CreateBlogPage() {
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-white dark:bg-[#252423] border border-[#EDEBE9] dark:border-white/10 rounded-[4px] p-6 shadow-sm">
               <div className="space-y-4">
-                <div><label className="text-[13px] font-bold text-[#323130] dark:text-white block mb-1">Title</label><input value={post.title} onChange={e => setPost({ ...post, title: e.target.value, slug: generateSlug(e.target.value) })} placeholder="Enter blog post title..." className="cpanel-input w-full text-[16px] font-semibold" /></div>
-                <div><label className="text-[13px] font-bold text-[#323130] dark:text-white block mb-1">Slug</label><div className="flex items-center gap-2"><span className="text-[#605E5C] text-sm font-mono">/blog/</span><input value={post.slug} onChange={e => setPost({ ...post, slug: e.target.value })} placeholder="url-slug" className="cpanel-input flex-1 font-mono" /></div></div>
-                <div><label className="text-[13px] font-bold text-[#323130] dark:text-white block mb-1">Excerpt</label><textarea value={post.excerpt} onChange={e => setPost({ ...post, excerpt: e.target.value })} placeholder="Short summary that appears in blog cards..." rows={2} className="cpanel-input w-full" style={{ height: "auto", minHeight: "60px", paddingTop: "8px" }} /></div>
-                <div><label className="text-[13px] font-bold text-[#323130] dark:text-white block mb-1">Content (HTML/Markdown)</label><textarea value={post.content} onChange={e => setPost({ ...post, content: e.target.value })} placeholder="<h2>Introduction</h2><p>Write your blog content here...</p>" rows={12} className="cpanel-input w-full font-mono text-[12px]" style={{ height: "auto", minHeight: "300px", paddingTop: "8px" }} /></div>
+                <div>
+                  <label className="text-[13px] font-bold text-[#323130] dark:text-white block mb-1">
+                    Title <span className="text-[#A4262C]">*</span>
+                  </label>
+                  <input
+                    value={post.title}
+                    onChange={(e) => update("title", e.target.value)}
+                    placeholder="Enter blog post title…"
+                    className="cpanel-input w-full text-[16px] font-semibold"
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] font-bold text-[#323130] dark:text-white block mb-1 flex items-center justify-between">
+                    <span>Slug</span>
+                    <label className="flex items-center gap-2 text-[11px] font-normal text-[#605E5C] dark:text-white/60">
+                      <input
+                        type="checkbox"
+                        checked={autoSlug}
+                        onChange={(e) => setAutoSlug(e.target.checked)}
+                        className="w-3 h-3 accent-[#0078D4]"
+                      />
+                      Auto-generate from title
+                    </label>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[#605E5C] text-sm font-mono">/blog/</span>
+                    <input
+                      value={post.slug}
+                      onChange={(e) => update("slug", e.target.value)}
+                      placeholder="url-slug"
+                      className="cpanel-input flex-1 font-mono"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[13px] font-bold text-[#323130] dark:text-white block mb-1">
+                    Excerpt
+                  </label>
+                  <textarea
+                    value={post.excerpt}
+                    onChange={(e) => update("excerpt", e.target.value)}
+                    placeholder="Short summary that appears in blog cards…"
+                    rows={2}
+                    className="cpanel-input w-full"
+                    style={{ height: "auto", minHeight: "60px", paddingTop: "8px" }}
+                  />
+                </div>
+                <div>
+                  <label className="text-[13px] font-bold text-[#323130] dark:text-white block mb-1">
+                    Content (HTML)
+                  </label>
+                  <textarea
+                    value={post.content}
+                    onChange={(e) => update("content", e.target.value)}
+                    placeholder="<h2>Introduction</h2><p>Write your blog content here…</p>"
+                    rows={12}
+                    className="cpanel-input w-full font-mono text-[12px]"
+                    style={{ height: "auto", minHeight: "320px", paddingTop: "8px" }}
+                  />
+                  <p className="text-[11px] text-[#605E5C] dark:text-white/50 mt-1">
+                    Supports HTML: &lt;h2&gt;, &lt;h3&gt;, &lt;p&gt;, &lt;blockquote&gt;, &lt;ul&gt;, &lt;li&gt;, &lt;strong&gt;, &lt;a&gt;
+                  </p>
+                </div>
               </div>
+            </div>
+
+            {/* Live preview */}
+            <div className="bg-white dark:bg-[#252423] border border-[#EDEBE9] dark:border-white/10 rounded-[4px] p-6 shadow-sm">
+              <h2 className="text-[14px] font-bold text-[#323130] dark:text-white uppercase tracking-tight mb-4 flex items-center gap-2">
+                <Eye className="w-4 h-4 text-[#0078D4]" /> Content Preview
+              </h2>
+              <div
+                className="prose prose-sm max-w-none text-[#323130] dark:text-white/90 [&_h2]:text-[#0078D4] [&_h2]:font-bold [&_h2]:text-[18px] [&_h2]:mt-4 [&_h2]:mb-2 [&_h3]:text-[#323130] dark:[&_h3]:text-white [&_h3]:font-semibold [&_h3]:text-[14px] [&_h3]:mt-3 [&_h3]:mb-1 [&_p]:text-[13px] [&_p]:leading-relaxed [&_p]:my-2 [&_blockquote]:border-l-4 [&_blockquote]:border-[#0078D4] [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-[#605E5C] dark:[&_blockquote]:text-white/70 [&_a]:text-[#0078D4] [&_a]:underline"
+                dangerouslySetInnerHTML={{
+                  __html:
+                    post.content ||
+                    "<p class='text-[#605E5C] dark:text-white/40 italic'>Your content preview will appear here…</p>",
+                }}
+              />
             </div>
           </div>
 
           {/* Sidebar settings */}
           <div className="space-y-6">
+            {/* Featured image */}
             <div className="bg-white dark:bg-[#252423] border border-[#EDEBE9] dark:border-white/10 rounded-[4px] p-6 shadow-sm">
-              <h2 className="text-[14px] font-bold text-[#323130] dark:text-white uppercase tracking-tight mb-4">Post Settings</h2>
+              <h2 className="text-[14px] font-bold text-[#323130] dark:text-white uppercase tracking-tight mb-4 flex items-center gap-2">
+                <ImageIcon className="w-4 h-4 text-[#0078D4]" /> Featured Image
+              </h2>
+              <div className="w-full h-32 border border-[#EDEBE9] dark:border-white/10 rounded-[4px] overflow-hidden bg-[#F3F2F1]/50 dark:bg-white/5 mb-3 flex items-center justify-center">
+                {post.imageUrl ? (
+                   
+                  <img
+                    src={post.imageUrl}
+                    alt="Featured"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLImageElement).style.opacity = "0";
+                    }}
+                  />
+                ) : (
+                  <ImageIcon className="w-8 h-8 text-[#605E5C]/40" />
+                )}
+              </div>
+              <label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">
+                Choose from library
+              </label>
+              <select
+                value={post.imageUrl}
+                onChange={(e) => update("imageUrl", e.target.value)}
+                className="cpanel-input w-full mb-3"
+              >
+                {AVAILABLE_IMAGES.map((img) => (
+                  <option key={img.path} value={img.path}>
+                    {img.label} ({img.path})
+                  </option>
+                ))}
+              </select>
+              <label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">
+                Or paste a custom URL
+              </label>
+              <input
+                value={post.imageUrl}
+                onChange={(e) => update("imageUrl", e.target.value)}
+                placeholder="/blog/custom.png or https://…"
+                className="cpanel-input w-full"
+              />
+            </div>
+
+            {/* Post settings */}
+            <div className="bg-white dark:bg-[#252423] border border-[#EDEBE9] dark:border-white/10 rounded-[4px] p-6 shadow-sm">
+              <h2 className="text-[14px] font-bold text-[#323130] dark:text-white uppercase tracking-tight mb-4">
+                Post Settings
+              </h2>
               <div className="space-y-4">
-                <div><label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">Category</label><select value={post.category} onChange={e => setPost({ ...post, category: e.target.value })} className="cpanel-input w-full"><option>General</option><option>AI & Automation</option><option>Operations</option><option>Engineering</option><option>Sales & CRM</option><option>People & HR</option><option>ERP & Supply</option></select></div>
-                <div><label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">Tags (comma-separated)</label><input value={post.tags} onChange={e => setPost({ ...post, tags: e.target.value })} placeholder="AI, automation, guide" className="cpanel-input w-full" /></div>
-                <div><label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">Read Time (minutes)</label><input type="number" value={post.readTime} onChange={e => setPost({ ...post, readTime: parseInt(e.target.value) || 5 })} className="cpanel-input w-full" /></div>
-                <div className="flex items-center justify-between py-2"><div><p className="text-[12px] font-semibold text-[#323130] dark:text-white">Featured Post</p><p className="text-[10px] text-[#605E5C] dark:text-white/50">Show in featured section</p></div><label className="relative inline-flex items-center cursor-pointer"><input type="checkbox" checked={post.isFeatured} onChange={() => setPost({ ...post, isFeatured: !post.isFeatured })} className="sr-only peer" /><div className="w-11 h-6 bg-[#EDEBE9] dark:bg-white/10 peer-checked:bg-[#0078D4] rounded-full peer transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5" /></label></div>
+                <div>
+                  <label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">
+                    Category
+                  </label>
+                  <select
+                    value={post.category}
+                    onChange={(e) => update("category", e.target.value)}
+                    className="cpanel-input w-full"
+                  >
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">
+                    Author Name
+                  </label>
+                  <input
+                    value={post.authorName}
+                    onChange={(e) => update("authorName", e.target.value)}
+                    placeholder="Jane Doe"
+                    className="cpanel-input w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">
+                    Author Role
+                  </label>
+                  <input
+                    value={post.authorRole}
+                    onChange={(e) => update("authorRole", e.target.value)}
+                    placeholder="Editorial Team"
+                    className="cpanel-input w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">
+                    Tags (comma-separated)
+                  </label>
+                  <input
+                    value={post.tags}
+                    onChange={(e) => update("tags", e.target.value)}
+                    placeholder="AI, automation, guide"
+                    className="cpanel-input w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">
+                    Read Time (minutes)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={post.readTime}
+                    onChange={(e) => update("readTime", parseInt(e.target.value) || 5)}
+                    className="cpanel-input w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-[12px] font-bold text-[#605E5C] dark:text-white/60 block mb-1">
+                    Layout Slot
+                  </label>
+                  <select
+                    value={post.layoutSlot}
+                    onChange={(e) => update("layoutSlot", e.target.value as BlogFormData["layoutSlot"])}
+                    className="cpanel-input w-full"
+                  >
+                    {LAYOUT_SLOTS.map((s) => (
+                      <option key={s.value} value={s.value}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
+            {/* Flags */}
             <div className="bg-white dark:bg-[#252423] border border-[#EDEBE9] dark:border-white/10 rounded-[4px] p-6 shadow-sm">
-              <h2 className="text-[14px] font-bold text-[#323130] dark:text-white uppercase tracking-tight mb-4">Featured Image</h2>
-              <div className="w-full h-32 border-2 border-dashed border-[#EDEBE9] dark:border-white/10 rounded-[4px] flex items-center justify-center bg-[#F3F2F1]/50 dark:bg-white/5 mb-3"><ImageIcon className="w-8 h-8 text-[#605E5C]/40" /></div>
-              <button onClick={() => toast.info("Image upload coming soon")} className="w-full bg-[#0078D4] hover:bg-[#005A9E] text-white py-2 rounded-[4px] text-xs font-semibold transition-colors flex items-center justify-center gap-2"><Plus className="w-3.5 h-3.5" /> Upload Image</button>
+              <h2 className="text-[14px] font-bold text-[#323130] dark:text-white uppercase tracking-tight mb-4">
+                Visibility & Flags
+              </h2>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between py-2">
+                  <div className="flex items-center gap-2">
+                    <Star className="w-4 h-4 text-[#FFB900]" />
+                    <div>
+                      <p className="text-[13px] font-semibold text-[#323130] dark:text-white">Featured</p>
+                      <p className="text-[11px] text-[#605E5C] dark:text-white/50">Show in featured section</p>
+                    </div>
+                  </div>
+                  <Toggle checked={post.isFeatured} onChange={(v) => update("isFeatured", v)} />
+                </div>
+                <div className="flex items-center justify-between py-2">
+                  <div className="flex items-center gap-2">
+                    <Flame className="w-4 h-4 text-[#D83B01]" />
+                    <div>
+                      <p className="text-[13px] font-semibold text-[#323130] dark:text-white">Popular</p>
+                      <p className="text-[11px] text-[#605E5C] dark:text-white/50">Mark as trending</p>
+                    </div>
+                  </div>
+                  <Toggle checked={post.isPopular} onChange={(v) => update("isPopular", v)} />
+                </div>
+              </div>
             </div>
 
+            {/* Status */}
             <div className="bg-white dark:bg-[#252423] border border-[#EDEBE9] dark:border-white/10 rounded-[4px] p-6 shadow-sm">
-              <h2 className="text-[14px] font-bold text-[#323130] dark:text-white uppercase tracking-tight mb-4">Status</h2>
-              <select value={post.status} onChange={e => setPost({ ...post, status: e.target.value })} className="cpanel-input w-full"><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select>
+              <h2 className="text-[14px] font-bold text-[#323130] dark:text-white uppercase tracking-tight mb-4">
+                Status
+              </h2>
+              <select
+                value={post.status}
+                onChange={(e) => update("status", e.target.value as BlogFormData["status"])}
+                className="cpanel-input w-full"
+              >
+                <option value="draft">Draft</option>
+                <option value="published">Published</option>
+              </select>
             </div>
           </div>
         </div>
       </motion.div>
     </AdminLayout>
+  );
+}
+
+function Toggle({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="relative inline-flex items-center cursor-pointer">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="sr-only peer"
+      />
+      <div className="w-11 h-6 bg-[#EDEBE9] dark:bg-white/10 peer-checked:bg-[#0078D4] rounded-full peer transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5" />
+    </label>
   );
 }
