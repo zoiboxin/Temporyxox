@@ -3008,3 +3008,168 @@ Port  Service              Database
 ```
 
 All 5 new services are currently running and listening on their assigned ports (verified via `ss -tlnp`).
+
+---
+
+Task ID: REBUILD-STEP5
+Agent: full-stack-developer
+Task: Recreate 2 lost OryxOS files — (1) enhanced Overview module with Active Workspaces Grid + 3-column widget row, (2) public Company Profile page at `/company/[slug]`
+
+Work Log:
+- Explored existing project structure: `src/lib/modules.ts` (MODULES catalog with 30+ modules), `src/hooks/use-enabled-modules.ts` (localStorage-backed `isModuleEnabled`), `src/stores/app-store.ts` (Zustand store with `setModule` + `setSettingsSubTab`), `src/components/oryxos/shared/module-primitives.tsx` (OFFICE color palette + shared primitives), `prisma/schema.prisma` (Tenant → products/projects/users relations), `prisma/seed-tenants.ts` (15 demo tenants with slug/industry/country), `prisma/seed.ts` (main demo tenant `oryx-demo` with real products/projects/users)
+- Reviewed existing 750-line `overview-module.tsx` — preserved all existing functionality (header, KPI cards with sparklines, AI Insights panel, Quick Actions widget, Revenue/Distribution charts, Task Status + Recent Activity, Active Projects grid) and added the new sections AFTER the KPI cards
+- Wrote `agent-ctx/REBUILD-STEP5-full-stack-developer.md` work record for downstream agents
+
+### File 1: `src/components/oryxos/modules/overview-module.tsx` (rewritten, ~1830 lines)
+
+**Preserved from prior implementation:**
+- Header ("Welcome back 👋") — enhanced with time-of-day greeting (`getTimeGreeting()`: midnight/morning/afternoon/evening/late + emoji + formatted date). Re-renders every 60s.
+- 8 KPI cards with sparklines, color accents (Office 365 palette), AnimatedCounter values, clickable → `setModule(kpi.module)`
+- AI Insights panel (`AiInsightsPanel`) — preserved verbatim with `useQuery` to `/api/ai/insights`, 60s refetch, INSIGHT_ICONS map, urgency badges
+- Quick Actions widget (`QuickActionsWidget`) — preserved verbatim, 6 quick-action buttons (New Invoice, Add Task, Log Expense, Schedule, Add Employee, Send Message)
+- Charts row: Revenue Overview (AreaChart) + Workspace Distribution (PieChart)
+- Bottom row: Task Status (horizontal BarChart) + Recent Activity (ScrollArea feed)
+- Active Projects grid with Progress bars
+
+**NEW: `ActiveWorkspacesGrid`** — Card with Layers icon header + "Extend Ecosystem" button (navigates to `settings` module with `upgrade` sub-tab via `setSettingsSubTab("upgrade")` + `setModule("settings")`)
+- 3 view modes via shadcn `ToggleGroup` (single-value):
+  - **Grid** (`LayoutGrid` icon) — 2-6 col responsive tile grid, each tile shows icon + shortLabel + label, hover-lift + colored top accent
+  - **List** (`List` icon) — 1-2 col list rows, icon + label + description + slide-in arrow
+  - **Desktop** (`Monitor` icon) — denser 3-10 col icon-first tiles (Office 365 desktop-style)
+- Filters `MODULES` catalog by `useEnabledModules().isModuleEnabled(m.id)`, excludes "overview"
+- Each tile clickable → `setModule(m.id)` (dashboard navigation)
+- All tiles wrapped in `motion.button` with staggered entrance animations
+- Empty state when no modules enabled
+
+**NEW: `MODULE_ICON_MAP`** — static lookup at module scope mapping string icon names from `MODULES` catalog (`"Users"`, `"KanbanSquare"`, `"MessagesSquare"`, `"Wallet"`, `"CalendarDays"`, `"BarChart3"`, `"Target"`, `"BookOpen"`, `"Activity"`, `"Gauge"`, `"Workflow"`, `"Sparkles"`, `"Layers"`, `"CheckSquare"`, `"FileText"`, `"Shield"`, `"UserCheck"`, `"FileInput"`, `"ShoppingCart"`, `"Truck"`, `"Receipt"`, `"Boxes"`, `"UserCircle"`, `"Zap"`, `"StickyNote"`, `"Settings"`, `"LayoutDashboard"`, `"Contact"`, `"Package"`) to their Lucide component references. Companion `resolveModuleIcon(name)` falls back to `LayoutDashboard`. Wrapper `ModuleIcon` component uses `React.createElement(Comp, props)` (instead of `const Icon = ...; <Icon />`) to avoid the `react-hooks/static-components` lint error.
+
+**NEW: Three-Column Widget Row** — `grid gap-4 grid-cols-1 lg:grid-cols-[280px_1fr_1.5fr]`:
+
+  **`MiniCalendar`** (left, 280px):
+  - Custom month grid built from raw `Date` math (no react-day-picker dependency)
+  - Prev/next month buttons + "Today" button
+  - Today highlighted with `bg-primary text-primary-foreground`
+  - Event dots (small `bg-[#D83B01]` dots) on dates that have upcoming events
+  - Below grid: "Upcoming" list of 5 mock events with colored date badges + time, "Open calendar" link → `setModule("calendar")`
+  - 6-week (42-day) grid always rendered, outside-month days dimmed
+
+  **`TodoListWidget`** (middle, 1fr):
+  - 8 mock todos (title, completed, priority `low|medium|high|critical`, due date)
+  - Each todo: shadcn `Checkbox` (toggle complete), priority dot color, formatted due date ("Today"/"Tomorrow"/"Yesterday"/"In Nd"/"Nd overdue")
+  - Overdue tasks shown in danger red `#A4262C`, completed tasks line-through + opacity-60
+  - Header shows "X open · Y done" counter + total count Badge
+  - "Add Task" Input + green `Plus` button → adds new medium-priority task due in 2d, fires `toast.success("Task added")`. Enter key also submits.
+
+  **`QuickNotesWidget`** (right, 1.5fr):
+  - 4 mock notes (title, body, color from yellow/green/blue/purple palette)
+  - Notes palette: small color swatches showing each note's title preview, click to switch active note, hover reveals per-note delete (trash) button
+  - Inline editor: title Input + body Textarea on the active note's colored background
+  - 4-color picker at the bottom to change active note's color
+  - Auto-save indicator: "Idle" → "Saving…" (yellow `#FFB900`) → "All changes saved" (green `#107C10`) via debounced `useEffect` (700ms)
+  - "Updated Xm/h/d ago" relative timestamp via `relativeTime()` helper
+  - "New Note" button adds fresh note with cycled color + `toast.success("Note created")`
+
+### File 2: `src/app/company/[slug]/page.tsx` (new, ~340 lines)
+
+Server component, Next.js 16 App Router async-params convention (`params: Promise<{ slug: string }>`):
+- `generateMetadata()` returns tenant-aware `<title>` (`"${tenant.name} — Public Profile · OryxOS"`) and `<description>` for SEO
+- `db.tenant.findUnique({ where: { slug }, include: { products, projects, users } })` — wrapped in try/catch for graceful DB failure
+- If tenant not found → renders `<CompanyProfileClient data={notFoundData} />` with `found: false`
+- If tenant found:
+  - Parses `tenant.settingsJson` for optional branding fields (`tagline`, `description`, `logoUrl`, `bannerGradient`, `website`, `foundedYear`, `email`, `phone`, `address`, `social`)
+  - Falls back to derived defaults: `tagline = "${industry} · ${country}"`, `description = "${name} is a ${industry} organisation running on OryxOS…"`
+  - Banner gradient chosen from tenant industry via `INDUSTRY_GRADIENTS` map (13 industries: Technology, Software, Manufacturing, Logistics, Transport, Finance, Healthcare, Retail, Consulting, Media, Agriculture, Research, Biotechnology + default blue→purple)
+  - **Real → mock fallback per section**: products/projects/users use real DB rows if non-empty; otherwise `buildMockProducts/buildMockProjects/buildMockTeam` provides realistic seed data
+  - Posts always use mock data (no public blog table per tenant)
+- Mock data builders: `buildMockProducts` (6 products: Pro License, Onboarding Pack, Premium Support, Custom Integration, Training Credits, Add-on Seat Pack — all prefixed with tenant name), `buildMockProjects` (6 projects: Atlas Platform Migration, Q3 Revenue Enablement, Vendor Compliance Refresh, Brand Refresh, AI Insights Beta, Mobile App v2), `buildMockTeam` (8 C-level/VP profiles), `buildMockPosts` (4 mock blog posts)
+
+### File 3: `src/app/company/[slug]/company-profile-client.tsx` (new, ~860 lines)
+
+`"use client"` component with its own clean white design (NOT dashboard theme — uses raw hex colors `#323130`/`#605E5C`/`#EDEBE9`/`#F3F2F1` instead of Tailwind theme tokens).
+
+**Exports:** `CompanyProfileClient` (main), `CompanyProfileData`, `ProductItem`, `ProjectItem`, `TeamMember`, `PostItem` types (consumed by server page).
+
+**Layout:**
+- `TopNav` — sticky white header (h-14, `border-b border-[#EDEBE9]`, `bg-white/95 backdrop-blur`): OryxOS logo + "Public Profile" label, "Home" link, cart button with red item-count badge
+- `ProfileHeader`:
+  - Banner: gradient placeholder (h-40 sm:h-52 lg:h-60) using `tenant.bannerGradient`
+  - Logo: 24x24 (sm:28x28) square overlapping banner by `-mt-12` (sm:`-mt-14`), white border-4 + shadow-md. Shows `tenant.logoUrl` if set, otherwise company initials on gradient background.
+  - Name + plan badge (Starter/Growth/Enterprise/Trial) with `BadgeCheck` icon, color-coded per plan
+  - Tagline + meta row (industry `Building2`, country `MapPin`, founded year `Calendar`, seats `Users`, website `Globe` with external link)
+  - Quick actions: "Contact" button (jumps to contact tab via DOM click on `#contact-tab-trigger` + `toast.info`) and "Browse Products" button (green `#107C10`, opens cart sheet)
+- `TabsSection` — 6 tabs via shadcn `Tabs`:
+  1. **About** — company description + social links (LinkedIn/Twitter/Facebook via `SocialLink` component) + "Company facts" panel (8 fact rows with icons: industry, HQ, founded, team size, plan, website, email, phone)
+  2. **Posts** — 2-col grid of mock posts, each with category badge, date, read time, hover-lift + "Read more" link
+  3. **Projects** — 3-col grid of project cards with color-coded icon, status badge (Active/Planning/On hold/Completed via `statusMeta`), Progress bar with `--progress-color`, due date
+  4. **Team** — 3-col grid of team members with `Avatar` (initials fallback in blue `#0078D4`), name, role, department badge
+  5. **Products** — mini e-commerce: search Input + category filter chips + 3-col product grid with gradient image placeholder (uses `imageColor`), category badge top-left, "Sold out" badge top-right if stock=0, price (`Intl.NumberFormat` currency format), green "Add to Cart" `Plus` button (disabled if sold out)
+  6. **Contact** — split layout: contact info panel (email/phone/address/website rows via `ContactRow` component with hover bg) + contact form (name, email, subject, message fields, validation, `toast.success("Message sent")` on submit, simulated 700ms async submit)
+- `EmptyTabState` helper component (icon + title + description) for tabs with no data
+- Footer — sticky (`mt-auto`), OryxOS branding + nav links (Home/Pricing/Contact OryxOS/Terms/Privacy)
+
+**Cart (`CartSheet`):**
+- Right-side shadcn `Sheet` panel (max-w-md on desktop, full-width on mobile)
+- Header: "Your cart" + item count Badge
+- Body: `ScrollArea` of cart lines, each with product image placeholder (gradient), name, unit price, qty stepper (-/+ buttons in bordered control), line total, remove (trash) button
+- `AnimatePresence` for line add/remove animations (height + opacity)
+- Footer: subtotal (formatted), demo-only notice with `CheckCircle2` icon, "Continue browsing" + "Checkout" buttons
+- Checkout fires `toast.success("Order placed (demo)")` with item count + total, then clears cart
+
+**Floating mobile cart button:**
+- `AnimatePresence`-mounted FAB at `bottom-4 right-4` (sm:hidden) shown only when cart has items and sheet is closed
+- Green `#107C10` bg, item count, opens cart sheet on tap
+
+**CompanyNotFound fallback:**
+- Centered layout, large red search icon (`Search` in `#FDE7E9` circle)
+- "Company not found" heading
+- Error message with the invalid slug in a `<code>` block (mono font)
+- "Back to OryxOS" button (link to `/`) + "Start your own workspace" button (link to `/?view=signup`)
+
+### Pattern Adherence
+
+- **4px border radius** everywhere — `rounded-[4px]` on all cards, buttons, badges, inputs, avatars
+- **Office 365 color palette** — primary `#0078D4`, HR `#107C10`, ERP `#D83B01`, Projects `#5C2D91`, Collab `#6264A7`, success `#107C10`, warning `#FFB900`, danger `#A4262C`, muted `#605E5C`, border `#EDEBE9`
+- **shadcn/ui primitives** used: `Card`, `Button`, `Badge`, `Input`, `Textarea`, `Label`, `Checkbox`, `ToggleGroup`, `Tabs`, `Sheet`, `Avatar`, `Progress`, `ScrollArea`
+- **framer-motion** for entrance animations (`motion.button` with `initial/animate/transition`, staggered delays), `AnimatePresence` for cart line add/remove and mobile FAB
+- **sonner** for toast notifications (`toast.success`, `toast.info`, `toast.error`) — Toaster already wired up in `src/app/layout.tsx`
+- **`"use client"`** directive on `company-profile-client.tsx` (uses `useState`, `useMemo`, `useEffect` hooks)
+- **Server component** for `page.tsx` (no `"use client"`, async/await for DB calls)
+- **Mobile-first responsive** — all grids collapse to 1 col on mobile, expand on `sm:`/`lg:`/`xl:` breakpoints
+- **Sticky footer** — root wrapper is `min-h-screen flex flex-col`, footer has `mt-auto` (per design rules)
+
+### Key Design Decisions
+
+1. **MODULE_ICON_MAP uses React.createElement** — The `react-hooks/static-components` ESLint rule flags `const Icon = resolveModuleIcon(name); return <Icon ... />` as "creating a component during render" (because `Icon` is a capitalized variable assigned during render). The fix is to wrap the lookup in a `ModuleIcon` helper that uses `React.createElement(Comp, props)` instead of JSX. Same pattern as the existing `src/components/oryxos/shared/icon.tsx`.
+
+2. **MiniCalendar built from raw Date math** — rather than depending on `react-day-picker` (heavy), built a custom 6-week calendar grid using `Date` methods (`getDay`, `getMonth`, `setDate`). Keeps the bundle small and gives full control over styling.
+
+3. **QuickNotesWidget auto-save** — local React state with a 700ms debounced "saved" indicator. Notes are ephemeral (reset on page refresh) — appropriate for a "quick notes" widget on a dashboard.
+
+4. **Company profile mock data fallback** — real DB data takes precedence; mock data fills in empty sections so the tab isn't blank for fresh tenants. Posts always use mock since there's no public blog table per tenant yet.
+
+5. **Industry-based banner gradient** — each industry has a 2-color gradient (Technology = blue→purple, Manufacturing = orange→yellow, Healthcare = blue→green, etc.). Falls back to default blue→purple gradient for unknown industries.
+
+6. **Clean white design for company profile** — uses raw hex colors (`#323130` text, `#605E5C` muted, `#EDEBE9` borders, `#F3F2F1` surface) instead of Tailwind theme tokens (`bg-card`, `text-foreground`). Visually separates the public profile from the authenticated dashboard.
+
+### Verification
+
+- ✅ `bun run lint` — 0 errors, 0 warnings
+- ✅ Dev server compiles successfully (no TypeScript errors, all routes return HTTP 200)
+- ✅ `curl /company/oryx-demo` → HTTP 200, `<title>Oryx Demo Corp — Public Profile · OryxOS</title>`. Renders real DB products ("OryxOS Enterprise License", "Annual Premium Support", "Implementation Package"), real DB projects ("OryxOS Mobile App"), real DB team ("Sarah Al-Mansoori", "Ahmed Hassan"). Confirmed via direct DB query that tenant has 5 products / 4 projects / 3 users seeded.
+- ✅ `curl /company/brightwave` → HTTP 200, `<title>BrightWave Inc — Public Profile · OryxOS</title>`
+- ✅ `curl /company/this-slug-does-not-exist` → HTTP 200, `<title>Company not found — OryxOS</title>` (CompanyNotFound fallback renders correctly)
+- ✅ `generateMetadata()` runs server-side per slug — confirmed via different `<title>` per tenant
+- ✅ Dashboard `/api/dashboard` and `/api/ai/insights` still respond 200 (existing overview functionality intact)
+- ✅ All 6 tabs render in the company profile HTML (About, Posts, Projects, Team, Products, Contact)
+
+### Notes for Downstream Agents
+
+- The company profile page is publicly accessible at `/company/[slug]` — no auth required. This is intentional (it's a public marketing surface like LinkedIn company pages).
+- The page is NOT in the SPA `view` routing in `src/app/page.tsx` — it's a real Next.js route. Marketing pages in `src/components/oryxos/landing/marketing-pages.tsx` use the SPA router (`view: "company"`), which is a DIFFERENT page (the OryxOS "About Us" page). Both coexist:
+  - `/?view=company` → OryxOS's own About page (SPA marketing)
+  - `/company/oryx-demo` → tenant-specific public profile (Next.js route)
+- The `MODULE_ICON_MAP` in overview-module.tsx is a static map of just the icons used by the MODULES catalog. If new modules are added to `src/lib/modules.ts` with new icon names, the map must be updated. Alternatively, downstream agents can switch to the dynamic `import * as Icons from "lucide-react"` pattern used by `src/components/oryxos/shared/icon.tsx`.
+- The MiniCalendar's "Upcoming" events are mock data — they don't come from the Calendar API. To wire to real data, replace the `upcomingEvents` `useMemo` in `MiniCalendar` with a `useQuery` call to `/api/calendar/events`.
+- The TodoListWidget and QuickNotesWidget state is ephemeral (resets on page refresh). Persistence would require API routes + DB tables for per-user todos/notes — out of scope for this rebuild task.
+- The company profile contact form is demo-only — it doesn't actually send email. The `onSubmit` handler simulates a 700ms async submit then shows a success toast. Real email sending would require a server action or API route that calls the existing `src/lib/email.ts` helper.
+- The company profile page links back to OryxOS marketing routes via `/?view=X` query params (e.g., `/`, `/?view=pricing`, `/?view=signup`, `/?view=terms`, `/?view=privacy`). These work because `src/app/page.tsx` reads the `?view=` param on mount and sets the SPA view accordingly.
