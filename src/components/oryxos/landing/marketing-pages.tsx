@@ -2883,68 +2883,173 @@ function BlogPage() {
  * 7. CareersPage
  * ========================================================================== */
 
-interface JobOpening {
+/* ── Public-facing job shape returned by /api/careers/jobs ── */
+interface PublicJob {
   id: string;
   title: string;
   department: string;
   location: string;
-  type: string;
-  level: string;
+  type: string; // full-time | part-time | contract | internship
+  level: string; // junior | mid | senior | lead
+  description: string;
+  requirements: string[];
+  salary: string | null;
+  status: string;
+  createdAt: string;
 }
 
-const JOB_OPENINGS: JobOpening[] = [
-  { id: "j1", title: "Senior Product Designer", department: "Design", location: "Remote (US/EU)", type: "Full-time", level: "Senior" },
-  { id: "j2", title: "Staff Full-Stack Engineer", department: "Engineering", location: "Remote (Global)", type: "Full-time", level: "Staff" },
-  { id: "j3", title: "DevOps Engineer", department: "Engineering", location: "London, UK", type: "Full-time", level: "Mid" },
-  { id: "j4", title: "Enterprise Account Executive", department: "Sales", location: "San Francisco, US", type: "Full-time", level: "Senior" },
-  { id: "j5", title: "Customer Success Manager", department: "Customer Success", location: "Remote (APAC)", type: "Full-time", level: "Mid" },
-  { id: "j6", title: "Technical Writer", department: "Product", location: "Remote (Global)", type: "Contract", level: "Mid" },
-  { id: "j7", title: "Data Scientist — AI", department: "Engineering", location: "Remote (US/EU)", type: "Full-time", level: "Senior" },
-  { id: "j8", title: "People Operations Partner", department: "People", location: "Singapore", type: "Full-time", level: "Mid" },
-];
-
-const DEPARTMENT_FILTERS = [
-  "All",
-  "Engineering",
-  "Design",
-  "Product",
-  "Sales",
-  "Customer Success",
-  "People",
-];
+const TYPE_LABELS: Record<string, string> = {
+  "full-time": "Full-time",
+  "part-time": "Part-time",
+  contract: "Contract",
+  internship: "Internship",
+};
+const LEVEL_LABELS: Record<string, string> = {
+  junior: "Junior",
+  mid: "Mid",
+  senior: "Senior",
+  lead: "Lead",
+};
 
 const BENEFITS = [
-  { icon: Heart, title: "Health & Wellness", desc: "Premium medical, dental, and vision for you and your family, plus a mental-health stipend." },
-  { icon: Globe, title: "Remote-First", desc: "Work from anywhere. We are a globally distributed team across 14 countries." },
-  { icon: GraduationCap, title: "Learning Budget", desc: "$2,500 annual learning budget for courses, conferences, and books." },
-  { icon: TrendingUp, title: "Equity for All", desc: "Every full-time employee receives meaningful stock options from day one." },
-  { icon: Clock, title: "Flexible Hours", desc: "We hire for outcomes, not hours. Choose the schedule that fits your life." },
-  { icon: UsersRound, title: "Team Retreats", desc: "Twice-yearly team retreats in places you actually want to visit." },
+  {
+    icon: Heart,
+    title: "Health & Wellness",
+    desc: "Premium medical, dental, and vision for you and your family, plus a mental-health stipend.",
+  },
+  {
+    icon: Globe,
+    title: "Remote-First",
+    desc: "Work from anywhere. We are a globally distributed team across 14 countries.",
+  },
+  {
+    icon: GraduationCap,
+    title: "Learning Budget",
+    desc: "$2,500 annual learning budget for courses, conferences, and books.",
+  },
+  {
+    icon: TrendingUp,
+    title: "Equity Package",
+    desc: "Every full-time employee receives meaningful stock options from day one.",
+  },
+  {
+    icon: Clock,
+    title: "Flexible Hours",
+    desc: "We hire for outcomes, not hours. Choose the schedule that fits your life.",
+  },
+  {
+    icon: UsersRound,
+    title: "Team Retreats",
+    desc: "Twice-yearly team retreats in places you actually want to visit.",
+  },
 ];
 
 function CareersPage() {
-  const setView = useAppStore((s) => s.setView);
+  const [jobs, setJobs] = useState<PublicJob[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [search, setSearch] = useState("");
   const [dept, setDept] = useState("All");
-  const [showApplyForm, setShowApplyForm] = useState(false);
-  const [selectedJob, setSelectedJob] = useState<string | null>(null);
-  const [applyForm, setApplyForm] = useState({ name: "", email: "", phone: "", portfolio: "", coverLetter: "", resume: "" });
+
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+
+  const [showApply, setShowApply] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [applyForm, setApplyForm] = useState({
+    fullName: "",
+    email: "",
+    phone: "",
+    portfolio: "",
+    resumeUrl: "",
+    coverLetter: "",
+    experience: "",
+  });
 
-  const filteredJobs =
-    dept === "All"
-      ? JOB_OPENINGS
-      : JOB_OPENINGS.filter((j) => j.department === dept);
+  // Fetch open jobs on mount
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      setLoading(true);
+      try {
+        const res = await fetch("/api/careers/jobs");
+        const json = await res.json();
+        if (!active) return;
+        if (json.success) {
+          setJobs(json.data);
+          if (json.data.length > 0) setSelectedJobId(json.data[0].id);
+        } else {
+          setError(json.error || "Failed to load jobs");
+        }
+      } catch {
+        if (!active) return;
+        setError("Network error loading jobs");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const handleApply = (jobTitle: string) => {
-    setSelectedJob(jobTitle);
-    setShowApplyForm(true);
+  const departments = ["All", ...Array.from(new Set(jobs.map((j) => j.department)))];
+
+  const filteredJobs = jobs.filter((j) => {
+    const ms =
+      !search ||
+      j.title.toLowerCase().includes(search.toLowerCase()) ||
+      j.department.toLowerCase().includes(search.toLowerCase()) ||
+      j.location.toLowerCase().includes(search.toLowerCase());
+    const md = dept === "All" || j.department === dept;
+    return ms && md;
+  });
+
+  const selectedJob = jobs.find((j) => j.id === selectedJobId) || null;
+
+  const openApply = () => {
     setSubmitted(false);
+    setApplyForm({
+      fullName: "",
+      email: "",
+      phone: "",
+      portfolio: "",
+      resumeUrl: "",
+      coverLetter: "",
+      experience: "",
+    });
+    setShowApply(true);
   };
 
-  const handleSubmitApply = (e: React.FormEvent) => {
+  const handleSubmitApply = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitted(true);
-    setTimeout(() => { setShowApplyForm(false); setApplyForm({ name: "", email: "", phone: "", portfolio: "", coverLetter: "", resume: "" }); }, 3000);
+    if (!selectedJob) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/careers/apply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jobId: selectedJob.id,
+          ...applyForm,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setSubmitted(true);
+        setTimeout(() => {
+          setShowApply(false);
+          setSubmitted(false);
+        }, 3000);
+      } else {
+        toast.error(json.error || "Failed to submit application");
+      }
+    } catch {
+      toast.error("Network error submitting application");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -2975,127 +3080,266 @@ function CareersPage() {
               variants={fadeUp}
               className="mt-5 text-lg leading-relaxed text-muted-foreground"
             >
-              We&apos;re a small, senior team obsessed with shipping software that
-              quietly runs the back office of the world&apos;s best companies.
-              Come build with us.
+              We&apos;re a small, senior team obsessed with shipping software
+              that quietly runs the back office of the world&apos;s best
+              companies. Come build with us.
             </motion.p>
-            <motion.div variants={fadeUp} className="mt-7 flex flex-wrap items-center justify-center gap-3">
-              <Button
-                onClick={() => setView("contact")}
-                className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
-              >
-                View open roles
-                <ArrowRight className="ml-1 h-4 w-4" />
-              </Button>
+            <motion.div
+              variants={fadeUp}
+              className="mt-7 flex flex-wrap items-center justify-center gap-3"
+            >
               <span className="text-sm text-muted-foreground">
-                {JOB_OPENINGS.length} open positions · 7 departments
+                {loading
+                  ? "Loading open positions…"
+                  : `${jobs.length} open position${jobs.length === 1 ? "" : "s"} · ${departments.length - 1} department${departments.length === 2 ? "" : "s"}`}
               </span>
             </motion.div>
           </motion.div>
         </div>
       </section>
 
-      {/* Department chips + jobs table */}
+      {/* Split view: list + detail */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <SectionHeading
           eyebrow="Open positions"
           title="Find your next role"
-          description="Filter by department to see where we're hiring today."
+          description="Browse open roles, then apply directly — we review every application within 5–7 business days."
           align="left"
         />
 
+        {error && (
+          <motion.div
+            variants={fadeUp}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true }}
+            className="mt-6 rounded-[4px] border border-[#A4262C]/30 bg-[#A4262C]/5 p-4 text-sm text-[#A4262C]"
+          >
+            {error}
+          </motion.div>
+        )}
+
+        {/* Department pills + search */}
         <motion.div
           variants={fadeUp}
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true }}
-          className="mt-6 flex flex-wrap gap-2"
+          className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
         >
-          {DEPARTMENT_FILTERS.map((d) => (
-            <button
-              key={d}
-              onClick={() => setDept(d)}
-              className={`rounded-[4px] px-3 py-1.5 text-sm font-medium transition-colors ${
-                dept === d
-                  ? "bg-[#0078D4] text-white"
-                  : "border border-border bg-background text-muted-foreground hover:border-[#0078D4] hover:text-[#0078D4]"
-              }`}
-            >
-              {d}
-            </button>
-          ))}
+          <div className="flex flex-wrap gap-2">
+            {departments.map((d) => (
+              <button
+                key={d}
+                onClick={() => setDept(d)}
+                className={`rounded-[4px] px-3 py-1.5 text-sm font-medium transition-colors ${
+                  dept === d
+                    ? "bg-[#0078D4] text-white"
+                    : "border border-border bg-background text-muted-foreground hover:border-[#0078D4] hover:text-[#0078D4]"
+                }`}
+              >
+                {d}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search roles..."
+              className="rounded-[4px] pl-9"
+            />
+          </div>
         </motion.div>
 
+        {/* Split view grid */}
         <motion.div
           variants={fadeUp}
           initial="hidden"
           whileInView="visible"
           viewport={{ once: true }}
-          className="mt-6 overflow-hidden rounded-[4px] border border-border"
+          className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-5"
         >
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/40 hover:bg-muted/40">
-                  <TableHead className="py-3">Role</TableHead>
-                  <TableHead>Department</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Level</TableHead>
-                  <TableHead className="text-right">Apply</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredJobs.map((job) => (
-                  <TableRow key={job.id} className="group">
-                    <TableCell className="font-medium text-foreground">
-                      {job.title}
-                    </TableCell>
-                    <TableCell>
+          {/* Left: job list (40%) */}
+          <div className="lg:col-span-2">
+            <div className="rounded-[4px] border border-border bg-background overflow-hidden">
+              <div className="border-b border-border bg-muted/40 px-4 py-2.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                {loading
+                  ? "Loading jobs…"
+                  : `${filteredJobs.length} role${filteredJobs.length === 1 ? "" : "s"}`}
+              </div>
+              <div className="max-h-[560px] overflow-y-auto scrollbar-thin divide-y divide-border">
+                {loading ? (
+                  [...Array(5)].map((_, i) => (
+                    <div
+                      key={i}
+                      className="p-4 animate-pulse"
+                    >
+                      <div className="h-4 w-2/3 bg-muted rounded-[4px] mb-2" />
+                      <div className="h-3 w-1/3 bg-muted/70 rounded-[4px]" />
+                    </div>
+                  ))
+                ) : filteredJobs.length === 0 ? (
+                  <div className="p-8 text-center text-sm text-muted-foreground">
+                    No open roles match your filters right now.
+                  </div>
+                ) : (
+                  filteredJobs.map((job) => {
+                    const isActive = selectedJobId === job.id;
+                    return (
+                      <button
+                        key={job.id}
+                        onClick={() => setSelectedJobId(job.id)}
+                        className={`w-full text-left p-4 transition-colors ${
+                          isActive
+                            ? "bg-[#0078D4]/5 border-l-2 border-l-[#0078D4]"
+                            : "hover:bg-muted/40 border-l-2 border-l-transparent"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="font-semibold text-foreground text-sm leading-tight">
+                            {job.title}
+                          </p>
+                          {job.salary && (
+                            <span className="text-[10px] font-bold text-[#107C10] whitespace-nowrap">
+                              {job.salary}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <Badge
+                            variant="secondary"
+                            className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] text-[10px]"
+                          >
+                            {job.department}
+                          </Badge>
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <MapPin className="h-3 w-3" />
+                            {job.location}
+                          </span>
+                          <span className="text-[11px] text-muted-foreground">
+                            · {TYPE_LABELS[job.type] || job.type}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Right: selected job detail (60%) */}
+          <div className="lg:col-span-3">
+            <div className="rounded-[4px] border border-border bg-background min-h-[400px]">
+              {loading ? (
+                <div className="p-8 space-y-4 animate-pulse">
+                  <div className="h-8 w-2/3 bg-muted rounded-[4px]" />
+                  <div className="flex gap-2">
+                    <div className="h-6 w-24 bg-muted/70 rounded-[4px]" />
+                    <div className="h-6 w-20 bg-muted/70 rounded-[4px]" />
+                    <div className="h-6 w-16 bg-muted/70 rounded-[4px]" />
+                  </div>
+                  <div className="h-4 w-full bg-muted/50 rounded-[4px]" />
+                  <div className="h-4 w-5/6 bg-muted/50 rounded-[4px]" />
+                  <div className="h-4 w-4/5 bg-muted/50 rounded-[4px]" />
+                </div>
+              ) : !selectedJob ? (
+                <div className="p-12 text-center">
+                  <Briefcase className="h-12 w-12 mx-auto text-muted-foreground/30 mb-3" />
+                  <p className="text-sm font-semibold text-foreground mb-1">
+                    Select a job to view details
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Pick any role from the list to see the full description,
+                    requirements, and apply.
+                  </p>
+                </div>
+              ) : (
+                <div className="p-6 sm:p-8">
+                  <h2 className="text-2xl font-bold tracking-tight text-foreground">
+                    {selectedJob.title}
+                  </h2>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Badge
+                      variant="secondary"
+                      className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4]"
+                    >
+                      {selectedJob.department}
+                    </Badge>
+                    <Badge
+                      variant="secondary"
+                      className="rounded-[4px] bg-muted text-muted-foreground"
+                    >
+                      <MapPin className="mr-1 h-3 w-3" />
+                      {selectedJob.location}
+                    </Badge>
+                    <Badge
+                      variant="secondary"
+                      className="rounded-[4px] bg-muted text-muted-foreground"
+                    >
+                      {TYPE_LABELS[selectedJob.type] || selectedJob.type}
+                    </Badge>
+                    <Badge
+                      variant="secondary"
+                      className="rounded-[4px] bg-muted text-muted-foreground capitalize"
+                    >
+                      {LEVEL_LABELS[selectedJob.level] || selectedJob.level}
+                    </Badge>
+                    {selectedJob.salary && (
                       <Badge
                         variant="secondary"
-                        className="rounded-[4px] bg-[#0078D4]/10 text-[#0078D4]"
+                        className="rounded-[4px] bg-[#107C10]/10 text-[#107C10]"
                       >
-                        {job.department}
+                        {selectedJob.salary}
                       </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="h-3 w-3" />
-                        {job.location}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {job.type}
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {job.level}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => handleApply(job.title)}
-                        className="rounded-[4px] group-hover:border-[#0078D4] group-hover:text-[#0078D4]"
-                      >
-                        Apply
-                        <ArrowRight className="ml-1 h-3 w-3" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {filteredJobs.length === 0 && (
-                  <TableRow>
-                    <TableCell
-                      colSpan={6}
-                      className="py-10 text-center text-sm text-muted-foreground"
+                    )}
+                  </div>
+
+                  {selectedJob.description && (
+                    <div className="mt-6">
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                        About the role
+                      </h3>
+                      <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
+                        {selectedJob.description}
+                      </p>
+                    </div>
+                  )}
+
+                  {selectedJob.requirements.length > 0 && (
+                    <div className="mt-6">
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-2">
+                        Requirements
+                      </h3>
+                      <ul className="space-y-2">
+                        {selectedJob.requirements.map((req, i) => (
+                          <li
+                            key={i}
+                            className="flex items-start gap-2 text-sm text-foreground/90"
+                          >
+                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#107C10]" />
+                            <span>{req}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  <div className="mt-8 pt-6 border-t border-border">
+                    <Button
+                      onClick={openApply}
+                      className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
                     >
-                      No open roles in this department right now.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
+                      Apply Now
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </motion.div>
       </section>
@@ -3136,71 +3380,211 @@ function CareersPage() {
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="border-t border-border">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-          <motion.div
-            variants={fadeUp}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true }}
-            className="flex flex-col items-center justify-between gap-6 rounded-[4px] border border-border bg-background p-8 text-center sm:flex-row sm:text-left"
-          >
-            <div>
-              <h3 className="text-xl font-bold">Don&apos;t see your role?</h3>
-              <p className="mt-1 text-sm text-muted-foreground">
-                We&apos;re always looking for exceptional people. Tell us how
-                you&apos;d like to contribute.
-              </p>
-            </div>
-            <Button
-              onClick={() => handleApply("General Application")}
-              className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]"
-            >
-              Send us a note
-              <ArrowRight className="ml-1 h-4 w-4" />
-            </Button>
-          </motion.div>
-        </div>
-      </section>
-
       {/* Apply Form Modal */}
-      {showApplyForm && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={() => setShowApplyForm(false)}>
-          <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} className="bg-background rounded-[4px] border border-border shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            {submitted ? (
-              <div className="p-8 text-center">
-                <div className="w-16 h-16 mx-auto rounded-full bg-[#107C10]/10 flex items-center justify-center mb-4"><CheckCircle2 className="w-8 h-8 text-[#107C10]" /></div>
-                <h3 className="text-xl font-bold mb-2">Application Submitted!</h3>
-                <p className="text-sm text-muted-foreground">Thank you for your interest in joining OryxOS. We&apos;ll review your application and get back to you within 5-7 business days.</p>
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-                  <div><h3 className="text-lg font-bold">Apply for: {selectedJob}</h3><p className="text-xs text-muted-foreground mt-0.5">Fill out the form below to submit your application</p></div>
-                  <button onClick={() => setShowApplyForm(false)} className="p-2 rounded-[4px] hover:bg-muted text-muted-foreground"><X className="w-4 h-4" /></button>
+      <AnimatePresence>
+        {showApply && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+            onClick={() => !submitting && !submitted && setShowApply(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-background rounded-[4px] border border-border shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto scrollbar-thin"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {submitted ? (
+                <div className="p-10 text-center">
+                  <div className="w-16 h-16 mx-auto rounded-full bg-[#107C10]/10 flex items-center justify-center mb-4">
+                    <CheckCircle2 className="w-8 h-8 text-[#107C10]" />
+                  </div>
+                  <h3 className="text-xl font-bold mb-2">
+                    Application Submitted!
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    Thank you for your interest in joining OryxOS. We&apos;ll
+                    review your application and get back to you within 5–7
+                    business days.
+                  </p>
                 </div>
-                <form onSubmit={handleSubmitApply} className="p-6 space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div><Label className="text-xs font-semibold">Full Name *</Label><Input value={applyForm.name} onChange={(e) => setApplyForm({ ...applyForm, name: e.target.value })} required placeholder="John Smith" className="mt-1 rounded-[4px]" /></div>
-                    <div><Label className="text-xs font-semibold">Email *</Label><Input type="email" value={applyForm.email} onChange={(e) => setApplyForm({ ...applyForm, email: e.target.value })} required placeholder="john@email.com" className="mt-1 rounded-[4px]" /></div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between px-6 py-4 border-b border-border sticky top-0 bg-background z-10">
+                    <div>
+                      <h3 className="text-lg font-bold">
+                        Apply for: {selectedJob?.title}
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Fill out the form below to submit your application
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => !submitting && setShowApply(false)}
+                      disabled={submitting}
+                      className="p-2 rounded-[4px] hover:bg-muted text-muted-foreground disabled:opacity-50"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div><Label className="text-xs font-semibold">Phone</Label><Input value={applyForm.phone} onChange={(e) => setApplyForm({ ...applyForm, phone: e.target.value })} placeholder="+1-555-0100" className="mt-1 rounded-[4px]" /></div>
-                    <div><Label className="text-xs font-semibold">Portfolio / LinkedIn</Label><Input value={applyForm.portfolio} onChange={(e) => setApplyForm({ ...applyForm, portfolio: e.target.value })} placeholder="https://..." className="mt-1 rounded-[4px]" /></div>
-                  </div>
-                  <div><Label className="text-xs font-semibold">Resume URL *</Label><Input value={applyForm.resume} onChange={(e) => setApplyForm({ ...applyForm, resume: e.target.value })} required placeholder="https://docs.google.com/... or Dropbox link" className="mt-1 rounded-[4px]" /><p className="text-[10px] text-muted-foreground mt-1">Paste a link to your resume (Google Docs, Dropbox, etc.)</p></div>
-                  <div><Label className="text-xs font-semibold">Cover Letter</Label><Textarea value={applyForm.coverLetter} onChange={(e) => setApplyForm({ ...applyForm, coverLetter: e.target.value })} rows={4} placeholder="Tell us why you'd be a great fit..." className="mt-1 rounded-[4px]" /></div>
-                  <div className="flex justify-end gap-3 pt-2">
-                    <Button type="button" variant="outline" onClick={() => setShowApplyForm(false)} className="rounded-[4px]">Cancel</Button>
-                    <Button type="submit" className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E]">Submit Application <ArrowRight className="ml-1 h-3 w-3" /></Button>
-                  </div>
-                </form>
-              </>
-            )}
+                  <form
+                    onSubmit={handleSubmitApply}
+                    className="p-6 space-y-4"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <Label className="text-xs font-semibold">
+                          Full Name *
+                        </Label>
+                        <Input
+                          value={applyForm.fullName}
+                          onChange={(e) =>
+                            setApplyForm({
+                              ...applyForm,
+                              fullName: e.target.value,
+                            })
+                          }
+                          required
+                          placeholder="John Smith"
+                          className="mt-1 rounded-[4px]"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold">
+                          Email *
+                        </Label>
+                        <Input
+                          type="email"
+                          value={applyForm.email}
+                          onChange={(e) =>
+                            setApplyForm({
+                              ...applyForm,
+                              email: e.target.value,
+                            })
+                          }
+                          required
+                          placeholder="john@email.com"
+                          className="mt-1 rounded-[4px]"
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <Label className="text-xs font-semibold">Phone</Label>
+                        <Input
+                          value={applyForm.phone}
+                          onChange={(e) =>
+                            setApplyForm({
+                              ...applyForm,
+                              phone: e.target.value,
+                            })
+                          }
+                          placeholder="+1-555-0100"
+                          className="mt-1 rounded-[4px]"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs font-semibold">
+                          Years of experience
+                        </Label>
+                        <Input
+                          value={applyForm.experience}
+                          onChange={(e) =>
+                            setApplyForm({
+                              ...applyForm,
+                              experience: e.target.value,
+                            })
+                          }
+                          placeholder="5 years"
+                          className="mt-1 rounded-[4px]"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <Label className="text-xs font-semibold">
+                        Portfolio / LinkedIn
+                      </Label>
+                      <Input
+                        value={applyForm.portfolio}
+                        onChange={(e) =>
+                          setApplyForm({
+                            ...applyForm,
+                            portfolio: e.target.value,
+                          })
+                        }
+                        placeholder="https://..."
+                        className="mt-1 rounded-[4px]"
+                      />
+                    </div>
+                    <div>
+                      <Label className="text-xs font-semibold">
+                        Resume URL *
+                      </Label>
+                      <Input
+                        value={applyForm.resumeUrl}
+                        onChange={(e) =>
+                          setApplyForm({
+                            ...applyForm,
+                            resumeUrl: e.target.value,
+                          })
+                        }
+                        required
+                        placeholder="https://docs.google.com/... or Dropbox link"
+                        className="mt-1 rounded-[4px]"
+                      />
+                      <p className="text-[10px] text-muted-foreground mt-1">
+                        Paste a link to your resume (Google Docs, Dropbox,
+                        etc.)
+                      </p>
+                    </div>
+                    <div>
+                      <Label className="text-xs font-semibold">
+                        Cover Letter
+                      </Label>
+                      <Textarea
+                        value={applyForm.coverLetter}
+                        onChange={(e) =>
+                          setApplyForm({
+                            ...applyForm,
+                            coverLetter: e.target.value,
+                          })
+                        }
+                        rows={4}
+                        placeholder="Tell us why you'd be a great fit..."
+                        className="mt-1 rounded-[4px]"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-3 pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setShowApply(false)}
+                        disabled={submitting}
+                        className="rounded-[4px]"
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="submit"
+                        disabled={submitting}
+                        className="rounded-[4px] bg-[#0078D4] text-white hover:bg-[#005A9E] disabled:opacity-50"
+                      >
+                        {submitting ? "Submitting..." : "Submit Application"}
+                        {!submitting && (
+                          <ArrowRight className="ml-1 h-3 w-3" />
+                        )}
+                      </Button>
+                    </div>
+                  </form>
+                </>
+              )}
+            </motion.div>
           </motion.div>
-        </div>
-      )}
+        )}
+      </AnimatePresence>
     </PageLayout>
   );
 }

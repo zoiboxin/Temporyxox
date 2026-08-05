@@ -2541,3 +2541,240 @@ Task: Verify cpanel_app Tenants menu and all submenu pages update
 - **REWRITTEN** `src/app/cpanel_app/tenants/domains/page.tsx` (106 → 324 lines)
 - **REWRITTEN** `src/app/cpanel_app/tenants/requests/page.tsx` (88 → 403 lines)
 - **REWRITTEN** `src/app/cpanel_app/tenants/reserved_words/page.tsx` (60 → 413 lines)
+
+---
+Task ID: CAREERS-NOTIF-1
+Agent: fullstack-developer
+Task: Careers end-to-end (public jobs, applications, admin dashboard/jobs/review) + AdminLayout notification bell with live badge + dropdown
+
+Work Log:
+
+### Step 1 — Careers API (4 endpoints + shared store)
+
+**NEW** `src/lib/careers-store.ts` (329 lines) — shared JSON-in-CPanelSetting store:
+- Setting keys: `career_jobs`, `career_applications`
+- Default seed: 6 jobs (Senior Frontend Engineer, Backend Engineer, Product Designer, Product Manager, DevOps Engineer, Content Marketing Manager — all open, with descriptions, requirements, departments, salary, levels)
+- Default seed: 3 applications (Daniel Carter → SFE, Sofia Martinez → PD [reviewed], Liam Chen → BE)
+- Exports `readJobs`, `writeJobs`, `readApplications`, `writeApplications`, `genId`, type aliases `CareerJob` and `CareerApplication`
+- Cache keys `cpanel:careers` and `public:careers:jobs` invalidated on every write
+- readJobs auto-seeds on first access (so any endpoint can trigger seeding)
+
+**NEW** `src/app/api/cpanel/careers/route.ts` (158 lines) — admin:
+- `GET /api/cpanel/careers` → `{success, data:{jobs, applications, stats}}` (sorted newest-first; stats include totalJobs, openJobs, closedJobs, draftJobs, totalApplications, pendingApplications, reviewedApplications, interviewedApplications, hiredApplications, rejectedApplications, totalApplicants)
+- `POST /api/cpanel/careers` → creates a job (validates type ∈ {full-time, part-time, contract, internship}, level ∈ {junior, mid, senior, lead}, status ∈ {open, closed, draft}); requirements accept array OR comma-separated string
+
+**NEW** `src/app/api/cpanel/careers/[id]/route.ts` (172 lines):
+- `PUT /api/cpanel/careers/[id]?type=application` → updates application status (pending → reviewed → interviewed → hired/rejected, with reopen)
+- `PUT /api/cpanel/careers/[id]` → updates job fields
+- `DELETE /api/cpanel/careers/[id]` → deletes job + cascades to its applications
+
+**NEW** `src/app/api/careers/apply/route.ts` (154 lines) — **public, no auth**:
+- `POST /api/careers/apply` body `{jobId, fullName, email, phone, resumeUrl, coverLetter, portfolio, experience}`
+- Validates email + URL formats, requires jobId/fullName/email/resumeUrl
+- Looks up job, refuses if status !== "open"
+- Creates application entry (status=pending) + atomically increments job.applicants
+
+**NEW** `src/app/api/careers/jobs/route.ts` (55 lines) — **public, no auth**:
+- `GET /api/careers/jobs` → `{success, data: jobs[]}` filtered to status==="open"
+- Strips internal fields (applicants, updatedAt); returns description/requirements/salary for split-view UI
+
+### Step 2 — cpanel_app Careers pages (3 pages rewritten)
+
+**`src/app/cpanel_app/careers/page.tsx` (94 → 460 lines)** — Dashboard:
+- Fetches `/api/cpanel/careers` via `useEffect`
+- 4 stat cards: Total Jobs, Open Positions, Total Applications, Pending Review (with skeleton loaders)
+- Recent Jobs table (title, department, status badge, applicants, created date)
+- Recent Applications list (name, status badge, position, email, applied date)
+- 4 quick-stat footer cards (Reviewed, Interviewed, Hired, Departments)
+- Links to Manage Jobs + Review Applications pages
+- Loading skeletons + empty states
+
+**`src/app/cpanel_app/careers/jobs/page.tsx` (49 → 764 lines)** — Open Jobs:
+- Fetches `/api/cpanel/careers`
+- Job table: title+salary, department, type, level badge, status (clickable toggle open↔closed), location, applicants, created, actions
+- **Add/Edit dialog**: title, department, location, type (select), level (select), description (textarea), requirements (comma-separated), salary, status (select) — animated with framer-motion AnimatePresence
+- Delete confirmation dialog with cascade-warning
+- Search + filter by status + filter by department
+- Loading + empty states
+- Result count footer
+
+**`src/app/cpanel_app/careers/review/page.tsx` (45 → 599 lines)** — Application Review:
+- Fetches `/api/cpanel/careers`
+- Application cards: avatar (initials), name + status badge, position, email/phone/experience/applied date, cover-letter preview
+- **Status workflow**: pending → reviewed → interviewed → hired/rejected (with "Reopen" from hired/rejected)
+- Per-card quick action buttons (Review, Reject, Interview, Hire, Reopen) — context-aware per current status
+- **Detail modal**: avatar + applied timestamp, status/position/department badges, contact cards (email, phone, experience, portfolio), resume CTA, full cover letter, full status picker
+- Filter tabs with counts (All/Pending/Reviewed/Interviewed/Hired/Rejected)
+- Search by name, email, or position
+- Loading + empty states
+
+### Step 3 — Marketing CareersPage rewrite
+
+**`src/components/oryxos/landing/marketing-pages.tsx` (4,248 → 4,632 lines)** — `CareersPage` component fully rewritten:
+
+Layout = **Left list (40%) + Right detail (60%) split view**:
+
+**Left side** (`lg:col-span-2`):
+- Scrollable job list (`max-h-[560px]`) of open jobs fetched from `/api/careers/jobs`
+- Each job card: title, salary badge, department badge, location+type
+- Active job highlighted with blue left border + tint
+- Department filter pills at top + search bar
+- Loading skeletons + empty state
+- Click a job → right side updates
+
+**Right side** (`lg:col-span-3`):
+- Job title (2xl bold)
+- Department / location / type / level / salary badges
+- "About the role" full description
+- Requirements list with green check bullets
+- **"Apply Now"** button → opens modal
+- Placeholder "Select a job to view details" when none selected
+- Loading skeleton state
+
+**Apply modal** (`max-w-xl`, `max-h-[90vh]` scroll):
+- Full name (required), email (required, validated), phone, years of experience, portfolio URL, resume URL (required, validated), cover letter (textarea)
+- Submit → POST `/api/careers/apply` → loading spinner on button → success state with green checkmark → auto-close after 3s
+- Backdrop click to close (disabled while submitting)
+- Close (X) button (disabled while submitting)
+- All form state cleared on next open
+
+**Benefits section** (below split view) — 6 cards with icons: Health & Wellness, Remote-First, Learning Budget, Equity Package, Flexible Hours, Team Retreats
+
+### Step 4 — AdminLayout notification bell
+
+**`src/components/cpanel/AdminLayout.tsx` (348 → 531 lines)** — added `NotificationBell` component:
+
+- Fetches `/api/cpanel/notifications/summary` on mount + **every 60 seconds** (`setInterval`)
+- Red badge count on the bell (top-right corner) — shows total pending count, "99+" cap
+- Animated scale-in when count appears
+- Click bell → animated dropdown panel (`framer-motion` AnimatePresence)
+- Panel content:
+  - Header with "Notifications" + "N new" red pill
+  - Active categories only (count > 0): icon, label, "N pending(s)" text, count pill, chevron → links to relevant admin page
+  - Empty state: green bell + "You're all caught up" message
+  - Loading state: spinner + "Loading..."
+  - Footer: "Go to Dashboard" link
+- Outside-click + Escape key close the panel
+- Categories mapped to lucide icons: Building2 (Tenants), Target (Investors), Handshake (Partners), Briefcase (Careers), Star (Reviews), Bug (Issues), Globe (Domains)
+
+**NEW** `src/app/api/cpanel/notifications/summary/route.ts` (172 lines):
+- `GET /api/cpanel/notifications/summary` → `{success, data:{categories:[{key,label,count,icon,link}], total}}`
+- Aggregates from:
+  - **Tenants**: count where status='trial' OR createdAt >= 24h ago (real Prisma query)
+  - **Domain requests**: count of tenants whose settingsJson has `domainStatus='pending'` (real Prisma query)
+  - **Career applications**: count with status='pending' (from CPanelSetting `career_applications`)
+  - **Issue reports**: count with status='open' or 'in-progress' (from CPanelSetting `reported_issues`)
+  - **Investor / Partner / Review requests**: count with status='pending'/'submitted' (from CPanelSetting; returns 0 if not yet present)
+- Cached for 30s in `appCache`
+
+### Verification
+
+- `bun run lint` → **0 errors, 0 warnings** ✓
+- `curl /api/careers/jobs` → `{success:true, data:[6 jobs]}` ✓
+- `curl /api/cpanel/careers` → `{success:true, data:{jobs:6, applications:N, stats:{...}}}` ✓
+- `curl /api/cpanel/notifications/summary` → `{success:true, data:{total:N, categories:[7]}}` ✓
+- `curl /cpanel_app/careers` → HTTP 200 ✓
+- `curl /cpanel_app/careers/jobs` → HTTP 200 ✓
+- `curl /cpanel_app/careers/review` → HTTP 200 ✓
+- `POST /api/careers/apply` with valid payload → creates application + increments applicant count ✓
+- `PUT /api/cpanel/careers/[id]?type=application` → updates application status ✓
+
+### Files Changed
+
+| File | Lines | Status |
+|---|---|---|
+| `src/lib/careers-store.ts` | 329 | NEW |
+| `src/app/api/cpanel/careers/route.ts` | 158 | NEW |
+| `src/app/api/cpanel/careers/[id]/route.ts` | 172 | NEW |
+| `src/app/api/careers/apply/route.ts` | 154 | NEW (public, no auth) |
+| `src/app/api/careers/jobs/route.ts` | 55 | NEW (public, no auth) |
+| `src/app/api/cpanel/notifications/summary/route.ts` | 172 | NEW |
+| `src/app/cpanel_app/careers/page.tsx` | 94 → 460 | REWRITTEN |
+| `src/app/cpanel_app/careers/jobs/page.tsx` | 49 → 764 | REWRITTEN |
+| `src/app/cpanel_app/careers/review/page.tsx` | 45 → 599 | REWRITTEN |
+| `src/components/oryxos/landing/marketing-pages.tsx` | 4,248 → 4,632 | REWRITTEN (CareersPage section) |
+| `src/components/cpanel/AdminLayout.tsx` | 348 → 531 | UPDATED (NotificationBell) |
+
+### Features Added
+
+1. **Careers storage** — JSON in CPanelSetting (`career_jobs`, `career_applications`), shared across 4 routes via `src/lib/careers-store.ts`
+2. **Auto-seeding** — 6 default jobs + 3 default applications on first access (any endpoint)
+3. **Public apply flow** — `/api/careers/jobs` + `/api/careers/apply` (no auth required)
+4. **Admin CRUD** — GET / POST jobs, PUT/DELETE by id, PUT application status workflow
+5. **Marketing careers page** — split view (list + detail), department filter, search, apply modal with full validation + auto-close
+6. **3 cpanel careers pages** — dashboard, jobs management, application review — all real fetch() with loading/empty states
+7. **Live notification bell** — red badge count + categorized dropdown, auto-refresh every 60s, Escape + outside-click to close
+8. **Cross-cutting aggregation** — `/api/cpanel/notifications/summary` aggregates counts from tenants (Prisma), domain requests (Prisma settingsJson), careers/reported_issues/investor/partner/review requests (CPanelSetting JSON)
+
+### Conventions Followed
+- Office 365 theme (`#0078D4` primary, `#323130` text, `#605E5C` muted, `#EDEBE9` borders, `#107C10` success, `#A4262C` danger, `#FFB900` warning, `#5C2D91` enterprise)
+- 4px border-radius everywhere (`rounded-[4px]`)
+- shadcn/ui patterns, lucide-react icons, framer-motion animations, sonner toasts
+- AdminLayout wrapper on all 3 cpanel careers pages
+- Real `fetch()` calls — zero mock data
+- Public endpoints (`/api/careers/*`) require NO auth
+- All storage via CPanelSetting JSON (no new Prisma models)
+
+### Stage Summary
+
+| Metric | Before | After |
+|---|---|---|
+| cpanel careers pages | 188 lines (mock data) | 1,823 lines (real API-driven) |
+| Careers APIs | 0 | 4 (GET/POST jobs, PUT/DELETE [id], public apply, public jobs list) |
+| Notifications API | 0 | 1 (aggregated summary) |
+| Marketing careers page | 321 lines (basic table + form) | 705 lines (split-view + benefits + apply modal) |
+| AdminLayout Bell | static icon | badge + dropdown panel + 60s auto-refresh |
+| Mock data | all pages | 0 — fully API-driven |
+| Storage | n/a | CPanelSetting JSON (no new Prisma models) |
+
+---
+Task ID: UPGRADE-PHASE-49 (orchestrator verification)
+Agent: orchestrator
+Task: Verify careers system + notification bell build
+
+## Verification Results
+
+### Careers APIs (5 endpoints)
+1. **Public Jobs API** (`/api/careers/jobs`) — returns 6 open jobs ✓
+2. **Public Apply API** (`/api/careers/apply`) — POST creates application + increments applicant count ✓
+3. **Admin Careers API** (`/api/cpanel/careers`) — GET (jobs + applications + stats), POST (create job) ✓
+4. **Admin Careers [id]** (`/api/cpanel/careers/[id]`) — PUT (update job/app status), DELETE ✓
+5. **Notification Summary** (`/api/cpanel/notifications/summary`) — aggregated counts ✓
+
+### cpanel_app Careers Pages (3 pages, all HTTP 200)
+1. **Dashboard** (460 lines) — 4 stat cards, recent jobs table, recent applications list ✓
+2. **Open Jobs** (764 lines) — job table + add/edit dialog + delete confirmation + search/filter ✓
+3. **Review** (599 lines) — application cards + detail modal + status workflow (pending→reviewed→interviewed→hired/rejected) ✓
+
+### Marketing Careers Page
+- Split-view layout: left job list (40%) + right job details (60%) ✓
+- Department filter pills + search ✓
+- Full apply modal: name, email, phone, portfolio, resume URL, cover letter, experience ✓
+- Success state with checkmark + 3s auto-close ✓
+- 6 benefit cards ✓
+
+### Notification Bell (AdminLayout)
+- Red badge with total count ✓
+- Dropdown panel with 7 categories ✓
+- Auto-refresh every 60 seconds ✓
+- Categories: Tenants (3), Investor Requests (0), Partner Requests (0), Career Applications (3), Pending Reviews (0), Open Issues (0), Domain Requests (3) ✓
+- Total notifications: 9 ✓
+- Outside-click + Escape to close ✓
+
+### Lint & Server
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- All 3 cpanel pages: HTTP 200 ✓
+- Server stable at ~2.19 GB RSS ✓
+
+## Files Created/Changed
+- **NEW** `src/lib/careers-store.ts` (329 lines — shared JSON store with seed data)
+- **NEW** `src/app/api/cpanel/careers/route.ts` (158 lines)
+- **NEW** `src/app/api/cpanel/careers/[id]/route.ts` (172 lines)
+- **NEW** `src/app/api/careers/apply/route.ts` (154 lines — public, no auth)
+- **NEW** `src/app/api/careers/jobs/route.ts` (55 lines — public, no auth)
+- **NEW** `src/app/api/cpanel/notifications/summary/route.ts` (172 lines)
+- **REWRITTEN** `src/app/cpanel_app/careers/page.tsx` (94 → 460 lines)
+- **REWRITTEN** `src/app/cpanel_app/careers/jobs/page.tsx` (49 → 764 lines)
+- **REWRITTEN** `src/app/cpanel_app/careers/review/page.tsx` (45 → 599 lines)
+- **EDITED** `src/components/oryxos/landing/marketing-pages.tsx` (CareersPage split-view + apply modal)
+- **EDITED** `src/components/cpanel/AdminLayout.tsx` (NotificationBell with badge + dropdown)

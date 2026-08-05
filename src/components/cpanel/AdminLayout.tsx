@@ -12,6 +12,191 @@ import {
   MessageSquare, Bot, Upload, Image as ImageIcon, Layout,
 } from "lucide-react";
 
+/* ── Notification bell — fetches from /api/cpanel/notifications/summary
+ *    every 60s and shows a red badge + dropdown panel ───────────── */
+interface NotificationCategory {
+  key: string;
+  label: string;
+  count: number;
+  icon: string;
+  link: string;
+}
+interface NotificationSummary {
+  categories: NotificationCategory[];
+  total: number;
+}
+
+const ICON_MAP: Record<
+  string,
+  React.ComponentType<{ className?: string }>
+> = {
+  Building2,
+  Target,
+  Handshake,
+  Briefcase,
+  Star,
+  Bug,
+  Globe,
+};
+
+function NotificationBell() {
+  const [summary, setSummary] = useState<NotificationSummary | null>(null);
+  const [open, setOpen] = useState(false);
+
+  const fetchSummary = useCallback(async () => {
+    try {
+      const res = await fetch("/api/cpanel/notifications/summary");
+      const json = await res.json();
+      if (json.success) {
+        setSummary(json.data);
+      }
+    } catch {
+      // silent fail — don't disrupt the admin UI
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchSummary();
+    const interval = setInterval(fetchSummary, 60_000); // every 60s
+    return () => clearInterval(interval);
+  }, [fetchSummary]);
+
+  // Close on Escape
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [open]);
+
+  const total = summary?.total ?? 0;
+  const categories = summary?.categories ?? [];
+  const activeCategories = categories.filter((c) => c.count > 0);
+
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="p-2 rounded-[4px] hover:bg-[#F3F2F1] dark:hover:bg-white/5 text-[#605E5C] dark:text-white/60 transition-colors relative"
+        aria-label={`Notifications${total > 0 ? ` (${total} unread)` : ""}`}
+      >
+        <Bell className="w-5 h-5" />
+        {total > 0 && (
+          <motion.span
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-[#A4262C] text-white text-[9px] font-bold flex items-center justify-center leading-none"
+          >
+            {total > 99 ? "99+" : total}
+          </motion.span>
+        )}
+      </button>
+
+      <AnimatePresence>
+        {open && (
+          <>
+            {/* invisible backdrop to close on outside click */}
+            <div
+              className="fixed inset-0 z-40"
+              onClick={() => setOpen(false)}
+            />
+            <motion.div
+              initial={{ opacity: 0, y: -8, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.96 }}
+              transition={{ duration: 0.15 }}
+              className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#252423] border border-[#EDEBE9] dark:border-white/10 rounded-[4px] shadow-xl z-50 overflow-hidden"
+            >
+              {/* Header */}
+              <div className="px-4 py-3 border-b border-[#EDEBE9] dark:border-white/10 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Bell className="w-4 h-4 text-[#0078D4]" />
+                  <h3 className="text-[13px] font-bold text-[#323130] dark:text-white uppercase tracking-wider">
+                    Notifications
+                  </h3>
+                </div>
+                {total > 0 && (
+                  <span className="text-[10px] font-bold text-white bg-[#A4262C] px-2 py-0.5 rounded-full">
+                    {total} new
+                  </span>
+                )}
+              </div>
+
+              {/* Body */}
+              <div className="max-h-[360px] overflow-y-auto scrollbar-thin">
+                {!summary ? (
+                  <div className="p-6 text-center">
+                    <div className="w-6 h-6 mx-auto border-2 border-[#0078D4]/30 border-t-[#0078D4] rounded-full animate-spin mb-2" />
+                    <p className="text-[11px] text-[#605E5C] dark:text-white/60">
+                      Loading...
+                    </p>
+                  </div>
+                ) : activeCategories.length === 0 ? (
+                  <div className="p-6 text-center">
+                    <div className="w-10 h-10 mx-auto rounded-full bg-[#107C10]/10 flex items-center justify-center mb-2">
+                      <Bell className="w-5 h-5 text-[#107C10]" />
+                    </div>
+                    <p className="text-sm font-semibold text-[#323130] dark:text-white mb-1">
+                      You&apos;re all caught up
+                    </p>
+                    <p className="text-[11px] text-[#605E5C] dark:text-white/60">
+                      No pending items across your admin center.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#EDEBE9]/50 dark:divide-white/5">
+                    {activeCategories.map((cat) => {
+                      const Icon = ICON_MAP[cat.icon] || Bell;
+                      return (
+                        <Link
+                          key={cat.key}
+                          href={cat.link}
+                          onClick={() => setOpen(false)}
+                          className="flex items-center gap-3 px-4 py-3 hover:bg-[#F3F2F1] dark:hover:bg-white/5 transition-colors group"
+                        >
+                          <div className="w-9 h-9 rounded-[4px] bg-[#0078D4]/10 text-[#0078D4] flex items-center justify-center shrink-0">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-semibold text-[#323130] dark:text-white truncate">
+                              {cat.label}
+                            </p>
+                            <p className="text-[11px] text-[#605E5C] dark:text-white/60">
+                              {cat.count} pending{cat.count === 1 ? "" : "s"}
+                            </p>
+                          </div>
+                          <span className="text-[11px] font-bold text-white bg-[#A4262C] px-2 py-0.5 rounded-full shrink-0">
+                            {cat.count}
+                          </span>
+                          <ChevronDown className="w-3.5 h-3.5 -rotate-90 text-[#605E5C] group-hover:text-[#0078D4] transition-colors shrink-0" />
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-4 py-2.5 border-t border-[#EDEBE9] dark:border-white/10 bg-[#F3F2F1]/50 dark:bg-white/5">
+                <Link
+                  href="/cpanel_app"
+                  onClick={() => setOpen(false)}
+                  className="text-[11px] font-bold text-[#0078D4] hover:text-[#005A9E] uppercase tracking-wider flex items-center justify-center gap-1"
+                >
+                  Go to Dashboard
+                  <ChevronDown className="w-3 h-3 -rotate-90" />
+                </Link>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 interface MenuItem {
   name: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -319,9 +504,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             {renderBreadcrumbs()}
           </div>
           <div className="flex items-center gap-3">
-            <button className="p-2 rounded-[4px] hover:bg-[#F3F2F1] dark:hover:bg-white/5 text-[#605E5C] dark:text-white/60 transition-colors relative">
-              <Bell className="w-5 h-5" />
-            </button>
+            <NotificationBell />
             <button className="p-2 rounded-[4px] hover:bg-[#F3F2F1] dark:hover:bg-white/5 text-[#605E5C] dark:text-white/60 transition-colors">
               <Settings className="w-5 h-5" />
             </button>
