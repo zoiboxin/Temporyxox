@@ -2773,39 +2773,54 @@ function BlogPage() {
             {/* Pagination */}
             {filtered.length > POSTS_PER_PAGE && (
               <div className="mt-12 flex items-center justify-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="rounded-[4px]"
+                <button
                   onClick={() => onPage(currentPage - 1)}
                   disabled={currentPage === 1}
+                  className="h-9 px-3 rounded-[4px] text-sm font-medium transition-colors border border-border bg-background text-muted-foreground hover:border-[#0078D4] hover:text-[#0078D4] disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  <ChevronLeft className="mr-1 h-4 w-4" />
-                  Prev
-                </Button>
-                {Array.from({ length: totalPages }).map((_, i) => (
-                  <button
-                    key={i}
-                    onClick={() => onPage(i + 1)}
-                    className={`h-9 w-9 rounded-[4px] text-sm font-medium transition-colors ${
-                      currentPage === i + 1
-                        ? "bg-[#0078D4] text-white"
-                        : "border border-border bg-background text-muted-foreground hover:border-[#0078D4] hover:text-[#0078D4]"
-                    }`}
-                  >
-                    {i + 1}
-                  </button>
-                ))}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="rounded-[4px]"
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                {(() => {
+                  // Smart pagination with ellipsis: < 1 2 3 ... 7 8 >
+                  const pages: (number | string)[] = [];
+                  if (totalPages <= 7) {
+                    for (let i = 1; i <= totalPages; i++) pages.push(i);
+                  } else {
+                    pages.push(1);
+                    if (currentPage > 3) pages.push("...");
+                    const start = Math.max(2, currentPage - 1);
+                    const end = Math.min(totalPages - 1, currentPage + 1);
+                    for (let i = start; i <= end; i++) pages.push(i);
+                    if (currentPage < totalPages - 2) pages.push("...");
+                    pages.push(totalPages);
+                  }
+                  return pages.map((p, idx) =>
+                    typeof p === "string" ? (
+                      <span key={`ellipsis-${idx}`} className="px-2 text-muted-foreground text-sm">
+                        {p}
+                      </span>
+                    ) : (
+                      <button
+                        key={p}
+                        onClick={() => onPage(p)}
+                        className={`h-9 w-9 rounded-[4px] text-sm font-medium transition-colors ${
+                          currentPage === p
+                            ? "bg-[#0078D4] text-white"
+                            : "border border-border bg-background text-muted-foreground hover:border-[#0078D4] hover:text-[#0078D4]"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    )
+                  );
+                })()}
+                <button
                   onClick={() => onPage(currentPage + 1)}
                   disabled={currentPage === totalPages}
+                  className="h-9 px-3 rounded-[4px] text-sm font-medium transition-colors border border-border bg-background text-muted-foreground hover:border-[#0078D4] hover:text-[#0078D4] disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  Next
-                  <ChevronRight className="ml-1 h-4 w-4" />
-                </Button>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
               </div>
             )}
           </>
