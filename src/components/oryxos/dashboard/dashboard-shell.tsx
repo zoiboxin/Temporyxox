@@ -91,6 +91,14 @@ import { ActivityModule } from "@/components/oryxos/modules/activity-module";
 import { PulseModule } from "@/components/oryxos/modules/pulse-module";
 import { AutomationModule } from "@/components/oryxos/modules/automation-module";
 import { DirectoryModule } from "@/components/oryxos/modules/directory-module";
+import { WorkspaceModule } from "@/components/oryxos/modules/workspace-module";
+import { ExpensesModule } from "@/components/oryxos/modules/expenses-module";
+import { InventoryModule } from "@/components/oryxos/modules/inventory-module";
+import { ProcurementModule } from "@/components/oryxos/modules/procurement-module";
+import { QuickDropModule } from "@/components/oryxos/modules/quickdrop-module";
+import { StickyNotesModule } from "@/components/oryxos/modules/sticky-notes-module";
+import { RightSidebar } from "@/components/oryxos/dashboard/right-sidebar";
+import { QuickDropFloatingPanel } from "@/components/oryxos/modules/quickdrop/quickdrop-floating-panel";
 import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
 import { OnboardingWizard } from "@/components/oryxos/onboarding/onboarding-wizard";
 import { useEnabledModules } from "@/hooks/use-enabled-modules";
@@ -239,6 +247,18 @@ export function DashboardShell() {
         return <AutomationModule />;
       case "directory":
         return <DirectoryModule />;
+      case "workspace":
+        return <WorkspaceModule />;
+      case "expenses":
+        return <ExpensesModule />;
+      case "inventory":
+        return <InventoryModule />;
+      case "procurement":
+        return <ProcurementModule />;
+      case "quickdrop":
+        return <QuickDropModule />;
+      case "sticky-notes":
+        return <StickyNotesModule />;
       case "ai-assistant":
         return <AiAssistantModule />;
       case "settings":
