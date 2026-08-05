@@ -2889,3 +2889,122 @@ Task: Full tenant sign-up process: module selection → persist to tenant → on
 - `sidebarHidden` state hides the aside entirely (cleaner than w-0 overflow-hidden transition).
 - Right sidebar wrapped in `relative` div so its absolute drop-zone overlay works correctly.
 - All 33 MODULE_PRIMARY_ACTION entries ensure every module has a meaningful toolbar action.
+
+---
+
+## REBUILD-STEP4 — Lost Microservices Rebuild (2026-08-05)
+
+**Task:** Recreate 5 lost OryxOS microservices (assets, procurement, inventory, vendor, expense) following the exact pattern of `mini-services/hr-service/index.ts` (Bun HTTP server, `bun:sqlite`, `x-tenant-id` header, `/health` endpoint, JSON responses, CORS headers, polyglot contract comment). Update `src/lib/api-gateway.ts` with new ports and create all Next.js proxy route files.
+
+### Files Created (5 microservices, 38 proxy routes, 1 lib update = 44 files)
+
+**1. `mini-services/assets-service/`** (port 3015, `assets.db`)
+- `package.json` + `index.ts` (~470 lines)
+- Tables: assets, asset_categories, asset_maintenance, asset_locations (4 tables, 8 indexes)
+- Endpoints: GET/POST `/api/assets`, GET/PUT/DELETE `/api/assets/:id`, GET/POST `/api/categories` + `:id`, GET/POST `/api/locations` + `:id`, GET/POST `/api/maintenance` + `:id`, GET `/api/dashboard`, GET `/health`
+- Seed: 15 assets (MacBook, Dell XPS, Aeron chair, Toyota Camry, iPhone, iPad, Epson projector, Polycom video bar, Nissan Patrol, etc.), 5 categories (IT/Office Furniture/Vehicles/AV/Mobile), 4 locations (HQ Doha, Dubai, Riyadh, Warehouse), 6 maintenance records
+- Dashboard returns: totalAssets, status breakdown (in-use/in-storage/maintenance/retired), totalCurrentValue, totalPurchaseValue, depreciation, pendingMaintenance, byCategory, byCondition
+
+**2. `mini-services/procurement-service/`** (port 3016, `procurement.db`)
+- `package.json` + `index.ts` (~530 lines)
+- Tables: procurement_requests, suppliers, purchase_orders, po_items, goods_receipts (5 tables)
+- Endpoints: GET/POST `/api/requests` + `:id` (GET/PUT/DELETE), GET/POST `/api/suppliers` + `:id`, GET/POST `/api/purchase-orders` + `:id` (GET/PUT — no DELETE per spec), GET/POST `/api/goods-receipts`, GET `/api/dashboard`, GET `/health`
+- Auto-calc PO totals from items (subtotal/taxAmount/total) — reuses `computeTotals` helper
+- POs include nested `items[]` and `goodsReceipts[]` on GET single
+- Seed: 12 PRs (laptops, AWS credits, marketing brochures, fleet service, etc.), 8 suppliers (TechSource, CloudPro, Office World, Gulf Logistics, etc.), 6 POs (with line items), 4 goods receipts
+
+**3. `mini-services/inventory-service/`** (port 3017, `inventory.db`)
+- `package.json` + `index.ts` (~580 lines)
+- Tables: products, warehouses, categories, inventory_stocks, stock_movements (5 tables)
+- Endpoints: GET/POST `/api/products` + `:id`, GET/POST `/api/warehouses` + `:id`, GET/POST `/api/categories` + `:id`, GET/POST `/api/movements`, GET/POST `/api/stocks`, GET `/api/dashboard`, GET `/health`
+- `applyMovement()` helper auto-creates stock record if missing + adjusts quantity + records movement with `balanceAfter`
+- Movement types: in/out/transfer/adjust
+- Seed: 15 products (electronics, apparel, office, home, tools, beauty), 4 warehouses (Doha central, Dubai, Riyadh, Returns), 6 categories, 20 stock records, 10 movements
+- Dashboard returns: totalProducts, totalStockValue (computed from stock × costPrice), totalUnits, lowStockItems (where qty ≤ reorderLevel), byWarehouse, byCategory, recentMovements
+
+**4. `mini-services/vendor-service/`** (port 3018, `vendors.db`)
+- `package.json` + `index.ts` (~660 lines)
+- Tables: vendors, vendor_contacts, vendor_contracts, vendor_compliance, vendor_payments, vendor_performance, vendor_categories (7 tables)
+- Endpoints: GET/POST `/api/vendors` + `:id` (GET/PUT/DELETE), GET/POST `/api/contacts` + `:id`, GET/POST `/api/contracts` + `:id`, GET/POST `/api/compliance` + `:id`, GET/POST `/api/payments` + `:id`, GET/POST `/api/performance` (no [id] route per spec), GET/POST `/api/categories`, GET `/api/dashboard`, GET `/health`
+- GET single vendor returns nested contacts/contracts/compliance/payments/performance
+- Seed: 10 vendors (TechSource, CloudPro, Office World, Gulf Logistics, Al Rashid Legal, Furniture Haus, AutoPro, Qatar Industrial, SecureNet, PixelPrint), 12 contacts, 6 contracts, 8 compliance items (ISO 9001, ISO 27001, SOC 2, etc.), 10 payments, 6 performance records, 5 categories
+
+**5. `mini-services/expense-service/`** (port 3019, `expenses.db`)
+- `package.json` + `index.ts` (~640 lines)
+- Tables: expenses, expense_budgets, expense_recurring, expense_approvals, expense_attachments, expense_categories (6 tables)
+- Endpoints: GET/POST `/api/expenses` + `:id`, GET/POST `/api/budgets` + `:id`, GET/POST `/api/recurring` + `:id`, GET/POST `/api/approvals` + `:id`, GET/POST `/api/attachments` + `:id` (no PUT per spec — DELETE only), GET/POST `/api/categories`, GET `/api/dashboard`, GET `/health`
+- Approval cascade: PUT `/api/approvals/:id` with status=approved/rejected updates parent expense status + recalcs budget spent
+- `recalcBudgetSpent()` helper aggregates approved expenses by categoryId/department
+- Budgets return computed `remaining` and `utilization` percentage
+- Seed: 15 expenses (Dubai visit, JetBrains, LinkedIn ads, Figma, AWS RI, etc.), 5 budgets (with computed spent via recalc), 4 recurring (AWS monthly, Figma yearly, legal retainer, office cleaning), 6 approvals (all pending), 8 attachments (PDFs + JPGs with size), 8 categories (Travel/Software/Office/Marketing/Meals/Equipment/Services/Training)
+
+### Files Updated
+
+**`src/lib/api-gateway.ts`**
+- Added 5 entries to `SERVICE_PORTS`: `assets: 3015, procurement: 3016, inventory: 3017, vendor: 3018, expense: 3019`
+- Updated doc comment listing all 12 microservice ports (HR/CRM/ERP/Projects/Finance/Assets/Procurement/Inventory/Vendor/Expense/Notification/Messaging)
+
+### Proxy Route Files Created (38 files total)
+
+All follow the pattern from `src/app/api/fin/invoices/route.ts`:
+
+**Collection routes** (9 files): `assets/route.ts`, `procurement/requests/route.ts`, `procurement/suppliers/route.ts`, `procurement/purchase-orders/route.ts`, `procurement/goods-receipts/route.ts`, `inventory/products/route.ts`, `inventory/warehouses/route.ts`, `inventory/categories/route.ts`, `inventory/movements/route.ts`, `inventory/stocks/route.ts`, `vendors/route.ts`, `vendors/contacts/route.ts`, `vendors/contracts/route.ts`, `vendors/compliance/route.ts`, `vendors/payments/route.ts`, `vendors/performance/route.ts`, `vendors/categories/route.ts`, `expenses/route.ts`, `expenses/budgets/route.ts`, `expenses/recurring/route.ts`, `expenses/approvals/route.ts`, `expenses/attachments/route.ts`, `expenses/categories/route.ts` — each exports `GET` + `POST` calling `proxyRequest(service, "/api/path", req)`.
+
+**`[id]` routes** (22 files): Each exports `GET` + `PUT` + `DELETE` (or just `GET` + `DELETE` for `expenses/attachments/[id]`) using the `params: Promise<{ id: string }>` signature per Next.js 16 convention. All `await params` to extract `id`, then call `proxyRequest(service, \`/api/path/${id}\`, req)`.
+
+**Dashboard routes** (5 files): `assets/dashboard/route.ts`, `procurement/dashboard/route.ts`, `inventory/dashboard/route.ts`, `vendors/dashboard/route.ts`, `expenses/dashboard/route.ts` — each exports only `GET`.
+
+### Implementation Patterns (matched hr-service exactly)
+
+Each microservice `index.ts` follows the same skeleton:
+1. **Polyglot contract comment** at top — documents every route, method, and path
+2. `import { createServer } from "http"` + `import { Database } from "bun:sqlite"`
+3. `PORT` + `DB_PATH` constants
+4. `db.exec("PRAGMA journal_mode = WAL")` + `PRAGMA foreign_keys = ON`
+5. `CREATE TABLE IF NOT EXISTS` for all tables with `id TEXT PRIMARY KEY, tenantId TEXT NOT NULL, createdAt TEXT DEFAULT (datetime('now'))` columns
+6. `CREATE INDEX IF NOT EXISTS` for tenantId + foreign-key columns
+7. Helper functions: `corsHeaders()`, `json()`, `getId()`, `parseBody()`, `getTenantId()`, `buildUpdateQuery()` (partial-update builder), `sendResponse()`
+8. `seedIfEmpty()` — checks count, seeds if 0, logs seed count
+9. `createServer(async (req, res) => { ... })` with:
+   - OPTIONS preflight → 204 with CORS headers
+   - GET `/health` → `{ status, service, port, uptime }`
+   - Try/catch wrapping all routes; 404 fallback; 500 error handler
+10. `server.listen(PORT, ...)` with startup log
+11. `process.on("SIGTERM"/"SIGINT", ...)` graceful shutdown (close server + db + exit)
+
+### Verification
+
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- Direct microservice tests via curl (all HTTP 200):
+  - Assets: 15 items, 5 cats, 4 locs, 6 maintenance, dashboard with byCategory/byCondition ✓
+  - Procurement: 12 PRs, 8 suppliers, 6 POs, 4 GRNs, dashboard with topSuppliers ✓
+  - Inventory: 15 products, 4 warehouses, 6 cats, 20 stocks, 10 movements, dashboard with lowStockItems ✓
+  - Vendor: 10 vendors, 12 contacts, 6 contracts, 8 compliance, 10 payments, 6 performance, 5 cats, dashboard with byCategory/topVendors/paymentStatusBreakdown ✓
+  - Expense: 15 expenses, 5 budgets (with computed remaining/utilization), 4 recurring, 6 approvals, 8 attachments, 8 cats, dashboard with byStatus/byCategory/byDepartment ✓
+- CRUD operations verified:
+  - POST `/api/assets` → 201 with new asset
+  - PUT `/api/assets/:id` → partial update with `updatedAt = datetime('now')`
+  - DELETE `/api/assets/:id` → `{ ok: true }`
+  - POST `/api/inventory/movements` (type=in, qty=10) → stock quantity auto-increments from 580 → 590, movement recorded with `balanceAfter: 590`
+  - PUT `/api/expenses/approvals/:id` (status=approved) → parent expense status flips from `pending` → `approved`, budget spent recalculated
+
+### Service Architecture (12 microservices total)
+
+```
+Port  Service              Database
+────────────────────────────────────
+3001  notification         (in-memory)
+3003  messaging            (in-memory)
+3010  hr                   hr.db
+3011  crm                  crm.db
+3012  erp                  erp.db
+3013  projects             projects.db
+3014  finance              finance.db
+3015  assets        NEW    assets.db
+3016  procurement   NEW    procurement.db
+3017  inventory     NEW    inventory.db
+3018  vendor        NEW    vendors.db
+3019  expense       NEW    expenses.db
+```
+
+All 5 new services are currently running and listening on their assigned ports (verified via `ss -tlnp`).

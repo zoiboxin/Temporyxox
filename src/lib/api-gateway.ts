@@ -13,6 +13,11 @@
  *   ERP:         3012
  *   Projects:    3013
  *   Finance:     3014
+ *   Assets:      3015
+ *   Procurement: 3016
+ *   Inventory:   3017
+ *   Vendor:      3018
+ *   Expense:     3019
  *   Notification: 3001
  *   Messaging:   3003
  */
@@ -23,6 +28,11 @@ export const SERVICE_PORTS = {
   erp: 3012,
   projects: 3013,
   finance: 3014,
+  assets: 3015,
+  procurement: 3016,
+  inventory: 3017,
+  vendor: 3018,
+  expense: 3019,
   notification: 3001,
   messaging: 3003,
 } as const;
