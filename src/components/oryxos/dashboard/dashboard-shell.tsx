@@ -1,15 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useState, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { useAppStore } from "@/stores/app-store";
 import { api } from "@/lib/api-client";
 import { OryxLogo } from "@/components/oryxos/shared/oryx-logo";
 import { Icon } from "@/components/oryxos/shared/icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,7 +40,15 @@ import {
   Sheet,
   SheetContent,
   SheetTrigger,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
 } from "@/components/ui/sheet";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Tooltip,
   TooltipContent,
@@ -34,46 +60,11 @@ import {
   OFFICE_ACCENTS,
   PLAN_LABELS,
 } from "@/lib/modules";
-import {
-  LayoutDashboard,
-  Users,
-  Contact,
-  Package,
-  KanbanSquare,
-  MessagesSquare,
-  Sparkles,
-  Settings,
-  Search,
-  Bell,
-  Menu,
-  PanelLeftClose,
-  PanelLeft,
-  LogOut,
-  User as UserIcon,
-  UserPlus,
-  Building2,
-  Moon,
-  Sun,
-  HelpCircle,
-  ChevronDown,
-  Command,
-  Shield,
-  Crown,
-  Plus,
-  Zap,
-  Filter,
-  MoreHorizontal,
-  RefreshCw,
-  Download,
-  Hash,
-  FileText,
-  Target,
-  Workflow,
-  Gauge,
-  Save,
-} from "lucide-react";
+import { useEnabledModules } from "@/hooks/use-enabled-modules";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
+
+// ── Module imports (all 33 modules) ──────────────────────────
 import { OverviewModule } from "@/components/oryxos/modules/overview-module";
 import { HrModule } from "@/components/oryxos/modules/hr-module";
 import { CrmModule } from "@/components/oryxos/modules/crm-module";
@@ -97,13 +88,100 @@ import { InventoryModule } from "@/components/oryxos/modules/inventory-module";
 import { ProcurementModule } from "@/components/oryxos/modules/procurement-module";
 import { QuickDropModule } from "@/components/oryxos/modules/quickdrop-module";
 import { StickyNotesModule } from "@/components/oryxos/modules/sticky-notes-module";
+import { TasksModule } from "@/components/oryxos/modules/tasks-module";
+import { DocumentsModule } from "@/components/oryxos/modules/documents-module";
+import { AssetsModule } from "@/components/oryxos/modules/assets-module";
+import { SecurityCenterModule } from "@/components/oryxos/modules/security-center-module";
+import { ContactsModule } from "@/components/oryxos/modules/contacts-module";
+import { VisitorsModule } from "@/components/oryxos/modules/visitors-module";
+import { FormsModule } from "@/components/oryxos/modules/forms-module";
+import { SalesModule } from "@/components/oryxos/modules/sales-module";
+import { VendorManagementModule } from "@/components/oryxos/modules/vendor-management-module";
+import { ProfileModule } from "@/components/oryxos/modules/profile-module";
+
+// ── Dashboard chrome imports ────────────────────────────────
 import { RightSidebar } from "@/components/oryxos/dashboard/right-sidebar";
 import { QuickDropFloatingPanel } from "@/components/oryxos/modules/quickdrop/quickdrop-floating-panel";
 import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
 import { OnboardingWizard } from "@/components/oryxos/onboarding/onboarding-wizard";
-import { useEnabledModules } from "@/hooks/use-enabled-modules";
-import { Wallet, CalendarDays, BarChart3, BookOpen, Activity } from "lucide-react";
 
+// ── Lucide icons ────────────────────────────────────────────
+import {
+  LayoutDashboard,
+  Users,
+  Contact,
+  Package,
+  KanbanSquare,
+  MessagesSquare,
+  Sparkles,
+  Settings,
+  Search,
+  Bell,
+  Menu,
+  PanelLeftClose,
+  PanelLeft,
+  PanelLeftOpen,
+  LogOut,
+  User as UserIcon,
+  UserPlus,
+  Building2,
+  Moon,
+  Sun,
+  HelpCircle,
+  ChevronDown,
+  ChevronRight,
+  Command,
+  Shield,
+  Crown,
+  Plus,
+  Zap,
+  Filter,
+  MoreHorizontal,
+  RefreshCw,
+  Download,
+  Hash,
+  FileText,
+  Target,
+  Workflow,
+  Gauge,
+  Save,
+  Bug,
+  Paperclip,
+  Send,
+  Wallet,
+  CalendarDays,
+  BarChart3,
+  BookOpen,
+  Activity,
+  Layers,
+  CheckSquare,
+  Boxes,
+  ShieldCheck,
+  UserCheck,
+  FileInput,
+  ShoppingCart,
+  Truck,
+  Receipt,
+  UserCircle,
+  StickyNote,
+  Server,
+  Database,
+  Palette,
+  Image as ImageIcon,
+  Camera,
+  CircleDot,
+  ExternalLink,
+  Briefcase,
+  BellOff,
+  KeyRound,
+  Mail,
+  IdCard,
+  AlertTriangle,
+} from "lucide-react";
+
+// ============================================================
+// ICON MAP — map module.icon string → lucide component
+// ============================================================
 const ICON_MAP: Record<string, any> = {
   LayoutDashboard,
   Users,
@@ -120,9 +198,25 @@ const ICON_MAP: Record<string, any> = {
   Activity,
   Gauge,
   Workflow,
+  Layers,
+  CheckSquare,
+  FileText,
+  Shield,
+  UserCheck,
+  FileInput,
+  ShoppingCart,
+  Truck,
+  Receipt,
+  Boxes,
+  UserCircle,
+  Zap,
+  StickyNote,
+  Settings,
 };
 
-// ── Dock quick-access modules (leftmost 48px vertical strip) ──
+// ============================================================
+// DOCK_QUICK_MODULES — left dock quick-access icons
+// ============================================================
 const DOCK_QUICK_MODULES = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, color: "#0078D4" },
   { id: "collaboration", label: "Collaboration", icon: MessagesSquare, color: "#6264A7" },
@@ -130,14 +224,162 @@ const DOCK_QUICK_MODULES = [
   { id: "calendar", label: "Calendar", icon: CalendarDays, color: "#0078D4" },
   { id: "ai-assistant", label: "AI Assistant", icon: Sparkles, color: "#0078D4" },
   { id: "reports", label: "Reports", icon: BarChart3, color: "#008575" },
+  { id: "quickdrop", label: "QuickDrop", icon: Zap, color: "#10B981" },
+  { id: "sticky-notes", label: "Sticky Notes", icon: StickyNote, color: "#eab308" },
 ] as const;
 
-// ── Module toolbar: primary context action per module ──
-const MODULE_PRIMARY_ACTION: Record<
-  string,
-  { label: string; icon: any; color: string }
-> = {
+// ============================================================
+// MODULE_GROUPS — sidebar grouping (5 groups)
+// ============================================================
+const MODULE_GROUPS: { label: string; moduleIds: string[] }[] = [
+  { label: "Workspace", moduleIds: ["workspace"] },
+  { label: "Modules", moduleIds: ["overview", "hr", "crm", "erp", "projects", "finance"] },
+  { label: "Business", moduleIds: ["inventory", "assets", "procurement", "sales", "vendor-management", "expenses", "contacts", "visitors", "forms"] },
+  { label: "Productivity", moduleIds: ["collaboration", "calendar", "tasks", "documents", "quickdrop", "sticky-notes"] },
+  { label: "Insights & Tools", moduleIds: ["reports", "goals", "knowledge", "activity", "pulse", "automation", "directory", "ai-assistant", "security-center", "profile", "settings"] },
+];
+
+// ============================================================
+// SUB_ITEMS — inline submenu definitions for each module
+// ============================================================
+type SubItem = { id: string; label: string };
+
+const WORKSPACE_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "conversations", label: "Conversations" },
+  { id: "documents", label: "Documents" },
+  { id: "workflow", label: "Workflow" },
+  { id: "settings", label: "Settings" },
+];
+
+const HRM_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "employees", label: "Employees" },
+  { id: "attendance", label: "Attendance" },
+  { id: "leave", label: "Leave" },
+  { id: "payroll", label: "Payroll" },
+  { id: "performance", label: "Performance" },
+  { id: "documents", label: "Documents" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const CRM_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "contacts", label: "Contacts" },
+  { id: "leads", label: "Leads" },
+  { id: "deals", label: "Deals" },
+  { id: "activities", label: "Activities" },
+  { id: "quotations", label: "Quotations" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const ERP_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "products", label: "Products" },
+  { id: "inventory", label: "Inventory" },
+  { id: "orders", label: "Orders" },
+  { id: "suppliers", label: "Suppliers" },
+  { id: "warehouses", label: "Warehouses" },
+  { id: "categories", label: "Categories" },
+  { id: "movements", label: "Movements" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const PROJECTS_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "list", label: "List" },
+  { id: "board", label: "Board" },
+  { id: "tasks", label: "Tasks" },
+  { id: "milestones", label: "Milestones" },
+  { id: "timeline", label: "Timeline" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const FINANCE_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "invoices", label: "Invoices" },
+  { id: "expenses", label: "Expenses" },
+  { id: "transactions", label: "Transactions" },
+  { id: "payments", label: "Payments" },
+  { id: "recurring", label: "Recurring" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const ASSETS_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "assets", label: "Assets" },
+  { id: "categories", label: "Categories" },
+  { id: "maintenance", label: "Maintenance" },
+  { id: "locations", label: "Locations" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const PROCUREMENT_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "requests", label: "Requests" },
+  { id: "suppliers", label: "Suppliers" },
+  { id: "purchase-orders", label: "Purchase Orders" },
+  { id: "goods-receipts", label: "Goods Receipts" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const INVENTORY_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "products", label: "Products" },
+  { id: "movements", label: "Movements" },
+  { id: "warehouses", label: "Warehouses" },
+  { id: "categories", label: "Categories" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const VENDOR_MANAGEMENT_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "directory", label: "Directory" },
+  { id: "contacts", label: "Contacts" },
+  { id: "contracts", label: "Contracts" },
+  { id: "compliance", label: "Compliance" },
+  { id: "payments", label: "Payments" },
+  { id: "performance", label: "Performance" },
+  { id: "documents", label: "Documents" },
+  { id: "reports", label: "Reports" },
+  { id: "settings", label: "Settings" },
+];
+
+const EXPENSES_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "expenses", label: "Expenses" },
+  { id: "approvals", label: "Approvals" },
+  { id: "recurring", label: "Recurring" },
+  { id: "budgets", label: "Budgets" },
+  { id: "reports", label: "Reports" },
+  { id: "attachments", label: "Attachments" },
+  { id: "settings", label: "Settings" },
+];
+
+const SETTINGS_SUB_ITEMS: SubItem[] = [
+  { id: "system", label: "System" },
+  { id: "configuration", label: "Configuration" },
+  { id: "users", label: "Users" },
+  { id: "roles", label: "Roles" },
+  { id: "appearance", label: "Appearance" },
+  { id: "backup", label: "Backup" },
+  { id: "upgrade", label: "Upgrade" },
+];
+
+// ============================================================
+// MODULE_PRIMARY_ACTION — toolbar primary action per module
+// ============================================================
+const MODULE_PRIMARY_ACTION: Record<string, { label: string; icon: any; color: string }> = {
   overview: { label: "Refresh", icon: RefreshCw, color: "#0078D4" },
+  workspace: { label: "New Item", icon: Plus, color: "#6264A7" },
   hr: { label: "Add Employee", icon: UserPlus, color: "#107C10" },
   crm: { label: "New Lead", icon: UserPlus, color: "#0078D4" },
   erp: { label: "New Product", icon: Package, color: "#D83B01" },
@@ -154,8 +396,49 @@ const MODULE_PRIMARY_ACTION: Record<
   directory: { label: "Add Member", icon: UserPlus, color: "#107C10" },
   "ai-assistant": { label: "New Chat", icon: Plus, color: "#0078D4" },
   settings: { label: "Save Changes", icon: Save, color: "#0078D4" },
+  tasks: { label: "New Task", icon: CheckSquare, color: "#107C10" },
+  documents: { label: "Upload", icon: FileText, color: "#0078D4" },
+  assets: { label: "New Asset", icon: Package, color: "#D83B01" },
+  "security-center": { label: "Scan Now", icon: ShieldCheck, color: "#5C2D91" },
+  contacts: { label: "New Contact", icon: UserPlus, color: "#0078D4" },
+  visitors: { label: "Check In", icon: UserCheck, color: "#107C10" },
+  forms: { label: "New Form", icon: FileInput, color: "#5C2D91" },
+  sales: { label: "New Order", icon: ShoppingCart, color: "#107C10" },
+  "vendor-management": { label: "New Vendor", icon: Truck, color: "#D83B01" },
+  expenses: { label: "New Expense", icon: Receipt, color: "#D83B01" },
+  inventory: { label: "New Item", icon: Boxes, color: "#D83B01" },
+  procurement: { label: "New Request", icon: ShoppingCart, color: "#008575" },
+  profile: { label: "Edit Profile", icon: UserIcon, color: "#0078D4" },
+  quickdrop: { label: "New Drop", icon: Zap, color: "#10B981" },
+  "sticky-notes": { label: "New Note", icon: StickyNote, color: "#eab308" },
 };
 
+// ============================================================
+// DOCK_SETTINGS_PAGES — 7 sub-pages for settings popover
+// ============================================================
+const DOCK_SETTINGS_PAGES: { id: string; label: string; icon: any }[] = [
+  { id: "system", label: "System", icon: Server },
+  { id: "configuration", label: "Configuration", icon: Settings },
+  { id: "users", label: "Users", icon: Users },
+  { id: "roles", label: "Roles", icon: Shield },
+  { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "backup", label: "Backup", icon: Database },
+  { id: "upgrade", label: "Upgrade", icon: Crown },
+];
+
+// ============================================================
+// USER_STATUS_OPTIONS — for user panel sheet
+// ============================================================
+const USER_STATUS_OPTIONS: { id: string; label: string; color: string }[] = [
+  { id: "active", label: "Active", color: "#107C10" },
+  { id: "away", label: "Away", color: "#FFB900" },
+  { id: "busy", label: "Do Not Disturb", color: "#A4262C" },
+  { id: "offline", label: "Appear Offline", color: "#605E5C" },
+];
+
+// ============================================================
+// Main DashboardShell component
+// ============================================================
 export function DashboardShell() {
   const {
     user,
@@ -163,16 +446,23 @@ export function DashboardShell() {
     setModule,
     navigate,
     sidebarCollapsed,
+    sidebarHidden,
     toggleSidebar,
     setUser,
     commandOpen,
     setCommandOpen,
   } = useAppStore();
   const { theme, setTheme } = useTheme();
+  const { isModuleEnabled } = useEnabledModules();
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [userPanelOpen, setUserPanelOpen] = useState(false);
+  const [settingsPopoverOpen, setSettingsPopoverOpen] = useState(false);
 
   // Show onboarding wizard for new users (not yet onboarded)
   useEffect(() => {
@@ -212,9 +502,10 @@ export function DashboardShell() {
     toast.success("Signed out successfully");
   };
 
-  const { isModuleEnabled } = useEnabledModules();
+  // Filter navItems by enabled modules
   const navItems = MODULES.filter((m) => isModuleEnabled(m.id));
 
+  // ── Render the active module ──
   const renderModule = () => {
     switch (module) {
       case "overview":
@@ -263,6 +554,26 @@ export function DashboardShell() {
         return <AiAssistantModule />;
       case "settings":
         return <SettingsModule />;
+      case "tasks":
+        return <TasksModule />;
+      case "documents":
+        return <DocumentsModule />;
+      case "assets":
+        return <AssetsModule />;
+      case "security-center":
+        return <SecurityCenterModule />;
+      case "contacts":
+        return <ContactsModule />;
+      case "visitors":
+        return <VisitorsModule />;
+      case "forms":
+        return <FormsModule />;
+      case "sales":
+        return <SalesModule />;
+      case "vendor-management":
+        return <VendorManagementModule />;
+      case "profile":
+        return <ProfileModule />;
       default:
         return <OverviewModule />;
     }
@@ -278,10 +589,10 @@ export function DashboardShell() {
     .toUpperCase();
 
   const companyName = user?.tenantName || "OryxOS Workspace";
+  const companySlug = user?.tenantSlug || "oryxos";
   const primaryAction = MODULE_PRIMARY_ACTION[module] || MODULE_PRIMARY_ACTION.overview;
 
   const handlePrimaryAction = () => {
-    // Dispatch a custom event so individual modules can react if they wish.
     if (typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent("oryxos:toolbar-action", { detail: { module, action: "primary" } })
@@ -292,12 +603,32 @@ export function DashboardShell() {
     });
   };
 
+  // Compute sidebar width class based on 3-state
+  const sidebarWidthClass = sidebarHidden
+    ? "w-0 overflow-hidden"
+    : sidebarCollapsed
+      ? "w-16"
+      : "w-60";
+
+  // Toggle button icon based on state
+  const ToggleIcon = sidebarHidden
+    ? PanelLeftOpen
+    : sidebarCollapsed
+      ? PanelLeft
+      : PanelLeftClose;
+
+  const toggleTitle = sidebarHidden
+    ? "Show sidebar"
+    : sidebarCollapsed
+      ? "Expand sidebar"
+      : "Collapse sidebar";
+
   return (
     <div className="flex h-screen overflow-hidden bg-background">
-      {/* ─── Dock Panel (48px wide, leftmost) ─── */}
+      {/* ─── Left Dock Panel (48px wide) ─── */}
       <TooltipProvider delayDuration={200}>
         <div className="w-[48px] hidden lg:flex flex-col items-center border-r border-border bg-muted/30 shrink-0 z-40">
-          {/* App icon at top */}
+          {/* App logo at top */}
           <div className="h-12 flex items-center justify-center border-b border-border w-full">
             <motion.button
               onClick={() => setModule("overview" as any)}
@@ -353,31 +684,84 @@ export function DashboardShell() {
             })}
           </div>
 
-          {/* Bottom: Settings + Logout */}
+          {/* Bottom: Settings popover + Report Issue + Logout */}
           <div className="flex flex-col items-center gap-1 py-2 border-t border-border w-full">
+            {/* Settings gear → floating popover with 7 sub-pages */}
+            <Popover open={settingsPopoverOpen} onOpenChange={setSettingsPopoverOpen}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <motion.button
+                      whileHover={{ scale: 1.1 }}
+                      whileTap={{ scale: 0.9 }}
+                      className={`w-9 h-9 rounded-[4px] flex items-center justify-center transition-colors ${
+                        module === "settings"
+                          ? "bg-primary/15 text-primary"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      <Settings className="size-[18px]" />
+                    </motion.button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent side="right" className="rounded-[4px] text-xs">
+                  Settings
+                </TooltipContent>
+              </Tooltip>
+              <PopoverContent side="right" align="end" className="w-56 p-2 rounded-[4px]">
+                <div className="px-2 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Settings
+                </div>
+                <div className="space-y-0.5">
+                  {DOCK_SETTINGS_PAGES.map((p) => {
+                    const PI = p.icon;
+                    const active = module === "settings" && (useAppStore.getState() as any).settingsSubTab === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() => {
+                          setModule("settings" as any);
+                          (useAppStore.getState() as any).setSettingsSubTab(p.id);
+                          setSettingsPopoverOpen(false);
+                        }}
+                        className={`flex w-full items-center gap-2.5 rounded-[4px] px-2 py-1.5 text-xs font-medium transition-colors ${
+                          active
+                            ? "bg-primary/10 text-[#0078D4]"
+                            : "text-foreground hover:bg-accent"
+                        }`}
+                      >
+                        <PI className="size-3.5 shrink-0" />
+                        {p.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            {/* Report Issue (Bug icon, amber) */}
             <Tooltip>
               <TooltipTrigger asChild>
                 <motion.button
-                  onClick={() => setModule("settings" as any)}
+                  onClick={() => setReportOpen(true)}
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
-                  className={`w-9 h-9 rounded-[4px] flex items-center justify-center transition-colors ${
-                    module === "settings"
-                      ? "bg-primary/15 text-primary"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
+                  className="w-9 h-9 rounded-[4px] flex items-center justify-center transition-colors text-[#D83B01] hover:bg-[#D83B01]/10"
+                  title="Report an issue"
                 >
-                  <Settings className="size-[18px]" />
+                  <Bug className="size-[18px]" />
                 </motion.button>
               </TooltipTrigger>
               <TooltipContent side="right" className="rounded-[4px] text-xs">
-                Settings
+                Report an issue
               </TooltipContent>
             </Tooltip>
+
+            {/* Logout (red) */}
             <Tooltip>
               <TooltipTrigger asChild>
                 <motion.button
-                  onClick={handleLogout}
+                  onClick={() => setLogoutOpen(true)}
                   whileHover={{ scale: 1.1 }}
                   whileTap={{ scale: 0.9 }}
                   className="w-9 h-9 rounded-[4px] flex items-center justify-center transition-colors text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
@@ -393,11 +777,11 @@ export function DashboardShell() {
         </div>
       </TooltipProvider>
 
-      {/* ─── Right of dock: topbar + toolbar + sidebar + main ─── */}
+      {/* ─── Center column: topbar + toolbar + sidebar + main ─── */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* ===== Topbar (48px high) ===== */}
         <header className="flex items-center justify-between h-12 px-3 sm:px-4 border-b border-border bg-background shrink-0 z-20 gap-2">
-          {/* Left: mobile menu + App name + company name */}
+          {/* Left: mobile menu + App name + company name (clickable) */}
           <div className="flex items-center gap-3 min-w-0">
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
@@ -432,12 +816,20 @@ export function DashboardShell() {
               ORYX<span className="text-[#0f79ea]">OS</span>
             </span>
             <div className="hidden sm:block h-4 w-px bg-border" />
-            <span className="hidden sm:block text-xs font-medium text-muted-foreground truncate max-w-[180px] md:max-w-[240px]">
-              {companyName}
-            </span>
+            <a
+              href={`/company/${companySlug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hidden sm:flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors truncate max-w-[180px] md:max-w-[240px]"
+              title={`Open ${companyName} public page`}
+            >
+              <Building2 className="size-3 shrink-0" />
+              <span className="truncate">{companyName}</span>
+              <ExternalLink className="size-3 shrink-0 opacity-50" />
+            </a>
           </div>
 
-          {/* Right: Search trigger, Notifications, Theme, Help, User avatar */}
+          {/* Right: Search, Notifications, Theme, User avatar */}
           <div className="flex items-center gap-1 md:gap-2">
             {/* Search / Command Palette trigger (desktop) */}
             <button
@@ -661,9 +1053,17 @@ export function DashboardShell() {
                   </div>
                 </div>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="rounded-[4px]" onClick={() => setModule("settings" as any)}>
+                <DropdownMenuItem className="rounded-[4px]" onClick={() => setUserPanelOpen(true)}>
                   <UserIcon className="mr-2 h-4 w-4" />
-                  Profile & settings
+                  My Account
+                </DropdownMenuItem>
+                <DropdownMenuItem className="rounded-[4px]" onClick={() => setModule("profile" as any)}>
+                  <IdCard className="mr-2 h-4 w-4" />
+                  My Profile
+                </DropdownMenuItem>
+                <DropdownMenuItem className="rounded-[4px]" onClick={() => setModule("settings" as any)}>
+                  <Settings className="mr-2 h-4 w-4" />
+                  Settings
                 </DropdownMenuItem>
                 <DropdownMenuItem className="rounded-[4px]" onClick={() => navigate("cpanel")}>
                   <Shield className="mr-2 h-4 w-4" />
@@ -671,16 +1071,16 @@ export function DashboardShell() {
                 </DropdownMenuItem>
                 <DropdownMenuItem className="rounded-[4px]" onClick={() => toast.info("Billing portal coming soon")}>
                   <Crown className="mr-2 h-4 w-4" />
-                  Billing & plans
+                  Subscription
                 </DropdownMenuItem>
                 <DropdownMenuItem className="rounded-[4px]" onClick={() => toast.info("Invite teammates (demo)")}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Invite teammates
+                  <UserPlus className="mr-2 h-4 w-4" />
+                  Invite
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem className="rounded-[4px] text-destructive focus:text-destructive" onClick={handleLogout}>
+                <DropdownMenuItem className="rounded-[4px] text-destructive focus:text-destructive" onClick={() => setLogoutOpen(true)}>
                   <LogOut className="mr-2 h-4 w-4" />
-                  Sign out
+                  Sign Out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -695,19 +1095,15 @@ export function DashboardShell() {
           transition={{ duration: 0.18, ease: "easeOut" }}
           className="flex items-center h-9 px-3 sm:px-4 border-b border-border bg-background shrink-0 z-20 gap-2 overflow-x-auto scrollbar-hide"
         >
-          {/* Sidebar toggle + breadcrumb */}
+          {/* Sidebar toggle (3-state) + breadcrumb */}
           <div className="flex items-center gap-1.5 pr-3 border-r border-border/60 shrink-0">
             <button
               onClick={toggleSidebar}
               className="hidden lg:flex rounded-[4px] p-1 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-              aria-label="Toggle sidebar"
-              title="Toggle sidebar"
+              aria-label={toggleTitle}
+              title={toggleTitle}
             >
-              {sidebarCollapsed ? (
-                <PanelLeft className="size-3.5" />
-              ) : (
-                <PanelLeftClose className="size-3.5" />
-              )}
+              <ToggleIcon className="size-3.5" />
             </button>
 
             {/* Mobile sidebar toggle via Sheet */}
@@ -722,10 +1118,7 @@ export function DashboardShell() {
               </SheetTrigger>
             </Sheet>
 
-            <nav
-              aria-label="Breadcrumb"
-              className="flex items-center gap-1.5 text-[11px]"
-            >
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[11px]">
               <button
                 onClick={() => setModule("overview" as any)}
                 className="text-muted-foreground transition-colors hover:text-foreground font-medium"
@@ -758,7 +1151,7 @@ export function DashboardShell() {
             <span className="hidden sm:inline">{primaryAction.label}</span>
           </button>
 
-          {/* Secondary toolbar actions (filter / refresh / export / more) */}
+          {/* Secondary toolbar actions */}
           <div className="flex items-center gap-0.5 shrink-0">
             <button
               onClick={() => toast.info(`Filter options for ${currentModule.label}`)}
@@ -825,22 +1218,22 @@ export function DashboardShell() {
 
         {/* ===== Body: sidebar + content ===== */}
         <div className="flex flex-1 overflow-hidden">
-          {/* Desktop sidebar */}
-          <aside
-            className={`hidden shrink-0 flex-col border-r border-border bg-sidebar transition-all duration-200 lg:flex ${
-              sidebarCollapsed ? "w-16" : "w-60"
-            }`}
-          >
-            <SidebarContent
-              navItems={navItems}
-              module={module}
-              setModule={setModule}
-              user={user}
-              plan={plan}
-              collapsed={sidebarCollapsed}
-              onNavigateCpanel={() => navigate("cpanel")}
-            />
-          </aside>
+          {/* Desktop sidebar (3-state) */}
+          {!sidebarHidden && (
+            <aside
+              className={`hidden shrink-0 flex-col border-r border-border bg-sidebar transition-all duration-200 lg:flex ${sidebarWidthClass}`}
+            >
+              <SidebarContent
+                navItems={navItems}
+                module={module}
+                setModule={setModule}
+                user={user}
+                plan={plan}
+                collapsed={sidebarCollapsed}
+                onNavigateCpanel={() => navigate("cpanel")}
+              />
+            </aside>
+          )}
 
           {/* Main content */}
           <main className="flex flex-1 flex-col overflow-hidden">
@@ -887,37 +1280,43 @@ export function DashboardShell() {
           />
         )}
       </div>
+
+      {/* ─── Right Sidebar Dock (40px) ─── */}
+      <div className="hidden lg:block relative w-[40px] shrink-0">
+        <RightSidebar />
+      </div>
+
+      {/* ─── Modals ─── */}
+      <ReportIssueModal
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        defaultModule={module}
+      />
+      <LogoutConfirmDialog
+        open={logoutOpen}
+        onOpenChange={setLogoutOpen}
+        onConfirm={handleLogout}
+      />
+      <UserPanelSheet
+        open={userPanelOpen}
+        onOpenChange={setUserPanelOpen}
+        user={user}
+        plan={plan}
+        onSignOut={() => {
+          setUserPanelOpen(false);
+          setLogoutOpen(true);
+        }}
+      />
+
+      {/* ─── Floating QuickDrop Panel ─── */}
+      {isModuleEnabled("quickdrop") && <QuickDropFloatingPanel />}
     </div>
   );
 }
 
-/** Darken/lighten a hex color by amt (-1..1). Used for hover states on dynamic module colors. */
-function shade(hex: string, amt: number): string {
-  const h = hex.replace("#", "");
-  if (h.length !== 6) return hex;
-  const num = parseInt(h, 16);
-  let r = (num >> 16) & 0xff;
-  let g = (num >> 8) & 0xff;
-  let b = num & 0xff;
-  r = Math.max(0, Math.min(255, Math.round(r + r * amt)));
-  g = Math.max(0, Math.min(255, Math.round(g + g * amt)));
-  b = Math.max(0, Math.min(255, Math.round(b + b * amt)));
-  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
-}
-
-function timeAgo(date: string | Date): string {
-  const d = new Date(date);
-  const seconds = Math.floor((Date.now() - d.getTime()) / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
+// ============================================================
+// SidebarContent — sidebar with 5 groups + inline submenus
+// ============================================================
 function SidebarContent({
   navItems,
   module,
@@ -935,6 +1334,62 @@ function SidebarContent({
   collapsed?: boolean;
   onNavigateCpanel: () => void;
 }) {
+  // Get sub-tab state from store
+  const {
+    workspaceSubTab, setWorkspaceSubTab,
+    hrmSubTab, setHRMSubTab,
+    crmSubTab, setCRMSubTab,
+    erpSubTab, setERPSubTab,
+    projectsSubTab, setProjectsSubTab,
+    financeSubTab, setFinanceSubTab,
+    assetsSubTab, setAssetsSubTab,
+    procurementSubTab, setProcurementSubTab,
+    inventorySubTab, setInventorySubTab,
+    vendorManagementSubTab, setVendorManagementSubTab,
+    expensesSubTab, setExpensesSubTab,
+    settingsSubTab, setSettingsSubTab,
+  } = useAppStore();
+
+  // Build a quick lookup of nav items by id
+  const navMap: Record<string, typeof MODULES[number]> = {};
+  for (const m of navItems) navMap[m.id] = m;
+
+  // Helper to render inline submenu for a module
+  const renderSubmenu = (moduleId: string): { items: SubItem[]; activeId: string; onPick: (id: string) => void } | null => {
+    let items: SubItem[] | null = null;
+    let activeId = "";
+    let onPick: (id: string) => void = () => {};
+    switch (moduleId) {
+      case "workspace":
+        items = WORKSPACE_SUB_ITEMS; activeId = workspaceSubTab; onPick = (id) => setWorkspaceSubTab(id as any); break;
+      case "hr":
+        items = HRM_SUB_ITEMS; activeId = hrmSubTab; onPick = (id) => setHRMSubTab(id as any); break;
+      case "crm":
+        items = CRM_SUB_ITEMS; activeId = crmSubTab; onPick = (id) => setCRMSubTab(id as any); break;
+      case "erp":
+        items = ERP_SUB_ITEMS; activeId = erpSubTab; onPick = (id) => setERPSubTab(id as any); break;
+      case "projects":
+        items = PROJECTS_SUB_ITEMS; activeId = projectsSubTab; onPick = (id) => setProjectsSubTab(id as any); break;
+      case "finance":
+        items = FINANCE_SUB_ITEMS; activeId = financeSubTab; onPick = (id) => setFinanceSubTab(id as any); break;
+      case "assets":
+        items = ASSETS_SUB_ITEMS; activeId = assetsSubTab; onPick = (id) => setAssetsSubTab(id as any); break;
+      case "procurement":
+        items = PROCUREMENT_SUB_ITEMS; activeId = procurementSubTab; onPick = (id) => setProcurementSubTab(id as any); break;
+      case "inventory":
+        items = INVENTORY_SUB_ITEMS; activeId = inventorySubTab; onPick = (id) => setInventorySubTab(id as any); break;
+      case "vendor-management":
+        items = VENDOR_MANAGEMENT_SUB_ITEMS; activeId = vendorManagementSubTab; onPick = (id) => setVendorManagementSubTab(id as any); break;
+      case "expenses":
+        items = EXPENSES_SUB_ITEMS; activeId = expensesSubTab; onPick = (id) => setExpensesSubTab(id as any); break;
+      case "settings":
+        items = SETTINGS_SUB_ITEMS; activeId = settingsSubTab; onPick = (id) => setSettingsSubTab(id as any); break;
+      default:
+        return null;
+    }
+    return { items, activeId, onPick };
+  };
+
   return (
     <div className="flex h-full flex-col">
       {/* Logo */}
@@ -942,38 +1397,74 @@ function SidebarContent({
         {collapsed ? <OryxLogo showText={false} size={28} /> : <OryxLogo size={26} />}
       </div>
 
-      {/* Nav */}
+      {/* Nav with groups */}
       <nav className="flex-1 space-y-0.5 overflow-y-auto scrollbar-thin p-2">
-        {!collapsed && (
-          <div className="px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Workspace
-          </div>
-        )}
-        {navItems.map((m) => {
-          const Ic = ICON_MAP[m.icon] || LayoutDashboard;
-          const active = module === m.id;
+        {MODULE_GROUPS.map((group) => {
+          // Filter group modules that are enabled (in navItems)
+          const groupModules = group.moduleIds
+            .map((id) => navMap[id])
+            .filter(Boolean);
+          if (groupModules.length === 0) return null;
+
           return (
-            <button
-              key={m.id}
-              onClick={() => setModule(m.id)}
-              className={`group flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-sm font-medium transition-colors ${
-                active
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-              } ${collapsed ? "justify-center px-0" : ""}`}
-              title={collapsed ? m.label : undefined}
-            >
-              <Ic className="h-4 w-4 shrink-0" />
-              {!collapsed && <span className="truncate">{m.shortLabel}</span>}
-              {!collapsed && m.id === "collaboration" && (
-                <Badge className="ml-auto rounded-[4px] bg-[#6264A7]/20 px-1.5 py-0 text-[9px] text-[#6264A7]">
-                  3
-                </Badge>
+            <div key={group.label} className="mb-1">
+              {!collapsed && (
+                <div className="px-2 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  {group.label}
+                </div>
               )}
-              {!collapsed && m.id === "ai-assistant" && (
-                <Sparkles className="ml-auto h-3 w-3 opacity-60" />
-              )}
-            </button>
+              {groupModules.map((m) => {
+                const Ic = ICON_MAP[m.icon] || LayoutDashboard;
+                const active = module === m.id;
+                const submenu = active ? renderSubmenu(m.id) : null;
+                return (
+                  <div key={m.id}>
+                    <button
+                      onClick={() => setModule(m.id)}
+                      className={`group flex w-full items-center gap-2.5 rounded-[4px] px-2.5 py-2 text-sm font-medium transition-colors ${
+                        active
+                          ? "bg-primary/10 text-[#0078D4]"
+                          : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                      } ${collapsed ? "justify-center px-0" : ""}`}
+                      title={collapsed ? m.label : undefined}
+                    >
+                      <Ic className="h-4 w-4 shrink-0" />
+                      {!collapsed && <span className="truncate">{m.shortLabel}</span>}
+                      {!collapsed && m.id === "collaboration" && (
+                        <Badge className="ml-auto rounded-[4px] bg-[#6264A7]/20 px-1.5 py-0 text-[9px] text-[#6264A7]">
+                          3
+                        </Badge>
+                      )}
+                      {!collapsed && m.id === "ai-assistant" && (
+                        <Sparkles className="ml-auto h-3 w-3 opacity-60" />
+                      )}
+                    </button>
+                    {/* Inline submenu when this module is active */}
+                    {!collapsed && submenu && (
+                      <div className="ml-3 mt-0.5 mb-1 border-l border-border pl-2 space-y-0">
+                        {submenu.items.map((it) => {
+                          const subActive = submenu.activeId === it.id;
+                          return (
+                            <button
+                              key={it.id}
+                              onClick={() => submenu.onPick(it.id)}
+                              className={`flex w-full items-center gap-1.5 rounded-[4px] px-2 py-1.5 text-xs font-medium transition-colors ${
+                                subActive
+                                  ? "bg-primary/10 text-[#0078D4]"
+                                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                              }`}
+                            >
+                              <ChevronRight className="size-3 opacity-50" />
+                              <span className="truncate">{it.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           );
         })}
       </nav>
@@ -1017,4 +1508,497 @@ function SidebarContent({
       )}
     </div>
   );
+}
+
+// ============================================================
+// ReportIssueModal — submit a bug/issue report
+// ============================================================
+function ReportIssueModal({
+  open,
+  onOpenChange,
+  defaultModule,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  defaultModule: string;
+}) {
+  const [title, setTitle] = useState("");
+  const [mod, setMod] = useState<string>(defaultModule);
+  const [priority, setPriority] = useState<string>("medium");
+  const [description, setDescription] = useState("");
+  const [attachment, setAttachment] = useState<string>("");
+  const [submitting, setSubmitting] = useState(false);
+
+  // Sync module when opened with current module
+  useEffect(() => {
+    if (open) setMod(defaultModule);
+  }, [open, defaultModule]);
+
+  const handleSubmit = async () => {
+    if (!title.trim() || !description.trim()) {
+      toast.error("Please fill in title and description");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.post("/api/cpanel/issues", {
+        title: title.trim(),
+        module: mod,
+        priority,
+        description: description.trim(),
+        attachment: attachment.trim() || undefined,
+      });
+      toast.success("Issue reported — thank you!");
+      setTitle("");
+      setDescription("");
+      setAttachment("");
+      setPriority("medium");
+      onOpenChange(false);
+    } catch (e) {
+      toast.error("Failed to submit issue. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[520px] rounded-[4px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <Bug className="size-4 text-[#D83B01]" />
+            Report an Issue
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            Help us improve OryxOS. Submit a bug report, feature request, or feedback.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          {/* Title */}
+          <div className="space-y-1.5">
+            <Label htmlFor="issue-title" className="text-xs font-medium">Title</Label>
+            <Input
+              id="issue-title"
+              placeholder="Brief summary of the issue"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="rounded-[4px] h-8 text-sm"
+            />
+          </div>
+
+          {/* Module + Priority */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="issue-module" className="text-xs font-medium">Module</Label>
+              <Select value={mod} onValueChange={setMod}>
+                <SelectTrigger id="issue-module" className="rounded-[4px] h-8 text-sm">
+                  <SelectValue placeholder="Select module" />
+                </SelectTrigger>
+                <SelectContent className="rounded-[4px] max-h-72">
+                  {MODULES.map((m) => (
+                    <SelectItem key={m.id} value={m.id} className="text-sm rounded-[4px]">
+                      {m.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="issue-priority" className="text-xs font-medium">Priority</Label>
+              <Select value={priority} onValueChange={setPriority}>
+                <SelectTrigger id="issue-priority" className="rounded-[4px] h-8 text-sm">
+                  <SelectValue placeholder="Select priority" />
+                </SelectTrigger>
+                <SelectContent className="rounded-[4px]">
+                  <SelectItem value="low" className="text-sm rounded-[4px]">Low</SelectItem>
+                  <SelectItem value="medium" className="text-sm rounded-[4px]">Medium</SelectItem>
+                  <SelectItem value="high" className="text-sm rounded-[4px]">High</SelectItem>
+                  <SelectItem value="critical" className="text-sm rounded-[4px]">Critical</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Description */}
+          <div className="space-y-1.5">
+            <Label htmlFor="issue-desc" className="text-xs font-medium">Description</Label>
+            <Textarea
+              id="issue-desc"
+              placeholder="Provide details: what happened, what you expected, steps to reproduce…"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={5}
+              className="rounded-[4px] text-sm resize-none"
+            />
+          </div>
+
+          {/* Attachment */}
+          <div className="space-y-1.5">
+            <Label htmlFor="issue-attach" className="text-xs font-medium">Attachment (URL)</Label>
+            <div className="flex items-center gap-2">
+              <Paperclip className="size-4 text-muted-foreground shrink-0" />
+              <Input
+                id="issue-attach"
+                placeholder="https://link-to-screenshot.png (optional)"
+                value={attachment}
+                onChange={(e) => setAttachment(e.target.value)}
+                className="rounded-[4px] h-8 text-sm"
+              />
+            </div>
+          </div>
+        </div>
+
+        <DialogFooter className="gap-2">
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className="rounded-[4px] h-8 text-sm"
+          >
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSubmit}
+            disabled={submitting}
+            className="rounded-[4px] h-8 text-sm bg-[#0078D4] hover:bg-[#106EBE]"
+          >
+            {submitting ? (
+              <>
+                <RefreshCw className="size-3.5 animate-spin mr-1.5" />
+                Submitting…
+              </>
+            ) : (
+              <>
+                <Send className="size-3.5 mr-1.5" />
+                Submit Issue
+              </>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ============================================================
+// LogoutConfirmDialog — confirm before signing out
+// ============================================================
+function LogoutConfirmDialog({
+  open,
+  onOpenChange,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-[400px] rounded-[4px]">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <LogOut className="size-4 text-destructive" />
+            Confirm Logout
+          </DialogTitle>
+          <DialogDescription className="text-xs">
+            Are you sure you want to sign out of your OryxOS workspace? You will need to sign in again to access your modules.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter className="gap-2">
+          <Button
+            variant="outline"
+            onClick={() => onOpenChange(false)}
+            className="rounded-[4px] h-8 text-sm"
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              onOpenChange(false);
+              onConfirm();
+            }}
+            className="rounded-[4px] h-8 text-sm"
+          >
+            <LogOut className="size-3.5 mr-1.5" />
+            Logout
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ============================================================
+// UserPanelSheet — slides in from right with user info
+// ============================================================
+function UserPanelSheet({
+  open,
+  onOpenChange,
+  user,
+  plan,
+  onSignOut,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  user: any;
+  plan: { label: string; color: string };
+  onSignOut: () => void;
+}) {
+  const [status, setStatus] = useState<string>("active");
+  const [quietMode, setQuietMode] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const initials = (user?.name || "U")
+    .split(" ")
+    .map((p: string) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
+  const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("Image must be smaller than 2MB");
+      return;
+    }
+    toast.success("Avatar uploaded (demo)");
+  };
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="right" className="w-full sm:w-[420px] p-0 rounded-[4px]">
+        <SheetHeader className="px-5 pt-5 pb-3 border-b border-border">
+          <SheetTitle className="text-base">Account</SheetTitle>
+          <SheetDescription className="text-xs">
+            Manage your profile, status, and preferences.
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto scrollbar-thin px-5 py-4 space-y-5">
+          {/* Avatar + upload */}
+          <div className="flex items-center gap-4">
+            <div className="relative">
+              <Avatar className="h-16 w-16 rounded-[4px]">
+                <AvatarFallback className="rounded-[4px] bg-primary text-base font-semibold text-primary-foreground">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <button
+                onClick={() => fileRef.current?.click()}
+                className="absolute -bottom-1 -right-1 h-6 w-6 rounded-full bg-background border border-border flex items-center justify-center hover:bg-accent transition-colors"
+                title="Upload avatar"
+                aria-label="Upload avatar"
+              >
+                <Camera className="size-3" />
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                onChange={handleAvatarUpload}
+                className="hidden"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-semibold truncate">{user?.name}</div>
+              <div className="text-xs text-muted-foreground truncate">{user?.email}</div>
+              <div className="mt-1 flex items-center gap-1.5">
+                <Badge
+                  className="rounded-[4px] px-1.5 py-0 text-[9px]"
+                  style={{ backgroundColor: `${plan.color}20`, color: plan.color }}
+                >
+                  {user?.role || "member"}
+                </Badge>
+                <Badge
+                  variant="secondary"
+                  className="rounded-[4px] px-1.5 py-0 text-[9px]"
+                >
+                  {plan.label}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          {/* Status selector */}
+          <div className="space-y-2">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Status
+            </Label>
+            <div className="grid grid-cols-2 gap-2">
+              {USER_STATUS_OPTIONS.map((opt) => {
+                const active = status === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => setStatus(opt.id)}
+                    className={`flex items-center gap-2 rounded-[4px] border px-3 py-2 text-xs font-medium transition-colors ${
+                      active
+                        ? "border-primary/40 bg-primary/5 text-foreground"
+                        : "border-border text-muted-foreground hover:bg-accent"
+                    }`}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: opt.color }}
+                    />
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Profile info */}
+          <div className="space-y-2">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Profile
+            </Label>
+            <div className="rounded-[4px] border border-border divide-y divide-border">
+              <div className="flex items-center gap-2 px-3 py-2 text-xs">
+                <Mail className="size-3.5 text-muted-foreground" />
+                <span className="text-muted-foreground w-16">Email</span>
+                <span className="font-medium truncate">{user?.email}</span>
+              </div>
+              <div className="flex items-center gap-2 px-3 py-2 text-xs">
+                <Briefcase className="size-3.5 text-muted-foreground" />
+                <span className="text-muted-foreground w-16">Role</span>
+                <span className="font-medium truncate">{user?.jobTitle || user?.role || "—"}</span>
+              </div>
+              <div className="flex items-center gap-2 px-3 py-2 text-xs">
+                <KeyRound className="size-3.5 text-muted-foreground" />
+                <span className="text-muted-foreground w-16">User ID</span>
+                <span className="font-mono text-[10px] truncate">{user?.id}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick actions */}
+          <div className="space-y-2">
+            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Quick Actions
+            </Label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                onClick={() => {
+                  onOpenChange(false);
+                  useAppStore.getState().setModule("profile" as any);
+                }}
+                className="flex items-center gap-2 rounded-[4px] border border-border px-3 py-2 text-xs font-medium hover:bg-accent transition-colors"
+              >
+                <IdCard className="size-3.5" />
+                My Profile
+              </button>
+              <button
+                onClick={() => {
+                  onOpenChange(false);
+                  useAppStore.getState().setModule("settings" as any);
+                }}
+                className="flex items-center gap-2 rounded-[4px] border border-border px-3 py-2 text-xs font-medium hover:bg-accent transition-colors"
+              >
+                <Settings className="size-3.5" />
+                Settings
+              </button>
+              <button
+                onClick={() => {
+                  onOpenChange(false);
+                  useAppStore.getState().navigate("cpanel");
+                }}
+                className="flex items-center gap-2 rounded-[4px] border border-border px-3 py-2 text-xs font-medium hover:bg-accent transition-colors"
+              >
+                <Shield className="size-3.5" />
+                Control Panel
+              </button>
+              <button
+                onClick={() => toast.info("Invite teammates (demo)")}
+                className="flex items-center gap-2 rounded-[4px] border border-border px-3 py-2 text-xs font-medium hover:bg-accent transition-colors"
+              >
+                <UserPlus className="size-3.5" />
+                Invite
+              </button>
+            </div>
+          </div>
+
+          {/* Quiet mode */}
+          <div className="flex items-center justify-between rounded-[4px] border border-border px-3 py-2.5">
+            <div className="flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-muted">
+                <BellOff className="size-4 text-muted-foreground" />
+              </div>
+              <div>
+                <div className="text-xs font-semibold">Quiet Mode</div>
+                <div className="text-[10px] text-muted-foreground">Mute non-essential notifications</div>
+              </div>
+            </div>
+            <Switch checked={quietMode} onCheckedChange={setQuietMode} />
+          </div>
+
+          {/* Workspace info */}
+          <div className="rounded-[4px] border border-border bg-muted/30 p-3 space-y-1.5">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Workspace
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <Building2 className="size-3.5 text-muted-foreground" />
+              <span className="font-medium truncate">{user?.tenantName}</span>
+            </div>
+            <div className="flex items-center gap-2 text-xs">
+              <CircleDot className="size-3.5 text-muted-foreground" />
+              <span className="font-mono text-[10px] truncate">{user?.tenantId}</span>
+            </div>
+            <a
+              href={`/company/${user?.tenantSlug || "oryxos"}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-xs text-primary hover:underline mt-1"
+            >
+              <ExternalLink className="size-3" />
+              View public workspace page
+            </a>
+          </div>
+
+          {/* Sign out */}
+          <button
+            onClick={onSignOut}
+            className="flex w-full items-center justify-center gap-2 rounded-[4px] border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-xs font-semibold text-destructive hover:bg-destructive/10 transition-colors"
+          >
+            <LogOut className="size-3.5" />
+            Sign Out
+          </button>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ============================================================
+// Helpers
+// ============================================================
+
+/** Darken/lighten a hex color by amt (-1..1). */
+function shade(hex: string, amt: number): string {
+  const h = hex.replace("#", "");
+  if (h.length !== 6) return hex;
+  const num = parseInt(h, 16);
+  let r = (num >> 16) & 0xff;
+  let g = (num >> 8) & 0xff;
+  let b = num & 0xff;
+  r = Math.max(0, Math.min(255, Math.round(r + r * amt)));
+  g = Math.max(0, Math.min(255, Math.round(g + g * amt)));
+  b = Math.max(0, Math.min(255, Math.round(b + b * amt)));
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+function timeAgo(date: string | Date): string {
+  const d = new Date(date);
+  const seconds = Math.floor((Date.now() - d.getTime()) / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }

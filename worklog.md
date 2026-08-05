@@ -2848,3 +2848,44 @@ Task: Full tenant sign-up process: module selection → persist to tenant → on
 - **EDITED** `src/components/oryxos/auth/auth-screen.tsx` (send selectedModules on signup, store enabledModules on login/signup)
 - **NEW** `src/hooks/use-enabled-modules.ts` (hook that reads enabledModules and provides isModuleEnabled)
 - **EDITED** `src/components/oryxos/dashboard/dashboard-shell.tsx` (filter navItems + DOCK_QUICK_MODULES by isModuleEnabled)
+
+---
+
+## REBUILD-STEP3 — Dashboard Shell Rebuild (2026-08-05)
+
+**Task:** Rewrite `src/components/oryxos/dashboard/dashboard-shell.tsx` (1000 → 2004 lines) to include all 33 module imports + render cases, sidebar grouping (5 groups), left dock (48px), right sidebar dock (40px), report issue modal, logout confirmation, user panel sheet, floating QuickDrop, 3-state sidebar toggle, topbar features, module toolbar with primary actions, and inline sub-tab navigation.
+
+### Files Changed
+- **REWRITTEN** `src/components/oryxos/dashboard/dashboard-shell.tsx` (1020 → 2004 lines)
+
+### New Features
+1. **All 33 module imports + render cases** — overview, hr, crm, erp, projects, collaboration, finance, calendar, reports, goals, knowledge, activity, pulse, automation, directory, ai-assistant, settings + NEW: workspace, tasks, documents, assets, security-center, contacts, visitors, forms, sales, vendor-management, expenses, inventory, procurement, profile, quickdrop, sticky-notes
+2. **Sidebar grouping (5 groups)** — Workspace / Modules / Business / Productivity / Insights & Tools with uppercase label headers. Inline submenus (ml-3 border-l pl-3) appear below active module. Active item uses `bg-primary/10 text-[#0078D4]`.
+3. **Left Dock Panel (48px)** — App logo, 8 quick-access module icons (DOCK_QUICK_MODULES), bottom row: Settings gear (floating Popover with 7 sub-pages: System, Configuration, Users, Roles, Appearance, Backup, Upgrade), Report Issue (Bug icon, amber), Logout (red).
+4. **Right Sidebar Dock (40px)** — `<RightSidebar />` rendered in a relative wrapper.
+5. **Report Issue Modal** — Dialog with title, module dropdown (33 modules), priority (Low/Med/High/Critical), description textarea, attachment URL, submit → `POST /api/cpanel/issues`.
+6. **Logout Confirmation Modal** — Dialog with "Confirm Logout" title, Cancel + Logout buttons.
+7. **User Panel Sheet** — Slides from right: avatar with upload, name, email, role badge, plan badge, status selector (4 options), profile info (email/role/uid), quick actions (4 buttons), quiet mode switch, workspace info card with public link, sign out button.
+8. **Floating QuickDrop Panel** — `<QuickDropFloatingPanel />` rendered only when `isModuleEnabled("quickdrop")`.
+9. **3-State Sidebar Toggle** — Uses existing `toggleSidebar` from app-store (expanded → collapsed → hidden → expanded). Toggle icon changes: PanelLeftClose (expanded) → PanelLeft (collapsed) → PanelLeftOpen (hidden).
+10. **Topbar** — Mobile menu, app name (ORYXOS), clickable company name (opens `/company/{slug}` in new tab), search/command palette trigger, notifications dropdown (with mark-read), theme toggle, user avatar dropdown (My Account, My Profile, Settings, Control Panel, Subscription, Invite, Sign Out).
+11. **Module Toolbar (36px)** — 3-state sidebar toggle + breadcrumb (Home / [Module]), primary action button per module (MODULE_PRIMARY_ACTION for all 33 modules), secondary actions (filter/refresh/export/more), module chip + Commands shortcut. Dispatches `oryxos:toolbar-action` custom event.
+12. **Sub-tab Navigation** — 12 `XXX_SUB_ITEMS` constants (WORKSPACE, HRM, CRM, ERP, PROJECTS, FINANCE, ASSETS, PROCUREMENT, INVENTORY, VENDOR_MANAGEMENT, EXPENSES, SETTINGS). `renderSubmenu()` helper reads sub-tab from useAppStore and renders inline submenu below active module.
+
+### Use of useEnabledModules
+- `navItems = MODULES.filter((m) => isModuleEnabled(m.id))` — filters sidebar
+- `DOCK_QUICK_MODULES.filter((mod) => isModuleEnabled(mod.id))` — filters left dock icons
+- `<QuickDropFloatingPanel />` only rendered if `isModuleEnabled("quickdrop")`
+
+### Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- Root route: HTTP 200 ✓
+- Dev server stable ✓
+- All existing features preserved (command palette, onboarding wizard, notifications, theme toggle) ✓
+
+### Architecture Notes
+- `SidebarContent` reads sub-tab state directly from `useAppStore` (cleaner than prop-drilling 12 setters).
+- Settings Popover in dock uses `useAppStore.getState()` to set sub-tab without re-rendering the dock.
+- `sidebarHidden` state hides the aside entirely (cleaner than w-0 overflow-hidden transition).
+- Right sidebar wrapped in `relative` div so its absolute drop-zone overlay works correctly.
+- All 33 MODULE_PRIMARY_ACTION entries ensure every module has a meaningful toolbar action.
