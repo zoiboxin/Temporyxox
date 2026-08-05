@@ -445,13 +445,13 @@ function QuickDropCard({
           {/* Tags + actions */}
           <div className="mt-2 flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1">
-              {item.tags.slice(0, 3).map((t) => (
+              {(item.tags || []).slice(0, 3).map((t) => (
                 <Badge key={t} variant="secondary" className="rounded-[3px] bg-[#EDEBE9] px-1.5 text-[9px] text-[#605E5C]">
                   <Hash className="mr-0.5 h-2 w-2" />{t}
                 </Badge>
               ))}
-              {item.tags.length > 3 ? (
-                <span className="text-[9px] text-muted-foreground">+{item.tags.length - 3}</span>
+              {(item.tags || []).length > 3 ? (
+                <span className="text-[9px] text-muted-foreground">+{(item.tags || []).length - 3}</span>
               ) : null}
             </div>
             <div className="flex items-center gap-0.5">
