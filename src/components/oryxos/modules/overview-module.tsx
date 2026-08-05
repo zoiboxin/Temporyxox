@@ -14,7 +14,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { AnimatedCounter, parseDisplayValue } from "@/components/oryxos/shared/animated-counter";
 import { useAppStore } from "@/stores/app-store";
 import { useEnabledModules } from "@/hooks/use-enabled-modules";
 import { MODULES, type ModuleDef } from "@/lib/modules";
@@ -24,12 +23,9 @@ import {
   Contact,
   KanbanSquare,
   Package,
-  DollarSign,
   TrendingUp,
   CheckSquare,
   Activity as ActivityIcon,
-  ArrowUpRight,
-  ArrowDownRight,
   Calendar,
   Sparkles,
   Building2,
@@ -177,12 +173,11 @@ export function OverviewModule() {
   const setSettingsSubTab = useAppStore((s) => s.setSettingsSubTab);
   const { isModuleEnabled } = useEnabledModules();
 
-  const { data, isLoading } = useQuery({
+  const { data } = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => api.get<any>("/api/dashboard"),
   });
 
-  const stats = data?.stats;
   const trend = data?.revenueTrend || [];
   const distribution = data?.moduleDistribution || [];
   const taskBreakdown = data?.taskBreakdown || [];
@@ -196,89 +191,6 @@ export function OverviewModule() {
     return () => clearInterval(t);
   }, []);
   const { greeting, emoji } = getTimeGreeting(now);
-
-  const kpis = [
-    {
-      label: "Total Revenue",
-      value: stats ? `$${(stats.revenue / 1000).toFixed(0)}K` : "—",
-      change: "+12.5%",
-      up: true,
-      icon: DollarSign,
-      color: "#107C10",
-      module: "erp" as const,
-      spark: [40, 55, 45, 70, 65, 80, 95],
-    },
-    {
-      label: "Pipeline Value",
-      value: stats ? `$${(stats.pipelineValue / 1000).toFixed(0)}K` : "—",
-      change: "+8.2%",
-      up: true,
-      icon: TrendingUp,
-      color: "#0078D4",
-      module: "crm" as const,
-      spark: [30, 42, 38, 55, 60, 72, 85],
-    },
-    {
-      label: "Active Projects",
-      value: stats ? `${stats.activeProjects}` : "—",
-      change: "+2",
-      up: true,
-      icon: KanbanSquare,
-      color: "#5C2D91",
-      module: "projects" as const,
-      spark: [8, 10, 9, 12, 14, 13, 16],
-    },
-    {
-      label: "Open Tasks",
-      value: stats ? `${stats.openTasks}` : "—",
-      change: "-5",
-      up: false,
-      icon: CheckSquare,
-      color: "#D83B01",
-      module: "projects" as const,
-      spark: [25, 22, 28, 20, 18, 15, 12],
-    },
-    {
-      label: "Employees",
-      value: stats ? `${stats.employees}` : "—",
-      change: "+3",
-      up: true,
-      icon: Users,
-      color: "#107C10",
-      module: "hr" as const,
-      spark: [200, 205, 210, 215, 220, 225, 228],
-    },
-    {
-      label: "Customers",
-      value: stats ? `${stats.customers}` : "—",
-      change: "+4",
-      up: true,
-      icon: Contact,
-      color: "#0078D4",
-      module: "crm" as const,
-      spark: [120, 128, 135, 140, 148, 155, 162],
-    },
-    {
-      label: "Products",
-      value: stats ? `${stats.products}` : "—",
-      change: "0",
-      up: true,
-      icon: Package,
-      color: "#D83B01",
-      module: "erp" as const,
-      spark: [60, 60, 60, 60, 60, 60, 60],
-    },
-    {
-      label: "Pending Leaves",
-      value: stats ? `${stats.pendingLeaves}` : "—",
-      change: stats?.pendingLeaves > 0 ? "needs action" : "all clear",
-      up: stats?.pendingLeaves > 0,
-      icon: Calendar,
-      color: "#FFB900",
-      module: "hr" as const,
-      spark: [2, 1, 3, 2, 4, 3, 5],
-    },
-  ];
 
   return (
     <div className="p-4 sm:p-6">
@@ -306,95 +218,6 @@ export function OverviewModule() {
             New project
           </Button>
         </div>
-      </div>
-
-      {/* KPI cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {kpis.map((kpi) => {
-          const max = Math.max(...kpi.spark);
-          const min = Math.min(...kpi.spark);
-          const range = max - min || 1;
-          const pts = kpi.spark
-            .map((v, i) => `${(i / (kpi.spark.length - 1)) * 100},${30 - ((v - min) / range) * 26 - 2}`)
-            .join(" ");
-          return (
-            <Card
-              key={kpi.label}
-              className="group relative cursor-pointer overflow-hidden rounded-[4px] border-border transition-all hover:-translate-y-1 hover:shadow-lg"
-              onClick={() => setModule(kpi.module)}
-            >
-              {/* Colored top accent that grows on hover */}
-              <div
-                className="absolute inset-x-0 top-0 h-0.5 transition-all duration-300 group-hover:h-1"
-                style={{ backgroundColor: kpi.color }}
-              />
-              {/* Subtle gradient glow on hover */}
-              <div
-                className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-                style={{
-                  background: `radial-gradient(circle at 50% 0%, ${kpi.color}08 0%, transparent 70%)`,
-                }}
-              />
-              <CardContent className="relative p-5">
-                <div className="flex items-start justify-between">
-                  <div
-                    className="flex h-10 w-10 items-center justify-center rounded-[4px] transition-transform group-hover:scale-110"
-                    style={{ backgroundColor: `${kpi.color}15` }}
-                  >
-                    <kpi.icon className="h-5 w-5" style={{ color: kpi.color }} />
-                  </div>
-                  <div
-                    className={`flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold ${
-                      kpi.up ? "bg-[#107C10]/10 text-[#107C10]" : "bg-[#D83B01]/10 text-[#D83B01]"
-                    }`}
-                  >
-                    {kpi.up ? (
-                      <ArrowUpRight className="h-3 w-3" />
-                    ) : (
-                      <ArrowDownRight className="h-3 w-3" />
-                    )}
-                    {kpi.change}
-                  </div>
-                </div>
-                <div className="mt-4 text-2xl font-bold tracking-tight">
-                  {isLoading ? (
-                    <div className="h-7 w-16 animate-pulse rounded-[4px] bg-muted" />
-                  ) : (
-                    <AnimatedValue display={kpi.value} color={kpi.color} />
-                  )}
-                </div>
-                <div className="mt-1 text-xs font-medium text-muted-foreground">
-                  {kpi.label}
-                </div>
-                {/* Sparkline */}
-                <div className="mt-2.5 h-6 w-full">
-                  <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-full w-full">
-                    <defs>
-                      <linearGradient id={`spark-${kpi.label}`} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={kpi.color} stopOpacity="0.3" />
-                        <stop offset="100%" stopColor={kpi.color} stopOpacity="0" />
-                      </linearGradient>
-                    </defs>
-                    <polyline
-                      points={`0,30 ${pts} 100,30`}
-                      fill={`url(#spark-${kpi.label})`}
-                      stroke="none"
-                    />
-                    <polyline
-                      points={pts}
-                      fill="none"
-                      stroke={kpi.color}
-                      strokeWidth="1.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </svg>
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
       </div>
 
       {/* Active Workspaces Grid */}
@@ -715,23 +538,6 @@ export function OverviewModule() {
       </Card>
     </div>
   );
-}
-
-// Helper: renders either an AnimatedCounter or plain text depending on parseability
-function AnimatedValue({ display, color }: { display: string; color: string }) {
-  const parsed = parseDisplayValue(display);
-  if (parsed) {
-    return (
-      <AnimatedCounter
-        value={parsed.value}
-        prefix={parsed.prefix}
-        suffix={parsed.suffix}
-        decimals={parsed.decimals}
-        style={{ color }}
-      />
-    );
-  }
-  return <span style={{ color }}>{display}</span>;
 }
 
 // =====================================================================
