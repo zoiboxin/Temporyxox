@@ -407,11 +407,15 @@ function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const res = await api.post<{ user: any }>("/api/auth/signin", {
+      const res = await api.post<{ user: any; enabledModules?: string[] }>("/api/auth/signin", {
         email,
         password: pwd,
       });
       setUser(res.user);
+      // Store enabled modules in localStorage for the dashboard to read
+      if (res.enabledModules) {
+        localStorage.setItem("oryxos_enabled_modules", JSON.stringify(res.enabledModules));
+      }
       toast.success(`Welcome back, ${res.user.name.split(" ")[0]}!`);
       navigate("dashboard");
     } catch (err: any) {
@@ -639,13 +643,28 @@ function RegisterPage() {
     }
     setLoading(true);
     try {
-      const res = await api.post<{ user: any }>("/api/auth/signup", {
+      // Read selected modules from localStorage (saved by ModuleSelectionPage)
+      let selectedModules: string[] = [];
+      try {
+        const saved = localStorage.getItem("oryxos_selected_modules");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) selectedModules = parsed;
+        }
+      } catch { /* non-fatal */ }
+
+      const res = await api.post<{ user: any; enabledModules?: string[] }>("/api/auth/signup", {
         name,
         email,
         password: pwd,
         companyName: company,
+        selectedModules,
       });
       setUser(res.user);
+      // Store enabled modules in localStorage for the dashboard to read
+      if (res.enabledModules) {
+        localStorage.setItem("oryxos_enabled_modules", JSON.stringify(res.enabledModules));
+      }
       toast.success("Account created! Welcome to OryxOS.");
       navigate("dashboard");
     } catch (err: any) {

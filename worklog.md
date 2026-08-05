@@ -2778,3 +2778,73 @@ Task: Verify careers system + notification bell build
 - **REWRITTEN** `src/app/cpanel_app/careers/review/page.tsx` (45 → 599 lines)
 - **EDITED** `src/components/oryxos/landing/marketing-pages.tsx` (CareersPage split-view + apply modal)
 - **EDITED** `src/components/cpanel/AdminLayout.tsx` (NotificationBell with badge + dropdown)
+
+---
+Task ID: UPGRADE-PHASE-50
+Agent: orchestrator
+Task: Full tenant sign-up process: module selection → persist to tenant → only selected modules visible in sidebar
+
+## Completed Work
+
+### 1. Signup API Updated (`src/app/api/auth/signup/route.ts`)
+- Now accepts `selectedModules` array from the request body
+- Reads selected modules from localStorage (saved by ModuleSelectionPage)
+- Saves modules to `tenant.settingsJson` as `{ enabledModules: [...] }`
+- Returns `enabledModules` in the response so the client can store them
+- Default: `["Messaging"]` if no modules selected (free module)
+
+### 2. Signin API Updated (`src/app/api/auth/signin/route.ts`)
+- Now reads `tenant.settingsJson` and parses `enabledModules`
+- Returns `enabledModules` array in the response
+- Backward compat: if no modules saved, returns ALL module names (existing tenants see everything)
+
+### 3. Register Page Updated (`src/components/oryxos/auth/auth-screen.tsx`)
+- Reads `oryxos_selected_modules` from localStorage (saved by ModuleSelectionPage)
+- Sends `selectedModules` array in the POST to `/api/auth/signup`
+- Stores `enabledModules` from response in `oryxos_enabled_modules` localStorage key
+
+### 4. Login Page Updated (`src/components/oryxos/auth/auth-screen.tsx`)
+- Stores `enabledModules` from signin response in `oryxos_enabled_modules` localStorage key
+
+### 5. useEnabledModules Hook (`src/hooks/use-enabled-modules.ts` — NEW)
+- Reads `oryxos_enabled_modules` from localStorage
+- `isModuleEnabled(moduleId)` function:
+  - Always-enabled modules: overview, settings, workspace, profile, ai-assistant, activity, pulse, automation, directory, goals, knowledge
+  - Maps catalog names (CRM, HRM, Inventory, etc.) to dashboard module IDs (crm, hr, inventory, etc.)
+  - If no modules saved (null), enables ALL modules (backward compat)
+  - If modules saved, only enables matching modules
+
+### 6. Dashboard Sidebar Filtering (`src/components/oryxos/dashboard/dashboard-shell.tsx`)
+- `navItems` now filtered by `isModuleEnabled(m.id)` — only enabled modules appear in sidebar
+- `DOCK_QUICK_MODULES` also filtered by `isModuleEnabled(mod.id)` — dock only shows enabled modules
+- All sidebar groups (Workspace, Modules, Business, Productivity, Insights & Tools) respect the filter
+
+### End-to-End Flow
+1. User visits landing page → clicks "Start free" → **Module Selection Page**
+2. User selects modules (e.g., CRM + HRM + Messaging) → clicks "Continue"
+3. Selected modules saved to `localStorage("oryxos_selected_modules")`
+4. User fills sign-up form → clicks "Sign Up"
+5. Register page reads from localStorage → sends `selectedModules` in POST body
+6. Signup API saves modules to `tenant.settingsJson = { enabledModules: ["CRM", "HRM", "Messaging"] }`
+7. Response includes `enabledModules` → stored in `localStorage("oryxos_enabled_modules")`
+8. User redirected to dashboard
+9. `useEnabledModules` hook reads from localStorage → `isModuleEnabled()` filters sidebar
+10. **Sidebar shows ONLY the selected modules** (CRM, HRM, Messaging + always-enabled core modules)
+11. On next login: signin API reads `tenant.settingsJson` → returns `enabledModules` → stored in localStorage → sidebar filtered
+
+### Verification
+- `bun run lint`: **0 errors, 0 warnings** ✓
+- Root route: HTTP 200 ✓
+- Server stable at ~2.38 GB RSS ✓
+- Signup API accepts `selectedModules` ✓
+- Signin API returns `enabledModules` ✓
+- Dashboard sidebar filtered by `isModuleEnabled` ✓
+- Dock quick modules filtered ✓
+- Backward compat: existing tenants without saved modules see ALL modules ✓
+
+## Files Changed
+- **EDITED** `src/app/api/auth/signup/route.ts` (accept + save selectedModules to tenant.settingsJson)
+- **EDITED** `src/app/api/auth/signin/route.ts` (return enabledModules from tenant.settingsJson)
+- **EDITED** `src/components/oryxos/auth/auth-screen.tsx` (send selectedModules on signup, store enabledModules on login/signup)
+- **NEW** `src/hooks/use-enabled-modules.ts` (hook that reads enabledModules and provides isModuleEnabled)
+- **EDITED** `src/components/oryxos/dashboard/dashboard-shell.tsx` (filter navItems + DOCK_QUICK_MODULES by isModuleEnabled)

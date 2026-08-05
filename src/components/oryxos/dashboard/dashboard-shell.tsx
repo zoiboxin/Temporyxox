@@ -93,6 +93,7 @@ import { AutomationModule } from "@/components/oryxos/modules/automation-module"
 import { DirectoryModule } from "@/components/oryxos/modules/directory-module";
 import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
 import { OnboardingWizard } from "@/components/oryxos/onboarding/onboarding-wizard";
+import { useEnabledModules } from "@/hooks/use-enabled-modules";
 import { Wallet, CalendarDays, BarChart3, BookOpen, Activity } from "lucide-react";
 
 const ICON_MAP: Record<string, any> = {
@@ -203,7 +204,8 @@ export function DashboardShell() {
     toast.success("Signed out successfully");
   };
 
-  const navItems = MODULES;
+  const { isModuleEnabled } = useEnabledModules();
+  const navItems = MODULES.filter((m) => isModuleEnabled(m.id));
 
   const renderModule = () => {
     switch (module) {
@@ -290,7 +292,7 @@ export function DashboardShell() {
 
           {/* Quick module icons (middle, scrollable) */}
           <div className="flex-1 flex flex-col items-center gap-1.5 py-3 overflow-y-auto scrollbar-hide w-full">
-            {DOCK_QUICK_MODULES.map((mod) => {
+            {DOCK_QUICK_MODULES.filter((mod) => isModuleEnabled(mod.id)).map((mod) => {
               const Icon = mod.icon;
               const isActive = module === mod.id;
               return (

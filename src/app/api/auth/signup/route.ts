@@ -5,7 +5,7 @@ import { hashPassword, createSession, SESSION_COOKIE_NAME } from "@/lib/auth";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { name, email, password, companyName, companySlug } = body;
+    const { name, email, password, companyName, companySlug, selectedModules } = body;
 
     if (!name || !email || !password || !companyName) {
       return NextResponse.json(
@@ -34,6 +34,14 @@ export async function POST(req: NextRequest) {
     const slugTaken = await db.tenant.findUnique({ where: { slug } });
     const finalSlug = slugTaken ? `${slug}-${Math.floor(Math.random() * 9999)}` : slug;
 
+    // Parse selected modules (from module selection page → localStorage → signup body)
+    const modules = Array.isArray(selectedModules) && selectedModules.length > 0
+      ? selectedModules
+      : ["Messaging"]; // Default: free messaging module only
+
+    // Save selected modules in tenant.settingsJson
+    const tenantSettings = JSON.stringify({ enabledModules: modules });
+
     const tenant = await db.tenant.create({
       data: {
         name: companyName,
@@ -41,6 +49,7 @@ export async function POST(req: NextRequest) {
         plan: "starter",
         status: "trial",
         seats: 5,
+        settingsJson: tenantSettings,
       },
     });
 
@@ -77,6 +86,7 @@ export async function POST(req: NextRequest) {
         tenantName: tenant.name,
         tenantSlug: tenant.slug,
       },
+      enabledModules: modules,
     });
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,

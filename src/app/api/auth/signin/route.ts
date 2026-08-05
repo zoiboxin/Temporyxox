@@ -46,6 +46,20 @@ export async function POST(req: NextRequest) {
       req.headers.get("x-forwarded-for") || undefined
     );
 
+    // Parse tenant's selected modules from settingsJson
+    let enabledModules: string[] = [];
+    try {
+      if (user.tenant?.settingsJson) {
+        const settings = JSON.parse(user.tenant.settingsJson);
+        enabledModules = settings.enabledModules || [];
+      }
+    } catch { /* non-fatal */ }
+
+    // If no modules saved, default to all (backward compat for existing tenants)
+    if (enabledModules.length === 0) {
+      enabledModules = ["CRM", "HRM", "Inventory", "Project Management", "Finance", "Expenses", "Documents", "Forms", "Assets", "Tasks", "Analytics", "Messaging", "Sticky Notes", "Security Center", "Calendar", "QuickDrop", "Contacts", "Sales", "Procurement", "Vendor Management"];
+    }
+
     const res = NextResponse.json({
       ok: true,
       user: {
@@ -59,6 +73,7 @@ export async function POST(req: NextRequest) {
         tenantName: user.tenant?.name,
         tenantSlug: user.tenant?.slug,
       },
+      enabledModules,
     });
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
