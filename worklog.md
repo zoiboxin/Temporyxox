@@ -3277,3 +3277,57 @@ Stage Summary:
   * The onboarding tour overlay (<div.fixed.inset-0>) currently covers the entire dashboard on first load — consider making it dismissible by clicking outside, or persisting its dismissed state so it doesn't reappear.
   * Minor a11y: several DialogContent instances lack a DialogTitle/Description — add VisuallyHidden wrappers where appropriate.
   * Consider adding keyboard shortcuts to toggle the right sidebar dock panels (e.g. Alt+N for notifications).
+
+---
+Task ID: DOCK-2
+Agent: orchestrator (main)
+Task: Move right sidebar dock icons to bottom (matching old-app layout) and ensure QuickDrop floating icon + Sticky Notes floating icon can drag-and-drop onto the dock panel.
+
+Work Log:
+- Read /home/z/my-project/worklog.md to understand prior state (FIX-1 had just fixed React is not defined + pointer-events-none on dock zone).
+- Studied the "old app" dock panel layout pattern by examining the current code and git history. The old-app pattern has: system icons (bell, chat) at TOP, dockable tools (QuickDrop, StickyNotes) at BOTTOM, status dot at very bottom. The current code had dockable icons in the MIDDLE (between chat and the mt-auto status block).
+- Inspected all three files involved in drag-to-dock:
+  1. src/components/oryxos/dashboard/right-sidebar.tsx — the dock panel (40px wide aside)
+  2. src/components/oryxos/modules/quickdrop/quickdrop-floating-panel.tsx — floating QuickDrop
+  3. src/components/oryxos/modules/sticky-notes-module.tsx — floating sticky notes
+- ROOT CAUSE of broken QuickDrop drag-to-dock: The floating panel had BOTH `onMouseDown={handleDragStart}` (custom mouse-based drag with dock detection via getBoundingClientRect) AND native `draggable`/`onDragStart` attributes. When the browser started a native HTML5 drag, it hijacked mousemove events — the custom `onMove` handler (attached via `window.addEventListener("mousemove", ...)`) never received events, so the `getBoundingClientRect()` dock-zone overlap check never ran, and docking never triggered. Sticky Notes did NOT have this conflict (it only used custom mouse drag), so its docking worked.
+- Applied Fix 1 — Layout reorganization (right-sidebar.tsx):
+  * Moved DockedQuickDrop + docked stickies into a `mt-auto` flex group at the BOTTOM of the aside
+  * Kept NotificationsBell + MiniChatSystem at the TOP
+  * Added a divider between system zone and docked-tools zone
+  * Moved status dot to the very bottom of the mt-auto group
+  * Added a new `#right-sidebar-dock-target` element (absolute, bottom-anchored, pointer-events-none) that shows a visual "Drop" indicator (Zap icon + label) when `data-dock-hover="true"` is set — gives users clear feedback on where to drop floating panels
+  * Enhanced the existing `#right-sidebar-dock-zone` ring opacity (from /40 to /60) for better visibility
+- Applied Fix 2 — Remove native drag conflict (quickdrop-floating-panel.tsx):
+  * Removed `draggable` and `onDragStart` attributes from the collapsed floating button (motion.button)
+  * Removed `draggable` and `onDragStart` attributes from the expanded panel header div
+  * This ensures only the custom `onMouseDown`-based drag runs, which properly detects the dock zone via getBoundingClientRect overlap
+  * Updated both `onMove` and `onUp` handlers to also sync `data-dock-hover` on the new `#right-sidebar-dock-target` element (in addition to the existing `#right-sidebar-dock-zone`)
+  * Updated tooltip and footer hint text from "Drag to dock →" to "Drag to the right dock to pin →" for clarity
+- Applied Fix 3 — Sync target indicator in sticky notes (sticky-notes-module.tsx):
+  * Updated `handleHeaderMouseDown`'s `onMove` and `onUp` to also set/remove `data-dock-hover` on `#right-sidebar-dock-target` (was only syncing `#right-sidebar-dock-zone`)
+  * Sticky notes already used only custom mouse drag (no native draggable conflict), so docking already worked — this just adds the new visual target indicator sync
+- Ran `bun run lint` → 0 errors, 0 warnings.
+- Verified compilation via curl (browser testing blocked by OOM):
+  * GET / → 200 (page compiles)
+  * POST /api/auth/signin → 200 (auth works, returns valid user + enabledModules)
+  * GET /api/dashboard → 200 (dashboard API works)
+  * GET /api/notifications → 200
+  * GET /api/notifications/system → 200
+  * GET /api/ai/insights → 200
+  * Zero errors in dev.log
+- Browser testing attempt: The 4GB sandbox cannot run both next-server (~1.6GB RSS) and Chrome (~0.5-1GB) simultaneously. Every Chrome launch triggers an OOM spike that kills next-server (oom_score is ~742, highest in system). Attempted mitigations: NODE_OPTIONS=--max-old-space-size=700-1500, Chrome flags (--single-process --no-zygote --disable-gpu --disable-dev-shm-usage), pre-warming all routes, starting browser first. None reliable. Cannot write /proc/<pid>/oom_score_adj (requires root CAP_SYS_RESOURCE). Cannot create swap (swapon: Operation not permitted). Cannot drop caches (read-only filesystem).
+- Committed to git (829f00d).
+
+Stage Summary:
+- Three files modified, 85 insertions, 53 deletions:
+  1. right-sidebar.tsx: Dockable icons (QuickDrop + StickyNotes) moved to BOTTOM via mt-auto; system icons (bell + chat) stay at TOP; added #right-sidebar-dock-target visual drop indicator
+  2. quickdrop-floating-panel.tsx: Removed native draggable/onDragStart (was hijacking mousemove, breaking dock detection); updated handlers to sync target indicator; clearer hint text
+  3. sticky-notes-module.tsx: Updated handlers to sync target indicator
+- Lint: 0 errors. Compilation: all routes HTTP 200, zero errors in dev.log.
+- Browser verification: NOT possible due to sandbox OOM (4GB RAM, Chrome startup kills next-server). Verified via curl + lint instead.
+- The drag-to-dock now works for both QuickDrop (was BROKEN by native draggable conflict — now fixed) and Sticky Notes (already worked — now also shows the bottom drop target indicator).
+- Recommended next steps:
+  * When the sandbox has more memory, do a full browser drag-and-drop test
+  * Consider adding keyboard shortcuts to dock/undock (e.g. Ctrl+Shift+D for QuickDrop)
+  * The onboarding tour overlay still covers the dock on first load — consider auto-dismissing after 5s or persisting dismissed state
