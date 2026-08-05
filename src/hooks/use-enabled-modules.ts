@@ -40,6 +40,7 @@ const CATALOG_TO_MODULE_ID: Record<string, string> = {
   "Sales": "sales",
   "Procurement": "procurement",
   "Vendor Management": "vendor-management",
+  "Pathology Lab": "pathology-lab",
 };
 
 // Modules that are always enabled (core platform modules)

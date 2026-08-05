@@ -57,6 +57,7 @@ export type DashboardModule =
   | "expenses"
   | "inventory"
   | "procurement"
+  | "pathology-lab"
   | "profile"
   | "workspace"
   | "quickdrop"
@@ -116,6 +117,10 @@ export type VendorManagementSubTab =
 export type ExpensesSubTab =
   | "dashboard" | "expenses" | "approvals" | "recurring"
   | "budgets" | "reports" | "attachments" | "settings";
+
+export type PathologyLabSubTab =
+  | "dashboard" | "tests" | "samples" | "reports"
+  | "patients" | "equipment" | "reagents" | "reports-print" | "settings";
 
 export type WorkspaceSubTab =
   | "dashboard" | "conversations" | "documents" | "workflow" | "settings";
@@ -190,6 +195,10 @@ interface AppState {
   expensesSubTab: ExpensesSubTab;
   setExpensesSubTab: (tab: ExpensesSubTab) => void;
 
+  // Pathology Lab sub-tab
+  pathologyLabSubTab: PathologyLabSubTab;
+  setPathologyLabSubTab: (tab: PathologyLabSubTab) => void;
+
   // Workspace sub-tab
   workspaceSubTab: WorkspaceSubTab;
   setWorkspaceSubTab: (tab: WorkspaceSubTab) => void;
@@ -257,6 +266,9 @@ export const useAppStore = create<AppState>()(
 
       expensesSubTab: "dashboard",
       setExpensesSubTab: (expensesSubTab) => set({ expensesSubTab }),
+
+      pathologyLabSubTab: "dashboard",
+      setPathologyLabSubTab: (pathologyLabSubTab) => set({ pathologyLabSubTab }),
 
       workspaceSubTab: "dashboard",
       setWorkspaceSubTab: (workspaceSubTab) => set({ workspaceSubTab }),

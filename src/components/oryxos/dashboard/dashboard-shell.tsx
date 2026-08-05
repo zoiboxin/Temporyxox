@@ -97,6 +97,7 @@ import { VisitorsModule } from "@/components/oryxos/modules/visitors-module";
 import { FormsModule } from "@/components/oryxos/modules/forms-module";
 import { SalesModule } from "@/components/oryxos/modules/sales-module";
 import { VendorManagementModule } from "@/components/oryxos/modules/vendor-management-module";
+import { PathologyLabModule } from "@/components/oryxos/modules/pathology-lab-module";
 import { ProfileModule } from "@/components/oryxos/modules/profile-module";
 
 // ── Dashboard chrome imports ────────────────────────────────
@@ -234,7 +235,7 @@ const DOCK_QUICK_MODULES = [
 const MODULE_GROUPS: { label: string; moduleIds: string[] }[] = [
   { label: "Workspace", moduleIds: ["workspace"] },
   { label: "Modules", moduleIds: ["overview", "hr", "crm", "erp", "projects", "finance"] },
-  { label: "Business", moduleIds: ["inventory", "assets", "procurement", "sales", "vendor-management", "expenses", "contacts", "visitors", "forms"] },
+  { label: "Business", moduleIds: ["inventory", "assets", "procurement", "sales", "vendor-management", "expenses", "pathology-lab", "contacts", "visitors", "forms"] },
   { label: "Productivity", moduleIds: ["collaboration", "calendar", "tasks", "documents", "quickdrop", "sticky-notes"] },
   { label: "Insights & Tools", moduleIds: ["reports", "goals", "knowledge", "activity", "pulse", "automation", "directory", "ai-assistant", "security-center", "profile", "settings"] },
 ];
@@ -361,6 +362,17 @@ const EXPENSES_SUB_ITEMS: SubItem[] = [
   { id: "budgets", label: "Budgets" },
   { id: "reports", label: "Reports" },
   { id: "attachments", label: "Attachments" },
+  { id: "settings", label: "Settings" },
+];
+
+const PATHOLOGY_LAB_SUB_ITEMS: SubItem[] = [
+  { id: "dashboard", label: "Dashboard" },
+  { id: "tests", label: "Test Catalog" },
+  { id: "samples", label: "Samples" },
+  { id: "reports", label: "Lab Reports" },
+  { id: "patients", label: "Patients" },
+  { id: "equipment", label: "Equipment" },
+  { id: "reagents", label: "Reagents" },
   { id: "settings", label: "Settings" },
 ];
 
@@ -572,6 +584,8 @@ export function DashboardShell() {
         return <SalesModule />;
       case "vendor-management":
         return <VendorManagementModule />;
+      case "pathology-lab":
+        return <PathologyLabModule />;
       case "profile":
         return <ProfileModule />;
       default:
@@ -1347,6 +1361,7 @@ function SidebarContent({
     inventorySubTab, setInventorySubTab,
     vendorManagementSubTab, setVendorManagementSubTab,
     expensesSubTab, setExpensesSubTab,
+    pathologyLabSubTab, setPathologyLabSubTab,
     settingsSubTab, setSettingsSubTab,
   } = useAppStore();
 
@@ -1382,6 +1397,8 @@ function SidebarContent({
         items = VENDOR_MANAGEMENT_SUB_ITEMS; activeId = vendorManagementSubTab; onPick = (id) => setVendorManagementSubTab(id as any); break;
       case "expenses":
         items = EXPENSES_SUB_ITEMS; activeId = expensesSubTab; onPick = (id) => setExpensesSubTab(id as any); break;
+      case "pathology-lab":
+        items = PATHOLOGY_LAB_SUB_ITEMS; activeId = pathologyLabSubTab; onPick = (id) => setPathologyLabSubTab(id as any); break;
       case "settings":
         items = SETTINGS_SUB_ITEMS; activeId = settingsSubTab; onPick = (id) => setSettingsSubTab(id as any); break;
       default:

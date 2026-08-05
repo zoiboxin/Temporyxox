@@ -18,6 +18,7 @@
  *   Inventory:   3017
  *   Vendor:      3018
  *   Expense:     3019
+ *   Pathology:   3020
  *   Notification: 3001
  *   Messaging:   3003
  */
@@ -33,6 +34,7 @@ export const SERVICE_PORTS = {
   inventory: 3017,
   vendor: 3018,
   expense: 3019,
+  pathology: 3020,
   notification: 3001,
   messaging: 3003,
 } as const;
