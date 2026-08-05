@@ -106,7 +106,7 @@ export function RightSidebar() {
       {/* ─── Drop zone (overlay on the dock column) ─── */}
       <div
         id="right-sidebar-dock-zone"
-        className="absolute inset-0 z-10 transition-colors data-[dock-hover=true]:bg-[#0078D4]/10 data-[dock-hover=true]:ring-2 data-[dock-hover=true]:ring-[#0078D4]/40 data-[dock-hover=true]:ring-inset"
+        className="pointer-events-none absolute inset-0 z-10 transition-colors data-[dock-hover=true]:bg-[#0078D4]/10 data-[dock-hover=true]:ring-2 data-[dock-hover=true]:ring-[#0078D4]/40 data-[dock-hover=true]:ring-inset"
         aria-hidden="true"
       />
 
