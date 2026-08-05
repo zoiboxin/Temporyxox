@@ -75,28 +75,39 @@ export function QuickDropFloatingPanel() {
       const newY = Math.max(0, Math.min(window.innerHeight - 60, dragRef.current.origY + dy));
       setPos({ x: newX, y: newY });
 
-      // Detect drop over #right-sidebar-dock-zone
+      // Detect drop over #right-sidebar-dock-zone (the full dock column)
       const dockZone = document.getElementById("right-sidebar-dock-zone");
+      const dockTarget = document.getElementById("right-sidebar-dock-target");
       if (dockZone) {
         const rect = dockZone.getBoundingClientRect();
-        if (ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+        const hovering =
+          ev.clientX >= rect.left && ev.clientX <= rect.right &&
+          ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+        if (hovering) {
           dockZone.setAttribute("data-dock-hover", "true");
+          dockTarget?.setAttribute("data-dock-hover", "true");
         } else {
           dockZone.removeAttribute("data-dock-hover");
+          dockTarget?.removeAttribute("data-dock-hover");
         }
       }
     };
     const onUp = (ev: MouseEvent) => {
       const dockZone = document.getElementById("right-sidebar-dock-zone");
+      const dockTarget = document.getElementById("right-sidebar-dock-target");
       if (dockZone) {
         const rect = dockZone.getBoundingClientRect();
-        if (ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+        if (
+          ev.clientX >= rect.left && ev.clientX <= rect.right &&
+          ev.clientY >= rect.top && ev.clientY <= rect.bottom
+        ) {
           // Dock the panel
           const { setQuickDropDocked } = useAppStore.getState();
           setQuickDropDocked(true);
           toast.success("QuickDrop docked to sidebar");
         }
         dockZone.removeAttribute("data-dock-hover");
+        dockTarget?.removeAttribute("data-dock-hover");
       }
       dragRef.current = null;
       window.removeEventListener("mousemove", onMove);
@@ -126,11 +137,6 @@ export function QuickDropFloatingPanel() {
               type="button"
               onClick={() => setCollapsed(false)}
               onMouseDown={handleDragStart}
-              draggable
-              onDragStart={(e) => {
-                e.dataTransfer.setData("text/dock-type", "quickdrop");
-                e.dataTransfer.effectAllowed = "move";
-              }}
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               whileHover={{ scale: 1.06 }}
@@ -151,7 +157,7 @@ export function QuickDropFloatingPanel() {
             <div>
               <div className="text-xs font-semibold">QuickDrop</div>
               <div className="text-[10px] opacity-80">{store.items.length} items · click to expand</div>
-              <div className="mt-0.5 text-[10px] opacity-60">Drag to dock →</div>
+              <div className="mt-0.5 text-[10px] opacity-60">Drag to the right dock to pin →</div>
             </div>
           </TooltipContent>
         </Tooltip>
@@ -173,11 +179,6 @@ export function QuickDropFloatingPanel() {
       {/* Draggable header */}
       <div
         onMouseDown={handleDragStart}
-        draggable
-        onDragStart={(e) => {
-          e.dataTransfer.setData("text/dock-type", "quickdrop");
-          e.dataTransfer.effectAllowed = "move";
-        }}
         className="flex cursor-move items-center justify-between bg-[#10B981] px-3 py-2 text-white"
       >
         <div className="flex items-center gap-1.5">
@@ -255,7 +256,7 @@ export function QuickDropFloatingPanel() {
           <Plus className="h-3.5 w-3.5" /> Add new item
         </button>
         <p className="mt-1.5 text-center text-[10px] text-muted-foreground">
-          Drag header to dock →
+          Drag header to the right dock →
         </p>
       </div>
     </motion.div>,

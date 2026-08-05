@@ -104,56 +104,82 @@ export function RightSidebar() {
   return (
     <TooltipProvider delayDuration={200}>
       {/* ─── Drop zone (overlay on the dock column) ─── */}
+      {/* pointer-events-none so clicks pass through to icons beneath.
+          Dock detection is done via getBoundingClientRect() overlap in
+          the floating-panel drag handlers (pure rect math, no DOM events). */}
       <div
         id="right-sidebar-dock-zone"
-        className="pointer-events-none absolute inset-0 z-10 transition-colors data-[dock-hover=true]:bg-[#0078D4]/10 data-[dock-hover=true]:ring-2 data-[dock-hover=true]:ring-[#0078D4]/40 data-[dock-hover=true]:ring-inset"
+        className="pointer-events-none absolute inset-0 z-10 transition-colors data-[dock-hover=true]:bg-[#0078D4]/15 data-[dock-hover=true]:ring-2 data-[dock-hover=true]:ring-[#0078D4]/60 data-[dock-hover=true]:ring-inset"
         aria-hidden="true"
       />
+      {/* ─── Bottom drop-target indicator (shows during drag) ─── */}
+      <div
+        id="right-sidebar-dock-target"
+        className="pointer-events-none absolute bottom-0 left-0 right-0 z-20 flex flex-col items-center justify-center gap-1 pb-3 pt-6 transition-all duration-150 data-[dock-hover=true]:bg-[#0078D4]/10 data-[dock-hover=true]:shadow-[inset_0_2px_8px_rgba(0,120,212,0.25)]"
+        aria-hidden="true"
+      >
+        <Zap
+          className="h-4 w-4 opacity-0 transition-opacity duration-150 data-[dock-hover=true]:opacity-100"
+          data-dock-hover="false"
+          id="dock-target-icon"
+        />
+        <span className="text-[8px] font-semibold uppercase tracking-wide text-[#0078D4] opacity-0 transition-opacity duration-150 data-[dock-hover=true]:opacity-100" id="dock-target-label">
+          Drop
+        </span>
+      </div>
 
       <aside className="relative flex h-full w-[40px] shrink-0 flex-col items-center border-l border-[#EDEBE9] bg-card py-2">
-        {/* ─── System notifications bell ─── */}
+        {/* ─── TOP: System icons (bell + messages) ─── */}
         <NotificationsBell onOpen={() => setNotifOpen(true)} />
 
         <div className="my-2 h-px w-5 bg-[#EDEBE9]" />
 
-        {/* ─── Messaging (MiniChatSystem) ─── */}
         <MiniChatSystem />
 
-        <div className="my-2 h-px w-5 bg-[#EDEBE9]" />
-
-        {/* ─── Docked QuickDrop icon ─── */}
-        <DockedQuickDrop
-          docked={quickDropDocked}
-          onUndock={() => {
-            setQuickDropDocked(false);
-            toast.success("QuickDrop undocked");
-          }}
-          onOpen={() => setModule("quickdrop")}
-        />
-
-        {/* ─── Docked sticky note icons ─── */}
-        <div className="mt-2 flex flex-col items-center gap-1.5">
-          {dockedStickies.map((n) => (
-            <DockedStickyIcon
-              key={n.id}
-              note={n}
-              onUndock={() => {
-                setDockedNoteIds(dockedNoteIds.filter((id) => id !== n.id));
-                toast.success(`Undocked "${n.title}"`);
-              }}
-              onOpen={() => setModule("sticky-notes")}
-            />
-          ))}
-        </div>
-
-        {/* ─── Bottom spacer / status ─── */}
+        {/* ─── BOTTOM: Dockable tools (QuickDrop + Sticky Notes) ─── */}
+        {/* mt-auto pushes this group to the bottom of the flex column,
+            matching the old-app dock layout where dockable items live
+            at the bottom and system items stay at the top. */}
         <div className="mt-auto flex flex-col items-center gap-1.5">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="flex h-1.5 w-1.5 rounded-full bg-[#107C10]" />
-            </TooltipTrigger>
-            <TooltipContent side="left">All systems operational</TooltipContent>
-          </Tooltip>
+          {/* Divider between system and docked-tools zones */}
+          <div className="mb-1.5 h-px w-5 bg-[#EDEBE9]" />
+
+          {/* Docked QuickDrop icon */}
+          <DockedQuickDrop
+            docked={quickDropDocked}
+            onUndock={() => {
+              setQuickDropDocked(false);
+              toast.success("QuickDrop undocked");
+            }}
+            onOpen={() => setModule("quickdrop")}
+          />
+
+          {/* Docked sticky note icons */}
+          {dockedStickies.length > 0 && (
+            <div className="mt-1 flex flex-col items-center gap-1.5">
+              {dockedStickies.map((n) => (
+                <DockedStickyIcon
+                  key={n.id}
+                  note={n}
+                  onUndock={() => {
+                    setDockedNoteIds(dockedNoteIds.filter((id) => id !== n.id));
+                    toast.success(`Undocked "${n.title}"`);
+                  }}
+                  onOpen={() => setModule("sticky-notes")}
+                />
+              ))}
+            </div>
+          )}
+
+          {/* Status dot at the very bottom */}
+          <div className="mt-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="flex h-1.5 w-1.5 rounded-full bg-[#107C10]" />
+              </TooltipTrigger>
+              <TooltipContent side="left">All systems operational</TooltipContent>
+            </Tooltip>
+          </div>
         </div>
       </aside>
 

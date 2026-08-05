@@ -920,20 +920,24 @@ function FloatingNote({
 
       // Drag-to-dock detection: hovering over #right-sidebar-dock-zone
       const dockZone = document.getElementById("right-sidebar-dock-zone");
+      const dockTarget = document.getElementById("right-sidebar-dock-target");
       if (dockZone) {
         const rect = dockZone.getBoundingClientRect();
-        if (
+        const hovering =
           ev.clientX >= rect.left && ev.clientX <= rect.right &&
-          ev.clientY >= rect.top && ev.clientY <= rect.bottom
-        ) {
+          ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+        if (hovering) {
           dockZone.setAttribute("data-dock-hover", "true");
+          dockTarget?.setAttribute("data-dock-hover", "true");
         } else {
           dockZone.removeAttribute("data-dock-hover");
+          dockTarget?.removeAttribute("data-dock-hover");
         }
       }
     };
     const onUp = (ev: MouseEvent) => {
       const dockZone = document.getElementById("right-sidebar-dock-zone");
+      const dockTarget = document.getElementById("right-sidebar-dock-target");
       if (dockZone) {
         const rect = dockZone.getBoundingClientRect();
         if (
@@ -944,6 +948,7 @@ function FloatingNote({
           toast.success("Note docked to sidebar");
         }
         dockZone.removeAttribute("data-dock-hover");
+        dockTarget?.removeAttribute("data-dock-hover");
       }
       dragState.current = null;
       window.removeEventListener("mousemove", onMove);
