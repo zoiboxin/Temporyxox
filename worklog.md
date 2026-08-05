@@ -3410,3 +3410,52 @@ Stage Summary:
   * The pathology-lab module has no entry in `MODULE_PRIMARY_ACTION` (dashboard-shell.tsx line ~392-426), so the toolbar primary button falls back to the "overview" action (label "Refresh", icon RefreshCw, color #0078D4). The module's `useToolbarAction` handler invalidates all `["pathology"]` queries when this fires, matching the "Refresh" semantics. If a future agent wants the toolbar button to say "New Test" / "Add Sample" etc. and open the create dialog contextually, they should add a `"pathology-lab"` entry to `MODULE_PRIMARY_ACTION` and update the module's toolbar handler to dispatch to the active sub-tab's create dialog.
   * The file is 2,383 lines — if a future agent wants to trim it, the biggest savings would come from extracting a generic `<Field>` form helper and a generic `<CrudDialog>` wrapper, but this would add abstraction that diverges from the assets-module reference pattern.
   * Browser-based visual verification was NOT performed (the 4GB sandbox has historically OOM-killed the Next.js dev server when Chrome is launched alongside it — see Task DOCK-2 notes). Verification was done via lint + curl + dev.log inspection instead. The module renders correctly based on: (1) root page compiles and serves 200 with the module in its import graph, (2) all 7 API proxy routes return 200, (3) zero errors in dev.log.
+
+---
+Task ID: PATHOLOGY-FINAL
+Agent: orchestrator (main)
+Task: Check old app for Pathology Lab module and add/update current Pathology Lab as a microservice — final integration, verification, and commit.
+
+Work Log:
+- Read /home/z/my-project/worklog.md to understand prior state (DOCK-2 had just moved dock icons to bottom + fixed QuickDrop drag-to-dock).
+- Searched for "Pathology Lab" in git history (all branches, deleted files, commit messages) and current codebase → NOT FOUND. No prior Pathology Lab existed in the old app. Built it from scratch following the established microservice pattern (assets-service as template).
+- Performed all wiring edits myself (4a) before delegating to subagents:
+  1. src/lib/modules.ts: added { id: "pathology-lab", label: "Pathology Lab", shortLabel: "Lab", description: "Lab tests, samples, reports & equipment", icon: "FlaskConical", color: "#0B9A8B" } to MODULES array + matching entry in OFFICE_ACCENTS
+  2. src/lib/api-gateway.ts: added pathology: 3020 to SERVICE_PORTS + updated port doc comment
+  3. src/stores/app-store.ts: added "pathology-lab" to DashboardModule union type; added PathologyLabSubTab type (dashboard|tests|samples|reports|patients|equipment|reagents|reports-print|settings); added pathologyLabSubTab state + setPathologyLabSubTab setter
+  4. src/hooks/use-enabled-modules.ts: added "Pathology Lab": "pathology-lab" to CATALOG_TO_MODULE_ID mapping
+  5. src/components/oryxos/dashboard/dashboard-shell.tsx: added import { PathologyLabModule }; added "pathology-lab" to Business group in MODULE_GROUPS; added PATHOLOGY_LAB_SUB_ITEMS; added case "pathology-lab" to renderModule switch; added case "pathology-lab" to renderSubmenu switch with pathologyLabSubTab state
+- Delegated Task 4b to subagent: built microservice (mini-services/pathology-service/index.ts ~600 lines, port 3020, 6 tables, full CRUD + dashboard + seeds) + 13 API proxy routes (src/app/api/pathology/). Subagent verified microservice health, all endpoints, CRUD operations.
+- Delegated Task 5 to subagent: built frontend module (src/components/oryxos/modules/pathology-lab-module.tsx, 2383 lines, 7 sub-views, dashboard with recharts, full CRUD for all 6 resources). Subagent verified lint (0 errors) + API routes (all 200).
+- Final verification (myself):
+  * bun run lint → 0 errors, 0 warnings
+  * Microservice direct: curl http://localhost:3020/health → {status:ok, service:pathology, port:3020}
+  * Next.js proxy routes (port 3000 → 3020): all 7 return HTTP 200 (dashboard, tests, patients, samples, reports, equipment, reagents)
+  * Dashboard data shape verified: totalTests:10, totalPatients:6, totalSamples:8, pendingSamples:5, completedReports:3, criticalReports:2, reagentAlerts:3 + equipmentStatus/recentSamples/testCategoryBreakdown
+  * Browser verification with agent-browser:
+    - Signed in as admin@oryxos.com
+    - Added "Pathology Lab" to localStorage enabled modules (existing tenant didn't have it since module is new)
+    - "Lab" / "Pathology Lab" appears in Business sidebar group
+    - Clicked module → renders with heading "Pathology Lab"
+    - Sub-tabs visible: Dashboard, Test Catalog, Samples, Lab Reports, Patients, Equipment, Reagents
+    - Dashboard view: all 6 KPI cards render (TOTAL TESTS=10, PATIENTS, PENDING SAMPLES, COMPLETED REPORTS, CRITICAL REPORTS, REAGENT ALERTS) + "Samples by Status" bar chart + "Tests by Category" donut + Recent Samples table + Critical Reports list
+    - Test Catalog view: table with real data (CBC-001, Complete Blood Count, Hematology category)
+    - Samples view: search + status filter + Add Sample button + table (SAMPLE ID, PATIENT, TEST, COLLECTED BY, COLLECTED AT columns)
+    - Patients view: table with real patient data (MRN-1001 Ahmed Al-Rashid O+, MRN-1002 Fatima Al-Sayed A+)
+    - ZERO console errors, ZERO runtime errors
+  * Committed to git (7a2fff4).
+
+Stage Summary:
+- Pathology Lab module fully built and verified end-to-end:
+  - Microservice: port 3020, independent SQLite DB, 6 tables, full CRUD + dashboard, seeded with realistic Qatar-context data
+  - API: 13 proxy routes under /api/pathology/* all returning 200
+  - Frontend: 2383-line module with 7 sub-views, dashboard with charts, full CRUD, verification workflow, teal #0B9A8B accent
+  - Wiring: modules.ts, api-gateway.ts, app-store.ts, use-enabled-modules.ts, dashboard-shell.tsx all updated
+- Lint: 0 errors. Browser: zero errors. Git: committed (7a2fff4).
+- Architecture consistency: follows the exact same polyglot microservice pattern as the other 10 module microservices (HR:3010, CRM:3011, ..., Expense:3019). Pathology is now port 3020.
+- Note: existing tenants need "Pathology Lab" added to their settingsJson.enabledModules (or the localStorage equivalent) to see the module in the sidebar. New tenants selecting it during signup will get it automatically. The cpanel module-management UI should also list it.
+- Recommended next steps:
+  * Add "Pathology Lab" to the cpanel module catalog so admins can enable it for their tenant
+  * Add it to the signup module-selection page as a selectable module
+  * Consider adding sample barcode/QR generation for collected samples
+  * Consider adding PDF report export for verified lab reports
