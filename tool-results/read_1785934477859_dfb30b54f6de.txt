@@ -1,0 +1,1954 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useMemo, useState } from "react";
+     4→import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+     5→import { api } from "@/lib/api-client";
+     6→import { toast } from "sonner";
+     7→import {
+     8→  Card,
+     9→  CardContent,
+    10→  CardHeader,
+    11→  CardTitle,
+    12→} from "@/components/ui/card";
+    13→import { Badge } from "@/components/ui/badge";
+    14→import { Button } from "@/components/ui/button";
+    15→import { Input } from "@/components/ui/input";
+    16→import { Label } from "@/components/ui/label";
+    17→import { Textarea } from "@/components/ui/textarea";
+    18→import { Progress } from "@/components/ui/progress";
+    19→import { ScrollArea } from "@/components/ui/scroll-area";
+    20→import { Skeleton } from "@/components/ui/skeleton";
+    21→import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+    22→import {
+    23→  Dialog,
+    24→  DialogContent,
+    25→  DialogDescription,
+    26→  DialogFooter,
+    27→  DialogHeader,
+    28→  DialogTitle,
+    29→} from "@/components/ui/dialog";
+    30→import {
+    31→  Select,
+    32→  SelectContent,
+    33→  SelectItem,
+    34→  SelectTrigger,
+    35→  SelectValue,
+    36→} from "@/components/ui/select";
+    37→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    38→import {
+    39→  DndContext,
+    40→  DragOverlay,
+    41→  PointerSensor,
+    42→  useDraggable,
+    43→  useDroppable,
+    44→  useSensor,
+    45→  useSensors,
+    46→  type DragEndEvent,
+    47→  type DragStartEvent,
+    48→} from "@dnd-kit/core";
+    49→import {
+    50→  KanbanSquare,
+    51→  CheckSquare,
+    52→  AlertTriangle,
+    53→  ListChecks,
+    54→  Plus,
+    55→  Search,
+    56→  Calendar,
+    57→  Flag,
+    58→  Bug,
+    59→  BookOpen,
+    60→  Layers,
+    61→  Clock,
+    62→  ArrowLeft,
+    63→  ChevronDown,
+    64→  CircleDot,
+    65→  CheckCircle2,
+    66→  Pause,
+    67→  Eye,
+    68→  CalendarDays,
+    69→} from "lucide-react";
+    70→
+    71→// ---------- Constants ----------
+    72→const PROJECTS_PURPLE = "#5C2D91";
+    73→const SUCCESS = "#107C10";
+    74→const WARNING = "#FFB900";
+    75→const DANGER = "#A4262C";
+    76→
+    77→const COLUMNS: { id: string; label: string; color: string; icon: any }[] = [
+    78→  { id: "todo", label: "To Do", color: "#605E5C", icon: CircleDot },
+    79→  { id: "in-progress", label: "In Progress", color: "#0078D4", icon: Clock },
+    80→  { id: "review", label: "Review", color: "#FFB900", icon: Eye },
+    81→  { id: "done", label: "Done", color: "#107C10", icon: CheckCircle2 },
+    82→  { id: "blocked", label: "Blocked", color: "#A4262C", icon: Pause },
+    83→];
+    84→
+    85→const PRIORITY_META: Record<
+    86→  string,
+    87→  { label: string; color: string; bg: string }
+    88→> = {
+    89→  low: { label: "Low", color: "#605E5C", bg: "#F3F2F1" },
+    90→  medium: { label: "Medium", color: "#0078D4", bg: "#DEECF9" },
+    91→  high: { label: "High", color: "#D83B01", bg: "#FDE7E9" },
+    92→  urgent: { label: "Urgent", color: "#A4262C", bg: "#FDE7E9" },
+    93→};
+    94→
+    95→const TYPE_META: Record<string, { icon: any; color: string }> = {
+    96→  task: { icon: CheckSquare, color: "#0078D4" },
+    97→  bug: { icon: Bug, color: "#A4262C" },
+    98→  story: { icon: BookOpen, color: "#107C10" },
+    99→  epic: { icon: Layers, color: "#5C2D91" },
+   100→};
+   101→
+   102→const PROJECT_STATUS_META: Record<string, { label: string; color: string; bg: string }> = {
+   103→  planning: { label: "Planning", color: "#0078D4", bg: "#DEECF9" },
+   104→  active: { label: "Active", color: "#107C10", bg: "#DFF6DD" },
+   105→  "on-hold": { label: "On Hold", color: "#FFB900", bg: "#FFF4CE" },
+   106→  completed: { label: "Completed", color: "#605E5C", bg: "#F3F2F1" },
+   107→  archived: { label: "Archived", color: "#605E5C", bg: "#F3F2F1" },
+   108→};
+   109→
+   110→const PROJECT_COLORS = [
+   111→  "#5C2D91",
+   112→  "#0078D4",
+   113→  "#107C10",
+   114→  "#D83B01",
+   115→  "#6264A7",
+   116→  "#008575",
+   117→  "#A4262C",
+   118→];
+   119→
+   120→// ---------- Helpers ----------
+   121→function fmtDate(d: string | Date | null | undefined) {
+   122→  if (!d) return "—";
+   123→  return new Date(d).toLocaleDateString("en-US", {
+   124→    month: "short",
+   125→    day: "numeric",
+   126→  });
+   127→}
+   128→
+   129→function isOverdue(dueDate?: string | Date | null) {
+   130→  if (!dueDate) return false;
+   131→  return new Date(dueDate).getTime() < Date.now();
+   132→}
+   133→
+   134→function initials(name?: string | null) {
+   135→  if (!name) return "?";
+   136→  const parts = name.trim().split(/\s+/);
+   137→  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+   138→  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+   139→}
+   140→
+   141→function avatarColor(name?: string | null) {
+   142→  if (!name) return "#605E5C";
+   143→  const colors = [
+   144→    "#0078D4",
+   145→    "#107C10",
+   146→    "#D83B01",
+   147→    "#5C2D91",
+   148→    "#6264A7",
+   149→    "#008575",
+   150→    "#A4262C",
+   151→  ];
+   152→  let h = 0;
+   153→  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+   154→  return colors[h % colors.length];
+   155→}
+   156→
+   157→// ============================================================
+   158→// PROJECTS MODULE
+   159→// ============================================================
+   160→export function ProjectsModule() {
+   161→  const [tab, setTab] = useState("board");
+   162→
+   163→  // ---- Queries ----
+   164→  const projectsQ = useQuery({
+   165→    queryKey: ["projects"],
+   166→    queryFn: () => api.get<{ items: any[] }>("/api/ms/projects"),
+   167→  });
+   168→  const tasksQ = useQuery({
+   169→    queryKey: ["projects-tasks-all"],
+   170→    queryFn: () => api.get<{ items: any[] }>("/api/ms/tasks"),
+   171→  });
+   172→
+   173→  const projects = projectsQ.data?.items || [];
+   174→  const tasks = tasksQ.data?.items || [];
+   175→
+   176→  // ---- Stats ----
+   177→  const stats = useMemo(() => {
+   178→    const active = projects.filter((p) => p.status === "active").length;
+   179→    const totalTasks = tasks.length;
+   180→    const done = tasks.filter((t) => t.status === "done").length;
+   181→    const completionRate = totalTasks
+   182→      ? Math.round((done / totalTasks) * 100)
+   183→      : 0;
+   184→    const overdue = tasks.filter(
+   185→      (t) => t.status !== "done" && isOverdue(t.dueDate)
+   186→    ).length;
+   187→    return { active, totalTasks, completionRate, overdue };
+   188→  }, [projects, tasks]);
+   189→
+   190→  const kpis = [
+   191→    {
+   192→      label: "Active Projects",
+   193→      value: stats.active,
+   194→      icon: KanbanSquare,
+   195→      color: PROJECTS_PURPLE,
+   196→      sub: `${projects.length} total`,
+   197→    },
+   198→    {
+   199→      label: "Total Tasks",
+   200→      value: stats.totalTasks,
+   201→      icon: ListChecks,
+   202→      color: "#0078D4",
+   203→      sub: "across projects",
+   204→    },
+   205→    {
+   206→      label: "Completion Rate",
+   207→      value: `${stats.completionRate}%`,
+   208→      icon: CheckCircle2,
+   209→      color: SUCCESS,
+   210→      sub: "tasks done",
+   211→    },
+   212→    {
+   213→      label: "Overdue Tasks",
+   214→      value: stats.overdue,
+   215→      icon: AlertTriangle,
+   216→      color: DANGER,
+   217→      sub: "needs attention",
+   218→    },
+   219→  ];
+   220→
+   221→  return (
+   222→    <div className="p-4 sm:p-6">
+   223→      {/* Header */}
+   224→      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+   225→        <div className="flex items-center gap-3">
+   226→          <div
+   227→            className="flex h-10 w-10 items-center justify-center rounded-[4px]"
+   228→            style={{ backgroundColor: `${PROJECTS_PURPLE}15` }}
+   229→          >
+   230→            <KanbanSquare
+   231→              className="h-5 w-5"
+   232→              style={{ color: PROJECTS_PURPLE }}
+   233→            />
+   234→          </div>
+   235→          <div>
+   236→            <h1 className="text-2xl font-bold tracking-tight">Projects</h1>
+   237→            <p className="mt-0.5 text-sm text-muted-foreground">
+   238→              Plan, track & deliver projects with kanban boards, milestones &
+   239→              timelines.
+   240→            </p>
+   241→          </div>
+   242→        </div>
+   243→        <Button
+   244→          size="sm"
+   245→          className="rounded-[4px]"
+   246→          style={{ backgroundColor: PROJECTS_PURPLE }}
+   247→          onClick={() => setTab("projects")}
+   248→        >
+   249→          <Plus className="mr-1.5 h-4 w-4" />
+   250→          New Project
+   251→        </Button>
+   252→      </div>
+   253→
+   254→      {/* KPI cards */}
+   255→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+   256→        {kpis.map((kpi) => (
+   257→          <Card
+   258→            key={kpi.label}
+   259→            className="overflow-hidden rounded-[4px] border-border transition-all hover:shadow-md"
+   260→          >
+   261→            <CardContent className="p-4">
+   262→              <div className="flex items-start justify-between">
+   263→                <div
+   264→                  className="flex h-9 w-9 items-center justify-center rounded-[4px]"
+   265→                  style={{ backgroundColor: `${kpi.color}15` }}
+   266→                >
+   267→                  <kpi.icon className="h-4 w-4" style={{ color: kpi.color }} />
+   268→                </div>
+   269→              </div>
+   270→              <div className="mt-3 text-2xl font-bold tracking-tight">
+   271→                {projectsQ.isLoading ? (
+   272→                  <Skeleton className="h-7 w-16 rounded-[4px]" />
+   273→                ) : (
+   274→                  kpi.value
+   275→                )}
+   276→              </div>
+   277→              <div className="mt-0.5 text-xs text-muted-foreground">{kpi.label}</div>
+   278→              <div className="mt-1 text-[10px] text-muted-foreground/80">{kpi.sub}</div>
+   279→            </CardContent>
+   280→          </Card>
+   281→        ))}
+   282→      </div>
+   283→
+   284→      {/* Tabs */}
+   285→      <Tabs value={tab} onValueChange={setTab} className="mt-5">
+   286→        <TabsList className="rounded-[4px] bg-muted/60 p-[3px]">
+   287→          <TabsTrigger value="board" className="rounded-[3px]">
+   288→            Board
+   289→          </TabsTrigger>
+   290→          <TabsTrigger value="projects" className="rounded-[3px]">
+   291→            Projects
+   292→          </TabsTrigger>
+   293→          <TabsTrigger value="timeline" className="rounded-[3px]">
+   294→            Timeline
+   295→          </TabsTrigger>
+   296→        </TabsList>
+   297→
+   298→        <TabsContent value="board" className="mt-4">
+   299→          <BoardTab projects={projects} tasks={tasks} loading={tasksQ.isLoading} />
+   300→        </TabsContent>
+   301→
+   302→        <TabsContent value="projects" className="mt-4">
+   303→          <ProjectsTab projects={projects} loading={projectsQ.isLoading} />
+   304→        </TabsContent>
+   305→
+   306→        <TabsContent value="timeline" className="mt-4">
+   307→          <TimelineTab projects={projects} loading={projectsQ.isLoading} />
+   308→        </TabsContent>
+   309→      </Tabs>
+   310→    </div>
+   311→  );
+   312→}
+   313→
+   314→// ============================================================
+   315→// BOARD TAB (Kanban with @dnd-kit)
+   316→// ============================================================
+   317→function BoardTab({
+   318→  projects,
+   319→  tasks,
+   320→  loading,
+   321→}: {
+   322→  projects: any[];
+   323→  tasks: any[];
+   324→  loading: boolean;
+   325→}) {
+   326→  const qc = useQueryClient();
+   327→  const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
+   328→  const [activeId, setActiveId] = useState<string | null>(null);
+   329→  const [addStatus, setAddStatus] = useState<string | null>(null);
+   330→
+   331→  const sensors = useSensors(
+   332→    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
+   333→  );
+   334→
+   335→  const filteredTasks = useMemo(() => {
+   336→    if (selectedProjectId === "all") return tasks;
+   337→    return tasks.filter((t) => t.projectId === selectedProjectId);
+   338→  }, [tasks, selectedProjectId]);
+   339→
+   340→  const tasksByCol = useMemo(() => {
+   341→    const map: Record<string, any[]> = {};
+   342→    for (const c of COLUMNS) map[c.id] = [];
+   343→    for (const t of filteredTasks) {
+   344→      if (map[t.status]) map[t.status].push(t);
+   345→    }
+   346→    for (const c of COLUMNS) {
+   347→      map[c.id].sort((a, b) => (a.order || 0) - (b.order || 0));
+   348→    }
+   349→    return map;
+   350→  }, [filteredTasks]);
+   351→
+   352→  const updateMut = useMutation({
+   353→    mutationFn: (body: { id: string; status: string }) =>
+   354→      api.patch("/api/ms/tasks", body),
+   355→    onSuccess: () => {
+   356→      qc.invalidateQueries({ queryKey: ["projects-tasks-all"] });
+   357→      qc.invalidateQueries({ queryKey: ["projects"] });
+   358→    },
+   359→    onError: (e: any) => toast.error(e.message || "Failed to move task"),
+   360→  });
+   361→
+   362→  function onDragStart(e: DragStartEvent) {
+   363→    setActiveId(String(e.active.id));
+   364→  }
+   365→  function onDragEnd(e: DragEndEvent) {
+   366→    setActiveId(null);
+   367→    const { active, over } = e;
+   368→    if (!over) return;
+   369→    const taskId = String(active.id);
+   370→    const targetCol = String(over.id); // column id or task id
+   371→
+   372→    // If over is a task, find which column it belongs to
+   373→    let newStatus = targetCol;
+   374→    if (!COLUMNS.find((c) => c.id === targetCol)) {
+   375→      const overTask = filteredTasks.find((t) => t.id === targetCol);
+   376→      if (overTask) newStatus = overTask.status;
+   377→      else return;
+   378→    }
+   379→    const task = filteredTasks.find((t) => t.id === taskId);
+   380→    if (!task || task.status === newStatus) return;
+   381→
+   382→    updateMut.mutate({ id: taskId, status: newStatus });
+   383→    toast.success(`Moved to ${COLUMNS.find((c) => c.id === newStatus)?.label}`);
+   384→  }
+   385→
+   386→  const activeTask = filteredTasks.find((t) => t.id === activeId);
+   387→
+   388→  return (
+   389→    <div className="space-y-3">
+   390→      {/* Project selector */}
+   391→      <div className="flex flex-wrap items-center gap-2">
+   392→        <Select
+   393→          value={selectedProjectId}
+   394→          onValueChange={setSelectedProjectId}
+   395→        >
+   396→          <SelectTrigger className="w-full rounded-[4px] sm:w-64">
+   397→            <KanbanSquare
+   398→              className="mr-1.5 h-3.5 w-3.5"
+   399→              style={{ color: PROJECTS_PURPLE }}
+   400→            />
+   401→            <SelectValue placeholder="All projects" />
+   402→          </SelectTrigger>
+   403→          <SelectContent className="rounded-[4px]">
+   404→            <SelectItem value="all">All projects</SelectItem>
+   405→            {projects.map((p) => (
+   406→              <SelectItem key={p.id} value={p.id}>
+   407→                <span
+   408→                  className="mr-2 inline-block h-2 w-2 rounded-[1px]"
+   409→                  style={{ backgroundColor: p.color }}
+   410→                />
+   411→                {p.name} ({p.key})
+   412→              </SelectItem>
+   413→            ))}
+   414→          </SelectContent>
+   415→        </Select>
+   416→        <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+   417→          {filteredTasks.length} tasks
+   418→        </Badge>
+   419→      </div>
+   420→
+   421→      {loading ? (
+   422→        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+   423→          {COLUMNS.map((_, i) => (
+   424→            <Skeleton key={i} className="h-72 rounded-[4px]" />
+   425→          ))}
+   426→        </div>
+   427→      ) : (
+   428→        <DndContext
+   429→          sensors={sensors}
+   430→          onDragStart={onDragStart}
+   431→          onDragEnd={onDragEnd}
+   432→        >
+   433→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+   434→            {COLUMNS.map((col) => (
+   435→              <KanbanColumn
+   436→                key={col.id}
+   437→                col={col}
+   438→                tasks={tasksByCol[col.id] || []}
+   439→                onAddClick={() => setAddStatus(col.id)}
+   440→                projectId={
+   441→                  selectedProjectId === "all" ? "" : selectedProjectId
+   442→                }
+   443→                projects={projects}
+   444→              />
+   445→            ))}
+   446→          </div>
+   447→          <DragOverlay>
+   448→            {activeTask ? (
+   449→              <div className="rotate-2 opacity-90">
+   450→                <TaskCard task={activeTask} dragging />
+   451→              </div>
+   452→            ) : null}
+   453→          </DragOverlay>
+   454→        </DndContext>
+   455→      )}
+   456→
+   457→      <TaskFormDialog
+   458→        open={!!addStatus}
+   459→        onOpenChange={(o) => !o && setAddStatus(null)}
+   460→        defaultStatus={addStatus || "todo"}
+   461→        projectId={selectedProjectId === "all" ? "" : selectedProjectId}
+   462→        projects={projects}
+   463→      />
+   464→    </div>
+   465→  );
+   466→}
+   467→
+   468→// ---------- Kanban column ----------
+   469→function KanbanColumn({
+   470→  col,
+   471→  tasks,
+   472→  onAddClick,
+   473→  projectId,
+   474→  projects,
+   475→}: {
+   476→  col: { id: string; label: string; color: string; icon: any };
+   477→  tasks: any[];
+   478→  onAddClick: () => void;
+   479→  projectId: string;
+   480→  projects: any[];
+   481→}) {
+   482→  const { setNodeRef, isOver } = useDroppable({ id: col.id });
+   483→  return (
+   484→    <div
+   485→      ref={setNodeRef}
+   486→      className="flex flex-col rounded-[4px] border border-border bg-muted/30 transition-colors"
+   487→      style={{
+   488→        backgroundColor: isOver ? `${col.color}10` : undefined,
+   489→      }}
+   490→    >
+   491→      <div className="flex items-center justify-between border-b border-border/60 px-3 py-2">
+   492→        <div className="flex items-center gap-2">
+   493→          <col.icon className="h-3.5 w-3.5" style={{ color: col.color }} />
+   494→          <span className="text-sm font-semibold">{col.label}</span>
+   495→          <Badge
+   496→            variant="secondary"
+   497→            className="rounded-[4px] px-1.5 py-0 text-[9px]"
+   498→          >
+   499→            {tasks.length}
+   500→          </Badge>
+   501→        </div>
+   502→        <Button
+   503→          variant="ghost"
+   504→          size="sm"
+   505→          className="h-6 w-6 rounded-[4px] p-0"
+   506→          onClick={onAddClick}
+   507→          disabled={projectId === ""}
+   508→          title={projectId === "" ? "Select a project first" : "Add task"}
+   509→        >
+   510→          <Plus className="h-3.5 w-3.5" />
+   511→        </Button>
+   512→      </div>
+   513→      <ScrollArea className="max-h-[28rem] flex-1">
+   514→        <div className="space-y-2 p-2">
+   515→          {tasks.length === 0 ? (
+   516→            <div className="rounded-[4px] border border-dashed border-border/60 p-4 text-center text-[10px] text-muted-foreground">
+   517→              Drop tasks here
+   518→            </div>
+   519→          ) : (
+   520→            tasks.map((t) => <TaskCard key={t.id} task={t} />)
+   521→          )}
+   522→        </div>
+   523→      </ScrollArea>
+   524→    </div>
+   525→  );
+   526→}
+   527→
+   528→// ---------- Task card (draggable) ----------
+   529→function TaskCard({ task, dragging }: { task: any; dragging?: boolean }) {
+   530→  const { attributes, listeners, setNodeRef, transform, isDragging } =
+   531→    useDraggable({ id: task.id });
+   532→  const style: React.CSSProperties = {
+   533→    transform: transform
+   534→      ? `translate3d(${transform.x}px, ${transform.y}px, 0)`
+   535→      : undefined,
+   536→    opacity: isDragging ? 0.4 : 1,
+   537→    cursor: dragging ? "grabbing" : "grab",
+   538→  };
+   539→  const pri = PRIORITY_META[task.priority] || PRIORITY_META.medium;
+   540→  const tmeta = TYPE_META[task.type] || TYPE_META.task;
+   541→  const overdue = task.status !== "done" && isOverdue(task.dueDate);
+   542→  const TypeIcon = tmeta.icon;
+   543→
+   544→  return (
+   545→    <div
+   546→      ref={setNodeRef}
+   547→      style={style}
+   548→      {...listeners}
+   549→      {...attributes}
+   550→      className="group rounded-[4px] border border-border bg-background p-2.5 shadow-sm transition-all hover:border-foreground/20 hover:shadow-md"
+   551→    >
+   552→      <div className="mb-1 flex items-start justify-between gap-2">
+   553→        <div className="flex items-center gap-1.5">
+   554→          <TypeIcon
+   555→            className="h-3 w-3 shrink-0"
+   556→            style={{ color: tmeta.color }}
+   557→          />
+   558→          <span
+   559→            className="text-[9px] font-mono text-muted-foreground"
+   560→            title={task.projectName}
+   561→          >
+   562→            {task.projectKey || "—"}
+   563→          </span>
+   564→        </div>
+   565→        <span
+   566→          className="inline-flex items-center gap-0.5 rounded-[2px] px-1 py-0 text-[9px] font-semibold"
+   567→          style={{ backgroundColor: pri.bg, color: pri.color }}
+   568→        >
+   569→          <Flag className="h-2.5 w-2.5" />
+   570→          {pri.label}
+   571→        </span>
+   572→      </div>
+   573→      <div className="line-clamp-2 text-xs font-medium leading-snug">
+   574→        {task.title}
+   575→      </div>
+   576→      {task.description && (
+   577→        <div className="mt-1 line-clamp-1 text-[10px] text-muted-foreground">
+   578→          {task.description}
+   579→        </div>
+   580→      )}
+   581→      <div className="mt-2 flex items-center justify-between">
+   582→        {task.dueDate ? (
+   583→          <span
+   584→            className={`flex items-center gap-1 text-[10px] ${
+   585→              overdue ? "font-semibold" : "text-muted-foreground"
+   586→            }`}
+   587→            style={{ color: overdue ? DANGER : undefined }}
+   588→          >
+   589→            <Calendar className="h-2.5 w-2.5" />
+   590→            {fmtDate(task.dueDate)}
+   591→            {overdue && " · overdue"}
+   592→          </span>
+   593→        ) : (
+   594→          <span />
+   595→        )}
+   596→        {task.assignee ? (
+   597→          <Avatar className="h-5 w-5">
+   598→            {task.assignee.avatarUrl && (
+   599→              <AvatarImage src={task.assignee.avatarUrl} />
+   600→            )}
+   601→            <AvatarFallback
+   602→              className="text-[8px] font-bold text-white"
+   603→              style={{ backgroundColor: avatarColor(task.assignee.name) }}
+   604→            >
+   605→              {initials(task.assignee.name)}
+   606→            </AvatarFallback>
+   607→          </Avatar>
+   608→        ) : (
+   609→          <div className="h-5 w-5 rounded-full border border-dashed border-border" />
+   610→        )}
+   611→      </div>
+   612→      {task.estimate != null && (
+   613→        <div className="mt-1.5 flex items-center gap-1 text-[9px] text-muted-foreground">
+   614→          <Clock className="h-2.5 w-2.5" />
+   615→          {task.spent || 0}h / {task.estimate}h
+   616→        </div>
+   617→      )}
+   618→    </div>
+   619→  );
+   620→}
+   621→
+   622→// ============================================================
+   623→// PROJECTS TAB (grid + detail)
+   624→// ============================================================
+   625→function ProjectsTab({
+   626→  projects,
+   627→  loading,
+   628→}: {
+   629→  projects: any[];
+   630→  loading: boolean;
+   631→}) {
+   632→  const [search, setSearch] = useState("");
+   633→  const [addOpen, setAddOpen] = useState(false);
+   634→  const [detailId, setDetailId] = useState<string | null>(null);
+   635→
+   636→  const filtered = useMemo(() => {
+   637→    if (!search) return projects;
+   638→    const q = search.toLowerCase();
+   639→    return projects.filter(
+   640→      (p) =>
+   641→        p.name.toLowerCase().includes(q) ||
+   642→        p.key.toLowerCase().includes(q) ||
+   643→        (p.description || "").toLowerCase().includes(q)
+   644→    );
+   645→  }, [projects, search]);
+   646→
+   647→  if (detailId) {
+   648→    return (
+   649→      <ProjectDetail
+   650→        projectId={detailId}
+   651→        onBack={() => setDetailId(null)}
+   652→      />
+   653→    );
+   654→  }
+   655→
+   656→  return (
+   657→    <Card className="rounded-[4px]">
+   658→      <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+   659→        <div className="relative w-full sm:max-w-xs">
+   660→          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+   661→          <Input
+   662→            value={search}
+   663→            onChange={(e) => setSearch(e.target.value)}
+   664→            placeholder="Search projects…"
+   665→            className="rounded-[4px] pl-8"
+   666→          />
+   667→        </div>
+   668→        <Button
+   669→          size="sm"
+   670→          className="rounded-[4px]"
+   671→          style={{ backgroundColor: PROJECTS_PURPLE }}
+   672→          onClick={() => setAddOpen(true)}
+   673→        >
+   674→          <Plus className="mr-1.5 h-4 w-4" />
+   675→          New Project
+   676→        </Button>
+   677→      </CardHeader>
+   678→      <CardContent>
+   679→        {loading ? (
+   680→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+   681→            {Array.from({ length: 4 }).map((_, i) => (
+   682→              <Skeleton key={i} className="h-44 rounded-[4px]" />
+   683→            ))}
+   684→          </div>
+   685→        ) : filtered.length === 0 ? (
+   686→          <div className="py-12 text-center">
+   687→            <KanbanSquare className="mx-auto h-8 w-8 text-muted-foreground/50" />
+   688→            <p className="mt-2 text-sm font-medium">No projects found</p>
+   689→            <p className="text-xs text-muted-foreground">
+   690→              Try a different search or create a new project.
+   691→            </p>
+   692→          </div>
+   693→        ) : (
+   694→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+   695→            {filtered.map((p) => (
+   696→              <ProjectCard key={p.id} project={p} onOpen={() => setDetailId(p.id)} />
+   697→            ))}
+   698→          </div>
+   699→        )}
+   700→      </CardContent>
+   701→
+   702→      <ProjectFormDialog open={addOpen} onOpenChange={setAddOpen} />
+   703→    </Card>
+   704→  );
+   705→}
+   706→
+   707→// ---------- Project card ----------
+   708→function ProjectCard({
+   709→  project,
+   710→  onOpen,
+   711→}: {
+   712→  project: any;
+   713→  onOpen: () => void;
+   714→}) {
+   715→  const smeta = PROJECT_STATUS_META[project.status] || PROJECT_STATUS_META.planning;
+   716→  const pri = PRIORITY_META[project.priority] || PRIORITY_META.medium;
+   717→  const overdue = isOverdue(project.dueDate) && project.status !== "completed";
+   718→
+   719→  return (
+   720→    <div
+   721→      onClick={onOpen}
+   722→      className="cursor-pointer overflow-hidden rounded-[4px] border border-border bg-card transition-all hover:shadow-md"
+   723→    >
+   724→      {/* Color bar */}
+   725→      <div className="h-1 w-full" style={{ backgroundColor: project.color }} />
+   726→      <div className="p-4">
+   727→        <div className="flex items-start justify-between">
+   728→          <div className="flex items-center gap-2">
+   729→            <span
+   730→              className="flex h-8 w-8 items-center justify-center rounded-[4px] text-[10px] font-bold text-white"
+   731→              style={{ backgroundColor: project.color }}
+   732→            >
+   733→              {project.key}
+   734→            </span>
+   735→            <div>
+   736→              <div className="text-sm font-semibold leading-tight">
+   737→                {project.name}
+   738→              </div>
+   739→              <div className="text-[10px] text-muted-foreground">
+   740→                {project.taskCount || 0} tasks ·{" "}
+   741→                {project.milestoneCount || 0} milestones
+   742→              </div>
+   743→            </div>
+   744→          </div>
+   745→          <span
+   746→            className="rounded-[4px] px-1.5 py-0.5 text-[9px] font-semibold"
+   747→            style={{ backgroundColor: smeta.bg, color: smeta.color }}
+   748→          >
+   749→            {smeta.label}
+   750→          </span>
+   751→        </div>
+   752→
+   753→        {project.description && (
+   754→          <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
+   755→            {project.description}
+   756→          </p>
+   757→        )}
+   758→
+   759→        <div className="mt-3">
+   760→          <div className="mb-1 flex justify-between text-[10px]">
+   761→            <span className="text-muted-foreground">Progress</span>
+   762→            <span className="font-semibold">
+   763→              {project.completionRate ?? project.progress}%
+   764→            </span>
+   765→          </div>
+   766→          <Progress
+   767→            value={project.completionRate ?? project.progress}
+   768→            className="h-1.5 rounded-[4px]"
+   769→            style={
+   770→              { "--progress-color": project.color } as React.CSSProperties
+   771→            }
+   772→          />
+   773→        </div>
+   774→
+   775→        <div className="mt-3 flex items-center justify-between">
+   776→          <span
+   777→            className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[9px] font-semibold"
+   778→            style={{ backgroundColor: pri.bg, color: pri.color }}
+   779→          >
+   780→            <Flag className="h-2.5 w-2.5" />
+   781→            {pri.label}
+   782→          </span>
+   783→          {project.dueDate && (
+   784→            <span
+   785→              className={`flex items-center gap-1 text-[10px] ${
+   786→                overdue ? "font-semibold" : "text-muted-foreground"
+   787→              }`}
+   788→              style={{ color: overdue ? DANGER : undefined }}
+   789→            >
+   790→              <Calendar className="h-3 w-3" />
+   791→              {fmtDate(project.dueDate)}
+   792→            </span>
+   793→          )}
+   794→        </div>
+   795→      </div>
+   796→    </div>
+   797→  );
+   798→}
+   799→
+   800→// ============================================================
+   801→// PROJECT DETAIL VIEW
+   802→// ============================================================
+   803→function ProjectDetail({
+   804→  projectId,
+   805→  onBack,
+   806→}: {
+   807→  projectId: string;
+   808→  onBack: () => void;
+   809→}) {
+   810→  const qc = useQueryClient();
+   811→  const { data, isLoading } = useQuery({
+   812→    queryKey: ["project-detail", projectId],
+   813→    queryFn: () => api.get<{ item: any }>(`/api/ms/projects/${projectId}`),
+   814→  });
+   815→  const project = data?.item;
+   816→
+   817→  const [addTaskOpen, setAddTaskOpen] = useState(false);
+   818→  const [addMilestoneOpen, setAddMilestoneOpen] = useState(false);
+   819→
+   820→  const msMut = useMutation({
+   821→    mutationFn: (body: any) => api.post("/api/ms/milestones", body),
+   822→    onSuccess: () => {
+   823→      toast.success("Milestone added");
+   824→      qc.invalidateQueries({ queryKey: ["project-detail", projectId] });
+   825→      setAddMilestoneOpen(false);
+   826→    },
+   827→    onError: (e: any) => toast.error(e.message || "Failed"),
+   828→  });
+   829→
+   830→  const msStatusMut = useMutation({
+   831→    mutationFn: (body: any) =>
+   832→      api.patch("/api/ms/milestones", body),
+   833→    onSuccess: () => {
+   834→      qc.invalidateQueries({ queryKey: ["project-detail", projectId] });
+   835→    },
+   836→    onError: (e: any) => toast.error(e.message || "Failed"),
+   837→  });
+   838→
+   839→  if (isLoading || !project) {
+   840→    return (
+   841→      <Card className="rounded-[4px]">
+   842→        <CardContent className="space-y-3 p-4">
+   843→          <Skeleton className="h-6 w-1/2 rounded-[4px]" />
+   844→          <Skeleton className="h-32 rounded-[4px]" />
+   845→          <Skeleton className="h-48 rounded-[4px]" />
+   846→        </CardContent>
+   847→      </Card>
+   848→    );
+   849→  }
+   850→
+   851→  const tasks = project.tasks || [];
+   852→  const milestones = project.milestones || [];
+   853→  const smeta = PROJECT_STATUS_META[project.status] || PROJECT_STATUS_META.planning;
+   854→  const pri = PRIORITY_META[project.priority] || PRIORITY_META.medium;
+   855→
+   856→  return (
+   857→    <div className="space-y-4">
+   858→      {/* Back + header */}
+   859→      <div className="flex items-center gap-2">
+   860→        <Button
+   861→          variant="ghost"
+   862→          size="sm"
+   863→          className="rounded-[4px]"
+   864→          onClick={onBack}
+   865→        >
+   866→          <ArrowLeft className="mr-1 h-4 w-4" />
+   867→          Back to projects
+   868→        </Button>
+   869→      </div>
+   870→
+   871→      <Card className="overflow-hidden rounded-[4px]">
+   872→        <div className="h-1 w-full" style={{ backgroundColor: project.color }} />
+   873→        <CardContent className="p-4">
+   874→          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+   875→            <div className="flex items-start gap-3">
+   876→              <div
+   877→                className="flex h-12 w-12 items-center justify-center rounded-[4px] text-xs font-bold text-white"
+   878→                style={{ backgroundColor: project.color }}
+   879→              >
+   880→                {project.key}
+   881→              </div>
+   882→              <div>
+   883→                <h2 className="text-lg font-bold tracking-tight">{project.name}</h2>
+   884→                <div className="mt-1 flex flex-wrap items-center gap-2">
+   885→                  <span
+   886→                    className="rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold"
+   887→                    style={{ backgroundColor: smeta.bg, color: smeta.color }}
+   888→                  >
+   889→                    {smeta.label}
+   890→                  </span>
+   891→                  <span
+   892→                    className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold"
+   893→                    style={{ backgroundColor: pri.bg, color: pri.color }}
+   894→                  >
+   895→                    <Flag className="h-2.5 w-2.5" />
+   896→                    {pri.label}
+   897→                  </span>
+   898→                  <span className="text-[10px] text-muted-foreground">
+   899→                    · Due {fmtDate(project.dueDate)}
+   900→                  </span>
+   901→                </div>
+   902→                {project.description && (
+   903→                  <p className="mt-2 text-sm text-muted-foreground">
+   904→                    {project.description}
+   905→                  </p>
+   906→                )}
+   907→              </div>
+   908→            </div>
+   909→            <div className="text-right">
+   910→              <div className="text-2xl font-bold">
+   911→                {project.progress}%
+   912→              </div>
+   913→              <div className="text-[10px] text-muted-foreground">complete</div>
+   914→            </div>
+   915→          </div>
+   916→
+   917→          <div className="mt-4">
+   918→            <Progress
+   919→              value={project.progress}
+   920→              className="h-2 rounded-[4px]"
+   921→              style={
+   922→                { "--progress-color": project.color } as React.CSSProperties
+   923→              }
+   924→            />
+   925→          </div>
+   926→
+   927→          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+   928→            <DetailStat label="Tasks" value={tasks.length} />
+   929→            <DetailStat
+   930→              label="Done"
+   931→              value={tasks.filter((t: any) => t.status === "done").length}
+   932→              color={SUCCESS}
+   933→            />
+   934→            <DetailStat
+   935→              label="In progress"
+   936→              value={tasks.filter((t: any) => t.status === "in-progress").length}
+   937→              color="#0078D4"
+   938→            />
+   939→            <DetailStat
+   940→              label="Blocked"
+   941→              value={tasks.filter((t: any) => t.status === "blocked").length}
+   942→              color={DANGER}
+   943→            />
+   944→          </div>
+   945→        </CardContent>
+   946→      </Card>
+   947→
+   948→      <div className="grid gap-4 lg:grid-cols-3">
+   949→        {/* Tasks list */}
+   950→        <Card className="rounded-[4px] lg:col-span-2">
+   951→          <CardHeader className="flex flex-row items-center justify-between pb-3">
+   952→            <CardTitle className="text-base font-semibold">
+   953→              Tasks ({tasks.length})
+   954→            </CardTitle>
+   955→            <Button
+   956→              size="sm"
+   957→              className="rounded-[4px]"
+   958→              style={{ backgroundColor: PROJECTS_PURPLE }}
+   959→              onClick={() => setAddTaskOpen(true)}
+   960→            >
+   961→              <Plus className="mr-1.5 h-4 w-4" />
+   962→              Add task
+   963→            </Button>
+   964→          </CardHeader>
+   965→          <CardContent>
+   966→            {tasks.length === 0 ? (
+   967→              <div className="py-8 text-center text-sm text-muted-foreground">
+   968→                No tasks yet
+   969→              </div>
+   970→            ) : (
+   971→              <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+   972→                {tasks.map((t: any) => {
+   973→                  const tmeta = TYPE_META[t.type] || TYPE_META.task;
+   974→                  const tpri = PRIORITY_META[t.priority] || PRIORITY_META.medium;
+   975→                  const overdue = t.status !== "done" && isOverdue(t.dueDate);
+   976→                  const TIcon = tmeta.icon;
+   977→                  return (
+   978→                    <div
+   979→                      key={t.id}
+   980→                      className="flex items-center gap-3 rounded-[4px] border border-border bg-card p-2.5"
+   981→                    >
+   982→                      <TIcon
+   983→                        className="h-3.5 w-3.5 shrink-0"
+   984→                        style={{ color: tmeta.color }}
+   985→                      />
+   986→                      <div className="min-w-0 flex-1">
+   987→                        <div
+   988→                          className={`truncate text-sm font-medium ${
+   989→                            t.status === "done"
+   990→                              ? "text-muted-foreground line-through"
+   991→                              : ""
+   992→                          }`}
+   993→                        >
+   994→                          {t.title}
+   995→                        </div>
+   996→                        <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+   997→                          <span
+   998→                            className="rounded-[2px] px-1 py-0 font-semibold"
+   999→                            style={{ backgroundColor: tpri.bg, color: tpri.color }}
+  1000→                          >
+  1001→                            {tpri.label}
+  1002→                          </span>
+  1003→                          {t.dueDate && (
+  1004→                            <span
+  1005→                              className={`flex items-center gap-0.5 ${
+  1006→                                overdue ? "font-semibold" : ""
+  1007→                              }`}
+  1008→                              style={{ color: overdue ? DANGER : undefined }}
+  1009→                            >
+  1010→                              <Calendar className="h-2.5 w-2.5" />
+  1011→                              {fmtDate(t.dueDate)}
+  1012→                            </span>
+  1013→                          )}
+  1014→                        </div>
+  1015→                      </div>
+  1016→                      {t.assignee && (
+  1017→                        <Avatar className="h-6 w-6">
+  1018→                          {t.assignee.avatarUrl && (
+  1019→                            <AvatarImage src={t.assignee.avatarUrl} />
+  1020→                          )}
+  1021→                          <AvatarFallback
+  1022→                            className="text-[8px] font-bold text-white"
+  1023→                            style={{
+  1024→                              backgroundColor: avatarColor(t.assignee.name),
+  1025→                            }}
+  1026→                          >
+  1027→                            {initials(t.assignee.name)}
+  1028→                          </AvatarFallback>
+  1029→                        </Avatar>
+  1030→                      )}
+  1031→                    </div>
+  1032→                  );
+  1033→                })}
+  1034→              </div>
+  1035→            )}
+  1036→          </CardContent>
+  1037→        </Card>
+  1038→
+  1039→        {/* Milestones */}
+  1040→        <Card className="rounded-[4px]">
+  1041→          <CardHeader className="flex flex-row items-center justify-between pb-3">
+  1042→            <CardTitle className="text-base font-semibold">
+  1043→              Milestones
+  1044→            </CardTitle>
+  1045→            <Button
+  1046→              variant="outline"
+  1047→              size="sm"
+  1048→              className="h-7 rounded-[4px]"
+  1049→              onClick={() => setAddMilestoneOpen(true)}
+  1050→            >
+  1051→              <Plus className="mr-1 h-3.5 w-3.5" />
+  1052→              Add
+  1053→            </Button>
+  1054→          </CardHeader>
+  1055→          <CardContent>
+  1056→            {milestones.length === 0 ? (
+  1057→              <div className="py-8 text-center text-sm text-muted-foreground">
+  1058→                No milestones
+  1059→              </div>
+  1060→            ) : (
+  1061→              <div className="relative space-y-3 pl-4">
+  1062→                <div className="absolute bottom-1 left-[5px] top-1 w-px bg-border" />
+  1063→                {milestones.map((m: any) => {
+  1064→                  const closed = m.status === "closed";
+  1065→                  const overdue = !closed && isOverdue(m.dueDate);
+  1066→                  return (
+  1067→                    <div key={m.id} className="relative">
+  1068→                      <span
+  1069→                        className="absolute -left-4 top-1 h-2.5 w-2.5 rounded-full ring-2 ring-background"
+  1070→                        style={{
+  1071→                          backgroundColor: closed ? SUCCESS : WARNING,
+  1072→                        }}
+  1073→                      />
+  1074→                      <div
+  1075→                        className="cursor-pointer rounded-[4px] border border-border bg-card p-2 transition-all hover:shadow-sm"
+  1076→                        onClick={() =>
+  1077→                          msStatusMut.mutate({
+  1078→                            id: m.id,
+  1079→                            status: closed ? "open" : "closed",
+  1080→                          })
+  1081→                        }
+  1082→                      >
+  1083→                        <div className="flex items-center justify-between">
+  1084→                          <span
+  1085→                            className={`text-sm font-medium ${
+  1086→                              closed ? "text-muted-foreground line-through" : ""
+  1087→                            }`}
+  1088→                          >
+  1089→                            {m.title}
+  1090→                          </span>
+  1091→                          {closed ? (
+  1092→                            <CheckCircle2
+  1093→                              className="h-3.5 w-3.5"
+  1094→                              style={{ color: SUCCESS }}
+  1095→                            />
+  1096→                          ) : (
+  1097→                            <CircleDot
+  1098→                              className="h-3.5 w-3.5"
+  1099→                              style={{ color: WARNING }}
+  1100→                            />
+  1101→                          )}
+  1102→                        </div>
+  1103→                        {m.dueDate && (
+  1104→                          <div
+  1105→                            className={`mt-1 flex items-center gap-1 text-[10px] ${
+  1106→                              overdue ? "font-semibold" : "text-muted-foreground"
+  1107→                            }`}
+  1108→                            style={{ color: overdue ? DANGER : undefined }}
+  1109→                          >
+  1110→                            <Calendar className="h-2.5 w-2.5" />
+  1111→                            {fmtDate(m.dueDate)}
+  1112→                          </div>
+  1113→                        )}
+  1114→                      </div>
+  1115→                    </div>
+  1116→                  );
+  1117→                })}
+  1118→              </div>
+  1119→            )}
+  1120→          </CardContent>
+  1121→        </Card>
+  1122→      </div>
+  1123→
+  1124→      <TaskFormDialog
+  1125→        open={addTaskOpen}
+  1126→        onOpenChange={setAddTaskOpen}
+  1127→        defaultStatus="todo"
+  1128→        projectId={projectId}
+  1129→        projects={[project]}
+  1130→      />
+  1131→
+  1132→      <MilestoneFormDialog
+  1133→        open={addMilestoneOpen}
+  1134→        onOpenChange={setAddMilestoneOpen}
+  1135→        projectId={projectId}
+  1136→        onSubmit={(body) => msMut.mutate(body)}
+  1137→        loading={msMut.isPending}
+  1138→      />
+  1139→    </div>
+  1140→  );
+  1141→}
+  1142→
+  1143→function DetailStat({
+  1144→  label,
+  1145→  value,
+  1146→  color,
+  1147→}: {
+  1148→  label: string;
+  1149→  value: number | string;
+  1150→  color?: string;
+  1151→}) {
+  1152→  return (
+  1153→    <div className="rounded-[4px] border border-border bg-muted/30 p-3">
+  1154→      <div className="text-xl font-bold" style={{ color }}>
+  1155→        {value}
+  1156→      </div>
+  1157→      <div className="text-[10px] text-muted-foreground">{label}</div>
+  1158→    </div>
+  1159→  );
+  1160→}
+  1161→
+  1162→// ============================================================
+  1163→// TIMELINE TAB
+  1164→// ============================================================
+  1165→function TimelineTab({
+  1166→  projects,
+  1167→  loading,
+  1168→}: {
+  1169→  projects: any[];
+  1170→  loading: boolean;
+  1171→}) {
+  1172→  const [milestonesQ] = useMilestonesQuery();
+  1173→
+  1174→  const milestones = milestonesQ.data?.items || [];
+  1175→
+  1176→  // Group by month
+  1177→  const grouped = useMemo(() => {
+  1178→    const map: Record<string, any[]> = {};
+  1179→    for (const m of milestones) {
+  1180→      const d = m.dueDate ? new Date(m.dueDate) : new Date();
+  1181→      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  1182→      if (!map[key]) map[key] = [];
+  1183→      map[key].push(m);
+  1184→    }
+  1185→    return Object.entries(map).sort(([a], [b]) => a.localeCompare(b));
+  1186→  }, [milestones]);
+  1187→
+  1188→  if (loading) {
+  1189→    return (
+  1190→      <div className="grid gap-4 lg:grid-cols-3">
+  1191→        <Skeleton className="h-72 rounded-[4px] lg:col-span-2" />
+  1192→        <Skeleton className="h-72 rounded-[4px]" />
+  1193→      </div>
+  1194→    );
+  1195→  }
+  1196→
+  1197→  // Compute project timeline ranges (start → due)
+  1198→  const today = new Date();
+  1199→  const ranges = projects
+  1200→    .filter((p) => p.startDate && p.dueDate)
+  1201→    .map((p) => ({
+  1202→      ...p,
+  1203→      start: new Date(p.startDate),
+  1204→      due: new Date(p.dueDate),
+  1205→    }))
+  1206→    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  1207→
+  1208→  // Find earliest start & latest due
+  1209→  const minStart = ranges.length
+  1210→    ? new Date(Math.min(...ranges.map((r) => r.start.getTime())))
+  1211→    : today;
+  1212→  const maxDue = ranges.length
+  1213→    ? new Date(Math.max(...ranges.map((r) => r.due.getTime())))
+  1214→    : today;
+  1215→  const span = Math.max(
+  1216→    1,
+  1217→    maxDue.getTime() - minStart.getTime()
+  1218→  );
+  1219→
+  1220→  return (
+  1221→    <div className="space-y-4">
+  1222→      {/* Gantt-like project timeline */}
+  1223→      <Card className="rounded-[4px]">
+  1224→        <CardHeader className="pb-3">
+  1225→          <CardTitle className="text-base font-semibold">
+  1226→            Project Timelines
+  1227→          </CardTitle>
+  1228→        </CardHeader>
+  1229→        <CardContent>
+  1230→          {ranges.length === 0 ? (
+  1231→            <div className="py-8 text-center text-sm text-muted-foreground">
+  1232→              No projects with start & due dates
+  1233→            </div>
+  1234→          ) : (
+  1235→            <div className="space-y-3">
+  1236→              {ranges.map((r) => {
+  1237→                const left = ((r.start.getTime() - minStart.getTime()) / span) * 100;
+  1238→                const width = Math.max(
+  1239→                  2,
+  1240→                  ((r.due.getTime() - r.start.getTime()) / span) * 100
+  1241→                );
+  1242→                return (
+  1243→                  <div key={r.id} className="space-y-1">
+  1244→                    <div className="flex items-center justify-between text-xs">
+  1245→                      <div className="flex items-center gap-2">
+  1246→                        <span
+  1247→                          className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[8px] font-bold text-white"
+  1248→                          style={{ backgroundColor: r.color }}
+  1249→                        >
+  1250→                          {r.key}
+  1251→                        </span>
+  1252→                        <span className="font-medium">{r.name}</span>
+  1253→                      </div>
+  1254→                      <span className="text-[10px] text-muted-foreground">
+  1255→                        {fmtDate(r.start)} → {fmtDate(r.due)}
+  1256→                      </span>
+  1257→                    </div>
+  1258→                    <div className="relative h-5 w-full rounded-[4px] bg-muted/50">
+  1259→                      <div
+  1260→                        className="absolute top-0 h-5 rounded-[4px]"
+  1261→                        style={{
+  1262→                          left: `${left}%`,
+  1263→                          width: `${width}%`,
+  1264→                          backgroundColor: r.color,
+  1265→                          opacity: 0.85,
+  1266→                        }}
+  1267→                        title={`${r.name}: ${fmtDate(r.start)} → ${fmtDate(r.due)}`}
+  1268→                      >
+  1269→                        <div className="flex h-full items-center justify-center text-[9px] font-semibold text-white">
+  1270→                          {r.progress}%
+  1271→                        </div>
+  1272→                      </div>
+  1273→                    </div>
+  1274→                  </div>
+  1275→                );
+  1276→              })}
+  1277→            </div>
+  1278→          )}
+  1279→        </CardContent>
+  1280→      </Card>
+  1281→
+  1282→      {/* Milestones by month */}
+  1283→      <Card className="rounded-[4px]">
+  1284→        <CardHeader className="pb-3">
+  1285→          <CardTitle className="text-base font-semibold">
+  1286→            Upcoming Milestones
+  1287→          </CardTitle>
+  1288→        </CardHeader>
+  1289→        <CardContent>
+  1290→          {milestonesQ.isLoading ? (
+  1291→            <div className="space-y-2">
+  1292→              {Array.from({ length: 4 }).map((_, i) => (
+  1293→                <Skeleton key={i} className="h-10 w-full rounded-[4px]" />
+  1294→              ))}
+  1295→            </div>
+  1296→          ) : grouped.length === 0 ? (
+  1297→            <div className="py-8 text-center text-sm text-muted-foreground">
+  1298→              No milestones scheduled
+  1299→            </div>
+  1300→          ) : (
+  1301→            <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+  1302→              {grouped.map(([month, items]) => {
+  1303→                const d = new Date(month + "-01");
+  1304→                return (
+  1305→                  <div key={month}>
+  1306→                    <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+  1307→                      <CalendarDays className="h-3.5 w-3.5" />
+  1308→                      {d.toLocaleDateString("en-US", {
+  1309→                        month: "long",
+  1310→                        year: "numeric",
+  1311→                      })}
+  1312→                    </div>
+  1313→                    <div className="space-y-1.5">
+  1314→                      {items.map((m) => {
+  1315→                        const closed = m.status === "closed";
+  1316→                        const overdue =
+  1317→                          !closed && isOverdue(m.dueDate);
+  1318→                        return (
+  1319→                          <div
+  1320→                            key={m.id}
+  1321→                            className="flex items-center gap-3 rounded-[4px] border border-border bg-card p-2"
+  1322→                          >
+  1323→                            <span
+  1324→                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-bold text-white"
+  1325→                              style={{
+  1326→                                backgroundColor: m.projectColor || PROJECTS_PURPLE,
+  1327→                              }}
+  1328→                            >
+  1329→                              {m.projectKey || "—"}
+  1330→                            </span>
+  1331→                            <div className="min-w-0 flex-1">
+  1332→                              <div
+  1333→                                className={`truncate text-sm font-medium ${
+  1334→                                  closed
+  1335→                                    ? "text-muted-foreground line-through"
+  1336→                                    : ""
+  1337→                                }`}
+  1338→                              >
+  1339→                                {m.title}
+  1340→                              </div>
+  1341→                              <div className="text-[10px] text-muted-foreground">
+  1342→                                {m.projectName || ""}
+  1343→                              </div>
+  1344→                            </div>
+  1345→                            <div className="text-right">
+  1346→                              <div
+  1347→                                className={`text-[10px] font-medium ${
+  1348→                                  overdue ? "" : "text-muted-foreground"
+  1349→                                }`}
+  1350→                                style={{ color: overdue ? DANGER : undefined }}
+  1351→                              >
+  1352→                                {fmtDate(m.dueDate)}
+  1353→                              </div>
+  1354→                              <span
+  1355→                                className="inline-flex items-center rounded-[2px] px-1 py-0 text-[9px] font-semibold"
+  1356→                                style={
+  1357→                                  closed
+  1358→                                    ? {
+  1359→                                        backgroundColor: "#DFF6DD",
+  1360→                                        color: SUCCESS,
+  1361→                                      }
+  1362→                                    : {
+  1363→                                        backgroundColor: "#FFF4CE",
+  1364→                                        color: "#806B00",
+  1365→                                      }
+  1366→                                }
+  1367→                              >
+  1368→                                {closed ? "closed" : "open"}
+  1369→                              </span>
+  1370→                            </div>
+  1371→                          </div>
+  1372→                        );
+  1373→                      })}
+  1374→                    </div>
+  1375→                  </div>
+  1376→                );
+  1377→              })}
+  1378→            </div>
+  1379→          )}
+  1380→        </CardContent>
+  1381→      </Card>
+  1382→    </div>
+  1383→  );
+  1384→}
+  1385→
+  1386→// small hook wrapper to keep code tidy
+  1387→function useMilestonesQuery() {
+  1388→  return useQuery({
+  1389→    queryKey: ["projects-milestones-all"],
+  1390→    queryFn: () => api.get<{ items: any[] }>("/api/ms/milestones"),
+  1391→  });
+  1392→}
+  1393→
+  1394→// ============================================================
+  1395→// TASK FORM DIALOG
+  1396→// ============================================================
+  1397→function TaskFormDialog({
+  1398→  open,
+  1399→  onOpenChange,
+  1400→  defaultStatus,
+  1401→  projectId,
+  1402→  projects,
+  1403→}: {
+  1404→  open: boolean;
+  1405→  onOpenChange: (o: boolean) => void;
+  1406→  defaultStatus: string;
+  1407→  projectId: string;
+  1408→  projects: any[];
+  1409→}) {
+  1410→  const qc = useQueryClient();
+  1411→  const [form, setForm] = useState<any>({
+  1412→    projectId: "",
+  1413→    title: "",
+  1414→    description: "",
+  1415→    status: "todo",
+  1416→    priority: "medium",
+  1417→    type: "task",
+  1418→    assigneeId: "",
+  1419→    dueDate: "",
+  1420→    estimate: "",
+  1421→  });
+  1422→
+  1423→  useEffect(() => {
+  1424→    if (open) {
+  1425→      setForm({
+  1426→        projectId: projectId || "",
+  1427→        title: "",
+  1428→        description: "",
+  1429→        status: defaultStatus,
+  1430→        priority: "medium",
+  1431→        type: "task",
+  1432→        assigneeId: "",
+  1433→        dueDate: "",
+  1434→        estimate: "",
+  1435→      });
+  1436→    }
+  1437→  }, [open, defaultStatus, projectId]);
+  1438→
+  1439→  const mut = useMutation({
+  1440→    mutationFn: (body: any) => api.post("/api/ms/tasks", body),
+  1441→    onSuccess: () => {
+  1442→      toast.success("Task created");
+  1443→      qc.invalidateQueries({ queryKey: ["projects-tasks-all"] });
+  1444→      qc.invalidateQueries({ queryKey: ["project-detail"] });
+  1445→      qc.invalidateQueries({ queryKey: ["projects"] });
+  1446→      onOpenChange(false);
+  1447→    },
+  1448→    onError: (e: any) => toast.error(e.message || "Failed"),
+  1449→  });
+  1450→
+  1451→  return (
+  1452→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1453→      <DialogContent className="max-w-lg rounded-[4px]">
+  1454→        <DialogHeader>
+  1455→          <DialogTitle>New Task</DialogTitle>
+  1456→          <DialogDescription>
+  1457→            Add a task to a project board.
+  1458→          </DialogDescription>
+  1459→        </DialogHeader>
+  1460→        <div className="grid gap-3 py-1">
+  1461→          <div className="space-y-1">
+  1462→            <Label className="text-xs">Project *</Label>
+  1463→            <Select
+  1464→              value={form.projectId}
+  1465→              onValueChange={(v) => setForm({ ...form, projectId: v })}
+  1466→            >
+  1467→              <SelectTrigger className="rounded-[4px]">
+  1468→                <SelectValue placeholder="Select project" />
+  1469→              </SelectTrigger>
+  1470→              <SelectContent className="rounded-[4px]">
+  1471→                {projects.map((p) => (
+  1472→                  <SelectItem key={p.id} value={p.id}>
+  1473→                    <span
+  1474→                      className="mr-2 inline-block h-2 w-2 rounded-[1px]"
+  1475→                      style={{ backgroundColor: p.color }}
+  1476→                    />
+  1477→                    {p.name} ({p.key})
+  1478→                  </SelectItem>
+  1479→                ))}
+  1480→              </SelectContent>
+  1481→            </Select>
+  1482→          </div>
+  1483→          <div className="space-y-1">
+  1484→            <Label className="text-xs">Title *</Label>
+  1485→            <Input
+  1486→              value={form.title}
+  1487→              onChange={(e) => setForm({ ...form, title: e.target.value })}
+  1488→              placeholder="Task title"
+  1489→              className="rounded-[4px]"
+  1490→            />
+  1491→          </div>
+  1492→          <div className="space-y-1">
+  1493→            <Label className="text-xs">Description</Label>
+  1494→            <Textarea
+  1495→              value={form.description}
+  1496→              onChange={(e) =>
+  1497→                setForm({ ...form, description: e.target.value })
+  1498→              }
+  1499→              rows={2}
+  1500→              className="rounded-[4px]"
+  1501→            />
+  1502→          </div>
+  1503→          <div className="grid grid-cols-2 gap-3">
+  1504→            <div className="space-y-1">
+  1505→              <Label className="text-xs">Status</Label>
+  1506→              <Select
+  1507→                value={form.status}
+  1508→                onValueChange={(v) => setForm({ ...form, status: v })}
+  1509→              >
+  1510→                <SelectTrigger className="rounded-[4px]">
+  1511→                  <SelectValue />
+  1512→                </SelectTrigger>
+  1513→                <SelectContent className="rounded-[4px]">
+  1514→                  {COLUMNS.map((c) => (
+  1515→                    <SelectItem key={c.id} value={c.id}>
+  1516→                      {c.label}
+  1517→                    </SelectItem>
+  1518→                  ))}
+  1519→                </SelectContent>
+  1520→              </Select>
+  1521→            </div>
+  1522→            <div className="space-y-1">
+  1523→              <Label className="text-xs">Priority</Label>
+  1524→              <Select
+  1525→                value={form.priority}
+  1526→                onValueChange={(v) => setForm({ ...form, priority: v })}
+  1527→              >
+  1528→                <SelectTrigger className="rounded-[4px]">
+  1529→                  <SelectValue />
+  1530→                </SelectTrigger>
+  1531→                <SelectContent className="rounded-[4px]">
+  1532→                  {Object.entries(PRIORITY_META).map(([k, v]) => (
+  1533→                    <SelectItem key={k} value={k}>
+  1534→                      {v.label}
+  1535→                    </SelectItem>
+  1536→                  ))}
+  1537→                </SelectContent>
+  1538→              </Select>
+  1539→            </div>
+  1540→          </div>
+  1541→          <div className="grid grid-cols-2 gap-3">
+  1542→            <div className="space-y-1">
+  1543→              <Label className="text-xs">Type</Label>
+  1544→              <Select
+  1545→                value={form.type}
+  1546→                onValueChange={(v) => setForm({ ...form, type: v })}
+  1547→              >
+  1548→                <SelectTrigger className="rounded-[4px]">
+  1549→                  <SelectValue />
+  1550→                </SelectTrigger>
+  1551→                <SelectContent className="rounded-[4px]">
+  1552→                  {Object.entries(TYPE_META).map(([k]) => (
+  1553→                    <SelectItem key={k} value={k} className="capitalize">
+  1554→                      {k}
+  1555→                    </SelectItem>
+  1556→                  ))}
+  1557→                </SelectContent>
+  1558→              </Select>
+  1559→            </div>
+  1560→            <div className="space-y-1">
+  1561→              <Label className="text-xs">Due date</Label>
+  1562→              <Input
+  1563→                type="date"
+  1564→                value={form.dueDate}
+  1565→                onChange={(e) =>
+  1566→                  setForm({ ...form, dueDate: e.target.value })
+  1567→                }
+  1568→                className="rounded-[4px]"
+  1569→              />
+  1570→            </div>
+  1571→          </div>
+  1572→          <div className="space-y-1">
+  1573→            <Label className="text-xs">Estimate (hours)</Label>
+  1574→            <Input
+  1575→              type="number"
+  1576→              value={form.estimate}
+  1577→              onChange={(e) =>
+  1578→                setForm({ ...form, estimate: e.target.value })
+  1579→              }
+  1580→              placeholder="e.g. 8"
+  1581→              className="rounded-[4px]"
+  1582→            />
+  1583→          </div>
+  1584→        </div>
+  1585→        <DialogFooter>
+  1586→          <Button
+  1587→            variant="outline"
+  1588→            className="rounded-[4px]"
+  1589→            onClick={() => onOpenChange(false)}
+  1590→          >
+  1591→            Cancel
+  1592→          </Button>
+  1593→          <Button
+  1594→            className="rounded-[4px]"
+  1595→            style={{ backgroundColor: PROJECTS_PURPLE }}
+  1596→            disabled={!form.projectId || !form.title || mut.isPending}
+  1597→            onClick={() =>
+  1598→              mut.mutate({
+  1599→                ...form,
+  1600→                estimate: form.estimate ? Number(form.estimate) : null,
+  1601→                dueDate: form.dueDate || null,
+  1602→                assigneeId: form.assigneeId || null,
+  1603→              })
+  1604→            }
+  1605→          >
+  1606→            {mut.isPending ? "Creating…" : "Create task"}
+  1607→          </Button>
+  1608→        </DialogFooter>
+  1609→      </DialogContent>
+  1610→    </Dialog>
+  1611→  );
+  1612→}
+  1613→
+  1614→// ============================================================
+  1615→// PROJECT FORM DIALOG
+  1616→// ============================================================
+  1617→function ProjectFormDialog({
+  1618→  open,
+  1619→  onOpenChange,
+  1620→}: {
+  1621→  open: boolean;
+  1622→  onOpenChange: (o: boolean) => void;
+  1623→}) {
+  1624→  const qc = useQueryClient();
+  1625→  const [form, setForm] = useState<any>({
+  1626→    name: "",
+  1627→    key: "",
+  1628→    description: "",
+  1629→    status: "planning",
+  1630→    priority: "medium",
+  1631→    startDate: "",
+  1632→    dueDate: "",
+  1633→    budget: "",
+  1634→    color: PROJECT_COLORS[0],
+  1635→  });
+  1636→
+  1637→  useEffect(() => {
+  1638→    if (open) {
+  1639→      setForm({
+  1640→        name: "",
+  1641→        key: "",
+  1642→        description: "",
+  1643→        status: "planning",
+  1644→        priority: "medium",
+  1645→        startDate: "",
+  1646→        dueDate: "",
+  1647→        budget: "",
+  1648→        color: PROJECT_COLORS[0],
+  1649→      });
+  1650→    }
+  1651→  }, [open]);
+  1652→
+  1653→  const mut = useMutation({
+  1654→    mutationFn: (body: any) => api.post("/api/ms/projects", body),
+  1655→    onSuccess: () => {
+  1656→      toast.success("Project created");
+  1657→      qc.invalidateQueries({ queryKey: ["projects"] });
+  1658→      onOpenChange(false);
+  1659→    },
+  1660→    onError: (e: any) => toast.error(e.message || "Failed"),
+  1661→  });
+  1662→
+  1663→  return (
+  1664→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1665→      <DialogContent className="max-w-lg rounded-[4px]">
+  1666→        <DialogHeader>
+  1667→          <DialogTitle>New Project</DialogTitle>
+  1668→          <DialogDescription>
+  1669→            Set up a new project workspace.
+  1670→          </DialogDescription>
+  1671→        </DialogHeader>
+  1672→        <div className="grid gap-3 py-1">
+  1673→          <div className="grid grid-cols-3 gap-3">
+  1674→            <div className="col-span-2 space-y-1">
+  1675→              <Label className="text-xs">Name *</Label>
+  1676→              <Input
+  1677→                value={form.name}
+  1678→                onChange={(e) => setForm({ ...form, name: e.target.value })}
+  1679→                placeholder="Project name"
+  1680→                className="rounded-[4px]"
+  1681→              />
+  1682→            </div>
+  1683→            <div className="space-y-1">
+  1684→              <Label className="text-xs">Key</Label>
+  1685→              <Input
+  1686→                value={form.key}
+  1687→                onChange={(e) =>
+  1688→                  setForm({
+  1689→                    ...form,
+  1690→                    key: e.target.value
+  1691→                      .toUpperCase()
+  1692→                      .replace(/[^A-Z0-9]/g, "")
+  1693→                      .slice(0, 5),
+  1694→                  })
+  1695→                }
+  1696→                placeholder="AUTO"
+  1697→                className="rounded-[4px]"
+  1698→              />
+  1699→            </div>
+  1700→          </div>
+  1701→          <div className="space-y-1">
+  1702→            <Label className="text-xs">Description</Label>
+  1703→            <Textarea
+  1704→              value={form.description}
+  1705→              onChange={(e) =>
+  1706→                setForm({ ...form, description: e.target.value })
+  1707→              }
+  1708→              rows={2}
+  1709→              className="rounded-[4px]"
+  1710→            />
+  1711→          </div>
+  1712→          <div className="grid grid-cols-2 gap-3">
+  1713→            <div className="space-y-1">
+  1714→              <Label className="text-xs">Status</Label>
+  1715→              <Select
+  1716→                value={form.status}
+  1717→                onValueChange={(v) => setForm({ ...form, status: v })}
+  1718→              >
+  1719→                <SelectTrigger className="rounded-[4px]">
+  1720→                  <SelectValue />
+  1721→                </SelectTrigger>
+  1722→                <SelectContent className="rounded-[4px]">
+  1723→                  {Object.entries(PROJECT_STATUS_META).map(([k, v]) => (
+  1724→                    <SelectItem key={k} value={k}>
+  1725→                      {v.label}
+  1726→                    </SelectItem>
+  1727→                  ))}
+  1728→                </SelectContent>
+  1729→              </Select>
+  1730→            </div>
+  1731→            <div className="space-y-1">
+  1732→              <Label className="text-xs">Priority</Label>
+  1733→              <Select
+  1734→                value={form.priority}
+  1735→                onValueChange={(v) => setForm({ ...form, priority: v })}
+  1736→              >
+  1737→                <SelectTrigger className="rounded-[4px]">
+  1738→                  <SelectValue />
+  1739→                </SelectTrigger>
+  1740→                <SelectContent className="rounded-[4px]">
+  1741→                  {Object.entries(PRIORITY_META).map(([k, v]) => (
+  1742→                    <SelectItem key={k} value={k}>
+  1743→                      {v.label}
+  1744→                    </SelectItem>
+  1745→                  ))}
+  1746→                </SelectContent>
+  1747→              </Select>
+  1748→            </div>
+  1749→          </div>
+  1750→          <div className="grid grid-cols-2 gap-3">
+  1751→            <div className="space-y-1">
+  1752→              <Label className="text-xs">Start date</Label>
+  1753→              <Input
+  1754→                type="date"
+  1755→                value={form.startDate}
+  1756→                onChange={(e) =>
+  1757→                  setForm({ ...form, startDate: e.target.value })
+  1758→                }
+  1759→                className="rounded-[4px]"
+  1760→              />
+  1761→            </div>
+  1762→            <div className="space-y-1">
+  1763→              <Label className="text-xs">Due date</Label>
+  1764→              <Input
+  1765→                type="date"
+  1766→                value={form.dueDate}
+  1767→                onChange={(e) =>
+  1768→                  setForm({ ...form, dueDate: e.target.value })
+  1769→                }
+  1770→                className="rounded-[4px]"
+  1771→              />
+  1772→            </div>
+  1773→          </div>
+  1774→          <div className="grid grid-cols-2 gap-3">
+  1775→            <div className="space-y-1">
+  1776→              <Label className="text-xs">Budget ($)</Label>
+  1777→              <Input
+  1778→                type="number"
+  1779→                value={form.budget}
+  1780→                onChange={(e) =>
+  1781→                  setForm({ ...form, budget: e.target.value })
+  1782→                }
+  1783→                placeholder="e.g. 50000"
+  1784→                className="rounded-[4px]"
+  1785→              />
+  1786→            </div>
+  1787→            <div className="space-y-1">
+  1788→              <Label className="text-xs">Color</Label>
+  1789→              <div className="flex items-center gap-1.5 pt-1">
+  1790→                {PROJECT_COLORS.map((c) => (
+  1791→                  <button
+  1792→                    key={c}
+  1793→                    type="button"
+  1794→                    onClick={() => setForm({ ...form, color: c })}
+  1795→                    className="h-6 w-6 rounded-[4px] transition-transform hover:scale-110"
+  1796→                    style={{
+  1797→                      backgroundColor: c,
+  1798→                      outline:
+  1799→                        form.color === c
+  1800→                          ? `2px solid ${c}`
+  1801→                          : "none",
+  1802→                      outlineOffset: "2px",
+  1803→                    }}
+  1804→                  />
+  1805→                ))}
+  1806→              </div>
+  1807→            </div>
+  1808→          </div>
+  1809→        </div>
+  1810→        <DialogFooter>
+  1811→          <Button
+  1812→            variant="outline"
+  1813→            className="rounded-[4px]"
+  1814→            onClick={() => onOpenChange(false)}
+  1815→          >
+  1816→            Cancel
+  1817→          </Button>
+  1818→          <Button
+  1819→            className="rounded-[4px]"
+  1820→            style={{ backgroundColor: PROJECTS_PURPLE }}
+  1821→            disabled={!form.name || mut.isPending}
+  1822→            onClick={() =>
+  1823→              mut.mutate({
+  1824→                ...form,
+  1825→                budget: form.budget ? Number(form.budget) : null,
+  1826→                startDate: form.startDate || null,
+  1827→                dueDate: form.dueDate || null,
+  1828→              })
+  1829→            }
+  1830→          >
+  1831→            {mut.isPending ? "Creating…" : "Create project"}
+  1832→          </Button>
+  1833→        </DialogFooter>
+  1834→      </DialogContent>
+  1835→    </Dialog>
+  1836→  );
+  1837→}
+  1838→
+  1839→// ============================================================
+  1840→// MILESTONE FORM DIALOG
+  1841→// ============================================================
+  1842→function MilestoneFormDialog({
+  1843→  open,
+  1844→  onOpenChange,
+  1845→  projectId,
+  1846→  onSubmit,
+  1847→  loading,
+  1848→}: {
+  1849→  open: boolean;
+  1850→  onOpenChange: (o: boolean) => void;
+  1851→  projectId: string;
+  1852→  onSubmit: (body: any) => void;
+  1853→  loading: boolean;
+  1854→}) {
+  1855→  const [form, setForm] = useState<any>({
+  1856→    title: "",
+  1857→    description: "",
+  1858→    dueDate: "",
+  1859→    status: "open",
+  1860→  });
+  1861→
+  1862→  useEffect(() => {
+  1863→    if (open) {
+  1864→      setForm({ title: "", description: "", dueDate: "", status: "open" });
+  1865→    }
+  1866→  }, [open]);
+  1867→
+  1868→  return (
+  1869→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1870→      <DialogContent className="max-w-md rounded-[4px]">
+  1871→        <DialogHeader>
+  1872→          <DialogTitle>New Milestone</DialogTitle>
+  1873→          <DialogDescription>
+  1874→            Add a milestone to track key dates.
+  1875→          </DialogDescription>
+  1876→        </DialogHeader>
+  1877→        <div className="grid gap-3 py-1">
+  1878→          <div className="space-y-1">
+  1879→            <Label className="text-xs">Title *</Label>
+  1880→            <Input
+  1881→              value={form.title}
+  1882→              onChange={(e) => setForm({ ...form, title: e.target.value })}
+  1883→              placeholder="e.g. Beta release"
+  1884→              className="rounded-[4px]"
+  1885→            />
+  1886→          </div>
+  1887→          <div className="space-y-1">
+  1888→            <Label className="text-xs">Description</Label>
+  1889→            <Textarea
+  1890→              value={form.description}
+  1891→              onChange={(e) =>
+  1892→                setForm({ ...form, description: e.target.value })
+  1893→              }
+  1894→              rows={2}
+  1895→              className="rounded-[4px]"
+  1896→            />
+  1897→          </div>
+  1898→          <div className="grid grid-cols-2 gap-3">
+  1899→            <div className="space-y-1">
+  1900→              <Label className="text-xs">Due date</Label>
+  1901→              <Input
+  1902→                type="date"
+  1903→                value={form.dueDate}
+  1904→                onChange={(e) =>
+  1905→                  setForm({ ...form, dueDate: e.target.value })
+  1906→                }
+  1907→                className="rounded-[4px]"
+  1908→              />
+  1909→            </div>
+  1910→            <div className="space-y-1">
+  1911→              <Label className="text-xs">Status</Label>
+  1912→              <Select
+  1913→                value={form.status}
+  1914→                onValueChange={(v) => setForm({ ...form, status: v })}
+  1915→              >
+  1916→                <SelectTrigger className="rounded-[4px]">
+  1917→                  <SelectValue />
+  1918→                </SelectTrigger>
+  1919→                <SelectContent className="rounded-[4px]">
+  1920→                  <SelectItem value="open">Open</SelectItem>
+  1921→                  <SelectItem value="closed">Closed</SelectItem>
+  1922→                </SelectContent>
+  1923→              </Select>
+  1924→            </div>
+  1925→          </div>
+  1926→        </div>
+  1927→        <DialogFooter>
+  1928→          <Button
+  1929→            variant="outline"
+  1930→            className="rounded-[4px]"
+  1931→            onClick={() => onOpenChange(false)}
+  1932→          >
+  1933→            Cancel
+  1934→          </Button>
+  1935→          <Button
+  1936→            className="rounded-[4px]"
+  1937→            style={{ backgroundColor: PROJECTS_PURPLE }}
+  1938→            disabled={!form.title || loading}
+  1939→            onClick={() =>
+  1940→              onSubmit({
+  1941→                projectId,
+  1942→                ...form,
+  1943→                dueDate: form.dueDate || null,
+  1944→              })
+  1945→            }
+  1946→          >
+  1947→            {loading ? "Adding…" : "Add milestone"}
+  1948→          </Button>
+  1949→        </DialogFooter>
+  1950→      </DialogContent>
+  1951→    </Dialog>
+  1952→  );
+  1953→}
+  1954→
