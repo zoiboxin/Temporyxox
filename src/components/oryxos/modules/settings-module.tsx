@@ -74,6 +74,7 @@ import {
   FileDown,
   HardDrive,
   Receipt,
+  RotateCcw,
   Server,
   Sparkles,
   Trash2,
@@ -374,33 +375,479 @@ function StorageRow({
 }
 
 // ============ Configuration Page ============
+type ConfigTab = "organization" | "regional" | "temporal" | "billing" | "notifications" | "branding" | "security" | "profile" | "delete";
+
+const CONFIG_TABS: { key: ConfigTab; label: string; icon: React.ElementType; description: string }[] = [
+  { key: "profile", label: "Profile", icon: User, description: "Personal information" },
+  { key: "organization", label: "Organization", icon: Building2, description: "Company identity" },
+  { key: "regional", label: "Regional", icon: Globe, description: "Country, currency, locale" },
+  { key: "temporal", label: "Temporal", icon: Calendar, description: "Timezone & formats" },
+  { key: "billing", label: "Billing & Invoice", icon: FileText, description: "Tax & invoice config" },
+  { key: "notifications", label: "Notifications", icon: Bell, description: "Email & push alerts" },
+  { key: "branding", label: "Branding", icon: Palette, description: "Colors & styling" },
+  { key: "security", label: "Security", icon: Shield, description: "2FA & password policy" },
+  { key: "delete", label: "Delete", icon: Trash2, description: "Retention & purge" },
+];
+
 function ConfigurationPage({ profile }: { profile?: any }) {
+  const [configTab, setConfigTab] = useState<ConfigTab>("profile");
+  const [saving, setSaving] = useState(false);
+
+  // Regional settings
+  const [regional, setRegional] = useState({
+    country: "Qatar",
+    currency: "QAR",
+    currencySymbol: "ر.ق",
+    dialingCode: "+974",
+    locale: "ar-QA",
+    language: "Arabic",
+    numberFormat: "1,234.56",
+    measurementSystem: "Metric",
+  });
+
+  // Temporal settings
+  const [temporal, setTemporal] = useState({
+    timezone: "Asia/Qatar",
+    dateFormat: "DD/MM/YYYY",
+    timeFormat: "24h",
+    calendarStartDay: "Sunday",
+    fiscalYearStart: "January",
+  });
+
+  // Billing settings
+  const [billing, setBilling] = useState({
+    invoicePrefix: "INV-",
+    invoiceNextNumber: "1001",
+    quotationPrefix: "QT-",
+    quotationNextNumber: "1001",
+    paymentTerms: "30",
+    lateFeePercent: "0",
+    taxRate: "10",
+    invoiceNotes: "",
+    showTaxBreakdown: true,
+    enableDiscount: true,
+  });
+
+  // Branding settings
+  const [branding, setBranding] = useState({
+    primaryColor: "#0078D4",
+    accentColor: "#6366f1",
+    sidebarColor: "#1e293b",
+    headerColor: "#ffffff",
+    animations: true,
+    glassmorphism: true,
+    compactMode: false,
+  });
+
+  // Delete / retention settings
+  const [deleteSettings, setDeleteSettings] = useState({
+    doc_auto_purge_enabled: false,
+    doc_auto_purge_days: 30,
+    doc_require_confirmation: true,
+    doc_allow_restore: true,
+  });
+
+  // Load settings on mount
+  useEffect(() => {
+    async function loadSettings() {
+      try {
+        const res = await fetch("/api/cpanel/settings");
+        if (res.ok) {
+          const data = await res.json();
+          const s = data.settings || {};
+          if (s.country) setRegional((p) => ({ ...p, country: s.country }));
+          if (s.currency) setRegional((p) => ({ ...p, currency: s.currency }));
+          if (s.timezone) setTemporal((p) => ({ ...p, timezone: s.timezone }));
+          if (s.dateFormat) setTemporal((p) => ({ ...p, dateFormat: s.dateFormat }));
+          if (s.billing_invoicePrefix) setBilling((p) => ({ ...p, invoicePrefix: s.billing_invoicePrefix }));
+          if (s.billing_paymentTerms) setBilling((p) => ({ ...p, paymentTerms: s.billing_paymentTerms }));
+          if (s.primaryColor) setBranding((p) => ({ ...p, primaryColor: s.primaryColor }));
+          if (s.doc_auto_purge_enabled !== undefined)
+            setDeleteSettings((p) => ({ ...p, doc_auto_purge_enabled: s.doc_auto_purge_enabled === "true" }));
+        }
+      } catch { /* defaults */ }
+    }
+    loadSettings();
+  }, []);
+
+  const saveSettings = useCallback(async (settings: Record<string, string>) => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/cpanel/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings }),
+      });
+      if (res.ok) toast.success("Settings saved");
+      else toast.error("Failed to save settings");
+    } catch {
+      toast.error("Failed to save settings");
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  const COUNTRIES = ["Qatar", "United Arab Emirates", "Saudi Arabia", "Kuwait", "Bahrain", "Oman", "Egypt", "Jordan", "United States", "United Kingdom", "Germany", "France", "Singapore", "Japan", "Australia"];
+  const TIMEZONES = ["UTC", "Asia/Qatar", "Asia/Dubai", "Asia/Riyadh", "Asia/Kuwait", "Africa/Cairo", "America/New_York", "Europe/London", "Europe/Berlin", "Asia/Singapore", "Asia/Tokyo"];
+  const DATE_FORMATS = ["DD/MM/YYYY", "MM/DD/YYYY", "YYYY-MM-DD"];
+  const TIME_FORMATS = ["12h", "24h"];
+  const WEEK_START = ["Sunday", "Monday", "Saturday"];
+
   return (
-    <div className="space-y-6">
-      <section>
-        <div className="mb-2 flex items-center gap-2">
-          <User className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">Profile</h2>
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Configuration</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Regional, temporal, notification, and security settings</p>
         </div>
-        <ProfileTab profile={profile} />
-      </section>
-      <section>
-        <div className="mb-2 flex items-center gap-2">
-          <Bell className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">Notifications</h2>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_1fr]">
+        {/* Internal tab nav */}
+        <nav className="h-fit space-y-0.5 rounded-[4px] border border-border bg-card p-2">
+          {CONFIG_TABS.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.key}
+                onClick={() => setConfigTab(tab.key)}
+                className={`flex w-full items-center gap-2.5 rounded-[4px] px-3 py-2.5 text-sm transition-colors ${
+                  configTab === tab.key
+                    ? "bg-accent font-medium"
+                    : "text-muted-foreground hover:bg-accent/50"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <div className="text-left">
+                  <div>{tab.label}</div>
+                  {configTab !== tab.key && (
+                    <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground/60">
+                      {tab.description}
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Internal tab content */}
+        <div className="space-y-5 rounded-[4px] border border-border bg-card p-6">
+          {/* Profile */}
+          {configTab === "profile" && <ProfileTab profile={profile} />}
+
+          {/* Organization */}
+          {configTab === "organization" && <WorkspaceTab profile={profile} />}
+
+          {/* Regional */}
+          {configTab === "regional" && (
+            <>
+              <div className="mb-1 flex items-center gap-3">
+                <div className="rounded-[4px] bg-emerald-500/10 p-2">
+                  <Globe className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold">Regional Settings</h3>
+                  <p className="text-xs text-muted-foreground">Country, currency, dialing codes, and locales</p>
+                </div>
+              </div>
+              <Separator />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Country</Label>
+                  <Select value={regional.country} onValueChange={(v) => setRegional({ ...regional, country: v })}>
+                    <SelectTrigger className="h-9 rounded-[4px]"><SelectValue /></SelectTrigger>
+                    <SelectContent className="max-h-[300px]">
+                      {COUNTRIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Currency</Label>
+                  <Input value={regional.currency} onChange={(e) => setRegional({ ...regional, currency: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Currency Symbol</Label>
+                  <Input value={regional.currencySymbol} onChange={(e) => setRegional({ ...regional, currencySymbol: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Dialing Code</Label>
+                  <Input value={regional.dialingCode} onChange={(e) => setRegional({ ...regional, dialingCode: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Locale</Label>
+                  <Input value={regional.locale} onChange={(e) => setRegional({ ...regional, locale: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Language</Label>
+                  <Input value={regional.language} onChange={(e) => setRegional({ ...regional, language: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Number Format</Label>
+                  <Input value={regional.numberFormat} onChange={(e) => setRegional({ ...regional, numberFormat: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Measurement System</Label>
+                  <Select value={regional.measurementSystem} onValueChange={(v) => setRegional({ ...regional, measurementSystem: v })}>
+                    <SelectTrigger className="h-9 rounded-[4px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Metric">Metric</SelectItem>
+                      <SelectItem value="Imperial">Imperial</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex justify-end border-t border-border pt-3">
+                <Button onClick={() => saveSettings(regional as any)} disabled={saving} className="gap-2 rounded-[4px]">
+                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                  Save Regional Settings
+                </Button>
+              </div>
+            </>
+          )}
+
+          {/* Temporal */}
+          {configTab === "temporal" && (
+            <>
+              <div className="mb-1 flex items-center gap-3">
+                <div className="rounded-[4px] bg-blue-500/10 p-2">
+                  <Calendar className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold">Temporal Settings</h3>
+                  <p className="text-xs text-muted-foreground">Timezones, date/time formats, and calendar configuration</p>
+                </div>
+              </div>
+              <Separator />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Timezone</Label>
+                  <Select value={temporal.timezone} onValueChange={(v) => setTemporal({ ...temporal, timezone: v })}>
+                    <SelectTrigger className="h-9 rounded-[4px]"><SelectValue /></SelectTrigger>
+                    <SelectContent className="max-h-[300px]">
+                      {TIMEZONES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Date Format</Label>
+                  <Select value={temporal.dateFormat} onValueChange={(v) => setTemporal({ ...temporal, dateFormat: v })}>
+                    <SelectTrigger className="h-9 rounded-[4px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {DATE_FORMATS.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Time Format</Label>
+                  <Select value={temporal.timeFormat} onValueChange={(v) => setTemporal({ ...temporal, timeFormat: v })}>
+                    <SelectTrigger className="h-9 rounded-[4px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {TIME_FORMATS.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Calendar Start Day</Label>
+                  <Select value={temporal.calendarStartDay} onValueChange={(v) => setTemporal({ ...temporal, calendarStartDay: v })}>
+                    <SelectTrigger className="h-9 rounded-[4px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {WEEK_START.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Fiscal Year Start</Label>
+                  <Select value={temporal.fiscalYearStart} onValueChange={(v) => setTemporal({ ...temporal, fiscalYearStart: v })}>
+                    <SelectTrigger className="h-9 rounded-[4px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {["January", "April", "July", "October"].map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex justify-end border-t border-border pt-3">
+                <Button onClick={() => saveSettings(temporal as any)} disabled={saving} className="gap-2 rounded-[4px]">
+                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                  Save Temporal Settings
+                </Button>
+              </div>
+            </>
+          )}
+
+          {/* Billing */}
+          {configTab === "billing" && (
+            <>
+              <div className="mb-1 flex items-center gap-3">
+                <div className="rounded-[4px] bg-amber-500/10 p-2">
+                  <FileText className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold">Billing & Invoice</h3>
+                  <p className="text-xs text-muted-foreground">Tax rules, invoice numbering, and payment terms</p>
+                </div>
+              </div>
+              <Separator />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Invoice Prefix</Label>
+                  <Input value={billing.invoicePrefix} onChange={(e) => setBilling({ ...billing, invoicePrefix: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Next Invoice Number</Label>
+                  <Input value={billing.invoiceNextNumber} onChange={(e) => setBilling({ ...billing, invoiceNextNumber: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Quotation Prefix</Label>
+                  <Input value={billing.quotationPrefix} onChange={(e) => setBilling({ ...billing, quotationPrefix: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Payment Terms (days)</Label>
+                  <Input value={billing.paymentTerms} onChange={(e) => setBilling({ ...billing, paymentTerms: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Default Tax Rate (%)</Label>
+                  <Input value={billing.taxRate} onChange={(e) => setBilling({ ...billing, taxRate: e.target.value })} className="rounded-[4px]" />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Late Fee (%)</Label>
+                  <Input value={billing.lateFeePercent} onChange={(e) => setBilling({ ...billing, lateFeePercent: e.target.value })} className="rounded-[4px]" />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Invoice Notes</Label>
+                <Textarea value={billing.invoiceNotes} onChange={(e) => setBilling({ ...billing, invoiceNotes: e.target.value })} placeholder="Optional notes to display on invoices" className="min-h-[60px] rounded-[4px]" />
+              </div>
+              <div className="flex items-center justify-between rounded-[4px] border border-border p-3">
+                <Label className="text-xs">Show tax breakdown on invoices</Label>
+                <Switch checked={billing.showTaxBreakdown} onCheckedChange={(v) => setBilling({ ...billing, showTaxBreakdown: v })} />
+              </div>
+              <div className="flex items-center justify-between rounded-[4px] border border-border p-3">
+                <Label className="text-xs">Enable discounts</Label>
+                <Switch checked={billing.enableDiscount} onCheckedChange={(v) => setBilling({ ...billing, enableDiscount: v })} />
+              </div>
+              <div className="flex justify-end border-t border-border pt-3">
+                <Button onClick={() => saveSettings({ billing_invoicePrefix: billing.invoicePrefix, billing_invoiceNextNumber: billing.invoiceNextNumber, billing_paymentTerms: billing.paymentTerms, billing_taxRate: billing.taxRate, billing_invoiceNotes: billing.invoiceNotes, billing_showTaxBreakdown: String(billing.showTaxBreakdown), billing_enableDiscount: String(billing.enableDiscount) })} disabled={saving} className="gap-2 rounded-[4px]">
+                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                  Save Billing Settings
+                </Button>
+              </div>
+            </>
+          )}
+
+          {/* Notifications */}
+          {configTab === "notifications" && <NotificationsTab />}
+
+          {/* Branding */}
+          {configTab === "branding" && (
+            <>
+              <div className="mb-1 flex items-center gap-3">
+                <div className="rounded-[4px] bg-violet-500/10 p-2">
+                  <Palette className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold">Branding</h3>
+                  <p className="text-xs text-muted-foreground">Brand colors and visual styling</p>
+                </div>
+              </div>
+              <Separator />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Primary Color</Label>
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={branding.primaryColor} onChange={(e) => setBranding({ ...branding, primaryColor: e.target.value })} className="h-9 w-12 cursor-pointer rounded-[4px] border border-border" />
+                    <Input value={branding.primaryColor} onChange={(e) => setBranding({ ...branding, primaryColor: e.target.value })} className="rounded-[4px]" />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Accent Color</Label>
+                  <div className="flex items-center gap-2">
+                    <input type="color" value={branding.accentColor} onChange={(e) => setBranding({ ...branding, accentColor: e.target.value })} className="h-9 w-12 cursor-pointer rounded-[4px] border border-border" />
+                    <Input value={branding.accentColor} onChange={(e) => setBranding({ ...branding, accentColor: e.target.value })} className="rounded-[4px]" />
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between rounded-[4px] border border-border p-3">
+                  <Label className="text-xs">Animations</Label>
+                  <Switch checked={branding.animations} onCheckedChange={(v) => setBranding({ ...branding, animations: v })} />
+                </div>
+                <div className="flex items-center justify-between rounded-[4px] border border-border p-3">
+                  <Label className="text-xs">Glassmorphism</Label>
+                  <Switch checked={branding.glassmorphism} onCheckedChange={(v) => setBranding({ ...branding, glassmorphism: v })} />
+                </div>
+                <div className="flex items-center justify-between rounded-[4px] border border-border p-3">
+                  <Label className="text-xs">Compact mode</Label>
+                  <Switch checked={branding.compactMode} onCheckedChange={(v) => setBranding({ ...branding, compactMode: v })} />
+                </div>
+              </div>
+              <div className="flex justify-end border-t border-border pt-3">
+                <Button onClick={() => saveSettings({ primaryColor: branding.primaryColor, accentColor: branding.accentColor, animations: String(branding.animations), glassmorphism: String(branding.glassmorphism), compactMode: String(branding.compactMode) })} disabled={saving} className="gap-2 rounded-[4px]">
+                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                  Save Branding
+                </Button>
+              </div>
+            </>
+          )}
+
+          {/* Security */}
+          {configTab === "security" && <SecurityTab profile={profile} />}
+
+          {/* Delete / Retention */}
+          {configTab === "delete" && (
+            <>
+              <div className="mb-1 flex items-center gap-3">
+                <div className="rounded-[4px] bg-red-500/10 p-2">
+                  <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold">Retention & Purge</h3>
+                  <p className="text-xs text-muted-foreground">Data deletion and retention policies</p>
+                </div>
+              </div>
+              <Separator />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between rounded-[4px] border border-border p-3">
+                  <div>
+                    <Label className="text-xs">Auto-purge deleted documents</Label>
+                    <p className="text-[10px] text-muted-foreground">Automatically delete trashed documents after N days</p>
+                  </div>
+                  <Switch checked={deleteSettings.doc_auto_purge_enabled} onCheckedChange={(v) => setDeleteSettings({ ...deleteSettings, doc_auto_purge_enabled: v })} />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Purge after (days)</Label>
+                  <Input type="number" value={deleteSettings.doc_auto_purge_days} onChange={(e) => setDeleteSettings({ ...deleteSettings, doc_auto_purge_days: parseInt(e.target.value) || 30 })} className="rounded-[4px]" />
+                </div>
+                <div className="flex items-center justify-between rounded-[4px] border border-border p-3">
+                  <div>
+                    <Label className="text-xs">Require confirmation</Label>
+                    <p className="text-[10px] text-muted-foreground">Ask before permanent deletion</p>
+                  </div>
+                  <Switch checked={deleteSettings.doc_require_confirmation} onCheckedChange={(v) => setDeleteSettings({ ...deleteSettings, doc_require_confirmation: v })} />
+                </div>
+                <div className="flex items-center justify-between rounded-[4px] border border-border p-3">
+                  <div>
+                    <Label className="text-xs">Allow restore</Label>
+                    <p className="text-[10px] text-muted-foreground">Let users recover deleted items within the retention window</p>
+                  </div>
+                  <Switch checked={deleteSettings.doc_allow_restore} onCheckedChange={(v) => setDeleteSettings({ ...deleteSettings, doc_allow_restore: v })} />
+                </div>
+              </div>
+              <div className="flex justify-end border-t border-border pt-3">
+                <Button onClick={() => saveSettings({ doc_auto_purge_enabled: String(deleteSettings.doc_auto_purge_enabled), doc_auto_purge_days: String(deleteSettings.doc_auto_purge_days), doc_require_confirmation: String(deleteSettings.doc_require_confirmation), doc_allow_restore: String(deleteSettings.doc_allow_restore) })} disabled={saving} className="gap-2 rounded-[4px]">
+                  {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                  Save Retention Policy
+                </Button>
+              </div>
+            </>
+          )}
         </div>
-        <NotificationsTab />
-      </section>
-      <section>
-        <div className="mb-2 flex items-center gap-2">
-          <Shield className="h-4 w-4 text-muted-foreground" />
-          <h2 className="text-sm font-semibold">Security</h2>
-        </div>
-        <SecurityTab profile={profile} />
-      </section>
+      </div>
     </div>
   );
 }
+
 
 // ============ Users Page ============
 function UsersPage() {
@@ -693,60 +1140,167 @@ function PermissionBadge({
 
 // ============ Backup Page ============
 function BackupPage() {
-  const lastBackup = "2025-01-15T09:32:00Z";
+  const [autoBackup, setAutoBackup] = useState(true);
+
+  const MOCK_BACKUPS = [
+    { id: "1", name: "Full Backup — March 2026", date: "2026-03-04 02:00 AM", size: "4.2 GB", type: "Auto", status: "Completed" },
+    { id: "2", name: "Manual Backup — Pre-Upgrade", date: "2026-03-03 10:15 AM", size: "4.1 GB", type: "Manual", status: "Completed" },
+    { id: "3", name: "Full Backup — February 2026", date: "2026-02-04 02:00 AM", size: "3.9 GB", type: "Auto", status: "Completed" },
+    { id: "4", name: "Full Backup — January 2026", date: "2026-01-04 02:00 AM", size: "3.8 GB", type: "Auto", status: "Completed" },
+    { id: "5", name: "Manual Backup — Data Export", date: "2025-12-20 03:30 PM", size: "3.7 GB", type: "Manual", status: "Completed" },
+    { id: "6", name: "Full Backup — December 2025", date: "2025-12-04 02:00 AM", size: "3.6 GB", type: "Auto", status: "Failed" },
+  ];
+
+  const backupStats = [
+    { label: "Total Backups", value: String(MOCK_BACKUPS.length), icon: Database, color: "text-slate-600 dark:text-slate-400", bg: "bg-slate-500/10" },
+    { label: "Last Backup", value: "2 hours ago", icon: Clock, color: "text-emerald-600 dark:text-emerald-400", bg: "bg-emerald-500/10" },
+    { label: "Storage Used", value: "22.8 GB", icon: HardDrive, color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/10" },
+    { label: "Auto-Backup", value: autoBackup ? "Enabled" : "Disabled", icon: Zap, color: autoBackup ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400", bg: autoBackup ? "bg-green-500/10" : "bg-red-500/10" },
+  ];
 
   return (
-    <div className="space-y-4">
-      {/* Backup status */}
-      <Card className="rounded-[4px]">
-        <CardHeader className="border-b border-border pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-semibold">Backup Status</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Last workspace backup
-              </p>
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Backup</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Manage database backups and restore points
+          </p>
+        </div>
+        <Button
+          className="h-8 gap-1.5 rounded-[4px] bg-primary text-xs text-white hover:bg-primary/95"
+          onClick={() => toast.success("Backup creation started. This may take a few minutes.")}
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Create backup
+        </Button>
+      </div>
+
+      {/* Stats row */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {backupStats.map((stat) => {
+          const Icon = stat.icon;
+          return (
+            <div key={stat.label} className="rounded-[4px] border border-border bg-card px-3 py-2.5">
+              <div className="flex items-center gap-1.5">
+                <div className={`rounded-[3px] p-1 ${stat.bg}`}>
+                  <Icon className={`h-3 w-3 ${stat.color}`} />
+                </div>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+                  {stat.label}
+                </p>
+              </div>
+              <p className="mt-1 text-lg font-bold">{stat.value}</p>
             </div>
-            <Button
-              size="sm"
-              className="rounded-[4px]"
-              onClick={() => toast.success("Backup started (demo)")}
-            >
-              <Database className="mr-1.5 h-3.5 w-3.5" />
-              Backup now
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="pt-4">
-          <div
-            className="flex items-center gap-3 rounded-[4px] border p-3"
-            style={{ borderColor: "#107C10", backgroundColor: "#DFF6DD" }}
-          >
-            <CheckCircle2 className="h-5 w-5 text-[#107C10]" />
-            <div>
-              <div className="text-sm font-medium">Backup successful</div>
-              <p className="text-xs text-muted-foreground">
-                Last run: {new Date(lastBackup).toLocaleString()} · Size: 248 MB
-              </p>
-            </div>
-          </div>
-          <div className="mt-3 grid grid-cols-3 gap-3">
-            <StatBox icon={Clock} label="Frequency" value="Daily" />
-            <StatBox icon={HardDrive} label="Storage" value="2.4 GB" />
-            <StatBox icon={Archive} label="Retention" value="90 days" />
-          </div>
-        </CardContent>
-      </Card>
+          );
+        })}
+      </div>
+
+      {/* Backup table */}
+      <div className="overflow-hidden rounded-[4px] border border-border bg-card">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border bg-secondary/30">
+                <th className="px-4 py-3 text-left font-medium text-muted-foreground">Name</th>
+                <th className="px-4 py-3 text-left font-medium text-muted-foreground">Date</th>
+                <th className="px-4 py-3 text-left font-medium text-muted-foreground">Size</th>
+                <th className="px-4 py-3 text-left font-medium text-muted-foreground">Type</th>
+                <th className="px-4 py-3 text-left font-medium text-muted-foreground">Status</th>
+                <th className="px-4 py-3 text-right font-medium text-muted-foreground">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MOCK_BACKUPS.map((backup) => (
+                <tr key={backup.id} className="border-b border-border/50 transition-colors hover:bg-accent/30">
+                  <td className="px-4 py-3 font-medium">{backup.name}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{backup.date}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{backup.size}</td>
+                  <td className="px-4 py-3">
+                    <Badge
+                      variant="outline"
+                      className={`px-2 py-0 text-[10px] ${
+                        backup.type === "Auto"
+                          ? "border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400"
+                          : "border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      {backup.type}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge
+                      variant="outline"
+                      className={`px-2 py-0 text-[10px] ${
+                        backup.status === "Completed"
+                          ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : backup.status === "In Progress"
+                          ? "border-amber-500/20 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                          : "border-red-500/20 bg-red-500/10 text-red-600 dark:text-red-400"
+                      }`}
+                    >
+                      {backup.status === "Completed" && <CheckCircle2 className="mr-1 h-3 w-3" />}
+                      {backup.status === "Failed" && <AlertCircle className="mr-1 h-3 w-3" />}
+                      {backup.status}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        className="rounded-[3px] p-1.5 transition-colors hover:bg-accent"
+                        title="Restore"
+                        onClick={() => toast.info(`Restoring from "${backup.name}"...`)}
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 text-muted-foreground" />
+                      </button>
+                      <button
+                        className="rounded-[3px] p-1.5 transition-colors hover:bg-accent"
+                        title="Download"
+                        onClick={() => toast.info(`Downloading "${backup.name}"...`)}
+                      >
+                        <Download className="h-3.5 w-3.5 text-muted-foreground" />
+                      </button>
+                      <button
+                        className="rounded-[3px] p-1.5 transition-colors hover:bg-destructive/10"
+                        title="Delete"
+                        onClick={() => toast.error(`Deleted backup "${backup.name}"`)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Auto-backup toggle */}
+      <div className="flex items-center justify-between rounded-[4px] border border-border bg-card p-4">
+        <div>
+          <Label className="text-sm font-medium">Automatic Backups</Label>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Automatically create a full backup every day at 2:00 AM
+          </p>
+        </div>
+        <Switch
+          checked={autoBackup}
+          onCheckedChange={(v) => {
+            setAutoBackup(v);
+            toast.success(v ? "Auto-backup enabled" : "Auto-backup disabled");
+          }}
+        />
+      </div>
 
       {/* Export data */}
-      <Card className="rounded-[4px]">
-        <CardHeader className="border-b border-border pb-3">
-          <CardTitle className="text-base font-semibold">Export Data</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Download a copy of your workspace data
-          </p>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-3 pt-4 sm:grid-cols-2">
+      <div className="rounded-[4px] border border-border bg-card p-5">
+        <h3 className="text-sm font-semibold">Export Data</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Download a copy of your workspace data
+        </p>
+        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Button
             variant="outline"
             className="h-auto justify-start rounded-[4px] py-3"
@@ -755,9 +1309,7 @@ function BackupPage() {
             <FileDown className="mr-2 h-4 w-4" />
             <div className="text-left">
               <div className="text-sm font-medium">Export as CSV</div>
-              <div className="text-xs text-muted-foreground">
-                Spreadsheets (Excel, Sheets)
-              </div>
+              <div className="text-xs text-muted-foreground">Spreadsheets (Excel, Sheets)</div>
             </div>
           </Button>
           <Button
@@ -768,74 +1320,38 @@ function BackupPage() {
             <Download className="mr-2 h-4 w-4" />
             <div className="text-left">
               <div className="text-sm font-medium">Export as JSON</div>
-              <div className="text-xs text-muted-foreground">
-                Developer / API format
-              </div>
+              <div className="text-xs text-muted-foreground">Developer / API format</div>
             </div>
           </Button>
-        </CardContent>
-      </Card>
-
-      {/* Data retention */}
-      <Card className="rounded-[4px]">
-        <CardHeader className="border-b border-border pb-3">
-          <CardTitle className="text-base font-semibold">Data Retention Policy</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-4">
-          {[
-            { label: "Backup retention", value: "90 days" },
-            { label: "Activity log retention", value: "1 year" },
-            { label: "Audit trail retention", value: "7 years" },
-            { label: "Deleted items recovery", value: "30 days" },
-          ].map((row) => (
-            <div
-              key={row.label}
-              className="flex items-center justify-between rounded-[4px] p-2 text-xs hover:bg-muted/40"
-            >
-              <span>{row.label}</span>
-              <Badge variant="secondary" className="rounded-[4px]">
-                {row.value}
-              </Badge>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+        </div>
+      </div>
 
       {/* Danger zone */}
-      <Card className="rounded-[4px] border-destructive/30">
-        <CardHeader className="border-b border-destructive/20 pb-3">
-          <CardTitle className="text-base font-semibold text-destructive">
-            Danger Zone
-          </CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Irreversible actions. Proceed with caution.
-          </p>
-        </CardHeader>
-        <CardContent className="pt-4">
-          <div className="flex items-center justify-between rounded-[4px] border border-destructive/30 p-3">
-            <div>
-              <div className="text-sm font-medium">Delete workspace</div>
-              <p className="text-xs text-muted-foreground">
-                Permanently delete this workspace and all of its data.
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-[4px] border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
-              onClick={() =>
-                toast.error("Workspace deletion requires owner verification (demo)")
-              }
-            >
-              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-              Delete
-            </Button>
+      <div className="rounded-[4px] border border-destructive/30 bg-card p-5">
+        <h3 className="text-base font-semibold text-destructive">Danger Zone</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">Irreversible actions. Proceed with caution.</p>
+        <div className="mt-3 flex items-center justify-between rounded-[4px] border border-destructive/30 p-3">
+          <div>
+            <div className="text-sm font-medium">Delete workspace</div>
+            <p className="text-xs text-muted-foreground">
+              Permanently delete this workspace and all of its data.
+            </p>
           </div>
-        </CardContent>
-      </Card>
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-[4px] border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+            onClick={() => toast.error("Workspace deletion requires owner verification (demo)")}
+          >
+            <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+            Delete
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
+
 
 // ============ Upgrade Page (Module Marketplace) ============
 // Adapted from the old app's upgrade-module.tsx — a module marketplace
@@ -2389,20 +2905,102 @@ function SecurityTab({ profile }: { profile?: any }) {
 // ============ Appearance Tab ============
 function AppearanceTab() {
   const { theme, setTheme } = useTheme();
-  const [density, setDensity] = useState("comfortable");
+  const [accent, setAccent] = useState("#0078D4");
+  const [animations, setAnimations] = useState(true);
+  const [reduceMotion, setReduceMotion] = useState(false);
+  const [glassmorphism, setGlassmorphism] = useState(true);
+  const [compactMode, setCompactMode] = useState(false);
   const [sidebarDefault, setSidebarDefault] = useState("expanded");
   const [language, setLanguage] = useState("en");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const ACCENT_COLORS = [
+    { name: "OryxOS Blue", value: "#0078D4" },
+    { name: "Indigo", value: "#6366f1" },
+    { name: "Emerald", value: "#10b981" },
+    { name: "Amber", value: "#f59e0b" },
+    { name: "Rose", value: "#f43f5e" },
+    { name: "Violet", value: "#8b5cf6" },
+    { name: "Cyan", value: "#06b6d4" },
+    { name: "Orange", value: "#f97316" },
+  ];
+
+  // Load settings on mount
+  useEffect(() => {
+    async function loadSettings() {
+      try {
+        const res = await fetch("/api/cpanel/settings");
+        if (res.ok) {
+          const data = await res.json();
+          const s = data.settings || {};
+          if (s.accentColor) setAccent(s.accentColor);
+          if (s.animations !== undefined) setAnimations(s.animations === "true");
+          if (s.reduceMotion !== undefined) setReduceMotion(s.reduceMotion === "true");
+          if (s.glassmorphism !== undefined) setGlassmorphism(s.glassmorphism === "true");
+          if (s.compactMode !== undefined) setCompactMode(s.compactMode === "true");
+        }
+      } catch { /* use defaults */ } finally {
+        setLoading(false);
+      }
+    }
+    loadSettings();
+  }, []);
+
+  // Apply accent color to CSS variables
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.style.setProperty("--primary", accent);
+      document.documentElement.style.setProperty("--ring", accent);
+    }
+  }, [accent]);
+
+  const saveAccent = useCallback(async (color: string) => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/cpanel/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: "accentColor", value: color }),
+      });
+      if (res.ok) toast.success("Accent color saved");
+      else toast.error("Failed to save accent color");
+    } catch {
+      toast.error("Failed to save accent color");
+    } finally {
+      setSaving(false);
+    }
+  }, []);
+
+  const saveAll = useCallback(async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/cpanel/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          settings: {
+            accentColor: accent,
+            animations: String(animations),
+            reduceMotion: String(reduceMotion),
+            glassmorphism: String(glassmorphism),
+            compactMode: String(compactMode),
+          },
+        }),
+      });
+      if (res.ok) toast.success("Appearance settings saved");
+      else toast.error("Failed to save settings");
+    } catch {
+      toast.error("Failed to save settings");
+    } finally {
+      setSaving(false);
+    }
+  }, [accent, animations, reduceMotion, glassmorphism, compactMode]);
 
   const themes = [
     { id: "light", label: "Light", icon: Sun, desc: "Bright background" },
     { id: "dark", label: "Dark", icon: Moon, desc: "Easy on the eyes" },
     { id: "system", label: "System", icon: Laptop, desc: "Match OS" },
-  ];
-
-  const densities = [
-    { id: "compact", label: "Compact", desc: "More content per screen" },
-    { id: "comfortable", label: "Comfortable", desc: "Balanced spacing" },
-    { id: "spacious", label: "Spacious", desc: "Maximum breathing room" },
   ];
 
   const languages = [
@@ -2415,145 +3013,182 @@ function AppearanceTab() {
     { id: "ja", label: "日本語" },
   ];
 
+  if (loading) {
+    return (
+      <div className="space-y-5">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Appearance</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Customize theme, colors, and visual preferences</p>
+        </div>
+        <div className="flex items-center justify-center rounded-[4px] border border-border bg-card p-12">
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-4">
-      <Card className="rounded-[4px]">
-        <CardHeader className="border-b border-border pb-3">
-          <CardTitle className="text-base font-semibold">Theme</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Choose how OryxOS looks to you.
-          </p>
-        </CardHeader>
-        <CardContent className="pt-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {themes.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => {
-                  setTheme(t.id);
-                  toast.success(`Switched to ${t.label} theme`);
-                }}
-                className={`rounded-[4px] border-2 p-3 text-left transition-all ${
-                  theme === t.id
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-muted-foreground/40"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-[4px] ${
-                      t.id === "light"
-                        ? "bg-white text-[#605E5C] border border-border"
-                        : t.id === "dark"
-                        ? "bg-slate-900 text-white"
-                        : "bg-gradient-to-br from-white to-slate-900 text-[#605E5C]"
-                    }`}
-                  >
-                    <t.icon className="h-4 w-4" />
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-semibold tracking-tight">Appearance</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Customize theme, colors, and visual preferences</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Theme Mode + Visual toggles */}
+        <Card className="rounded-[4px]">
+          <CardHeader className="border-b border-border pb-3">
+            <CardTitle className="text-sm font-semibold">Theme Mode</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 pt-4">
+            <div className="grid grid-cols-3 gap-3">
+              {themes.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    setTheme(t.id);
+                    toast.success(`Switched to ${t.label} theme`);
+                  }}
+                  className={`flex flex-col items-center gap-2 rounded-[4px] border-2 p-4 text-center transition-all ${
+                    theme === t.id ? "border-primary bg-primary/5" : "border-border hover:bg-muted/50"
+                  }`}
+                >
+                  <t.icon className="h-6 w-6" style={theme === t.id ? { color: accent } : undefined} />
+                  <span className="text-sm font-medium" style={theme === t.id ? { color: accent } : undefined}>
+                    {t.label}
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">{t.desc}</span>
+                </button>
+              ))}
+            </div>
+
+            <Separator />
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm">Animations</Label>
+                  <p className="text-[10px] text-muted-foreground">Enable smooth transitions</p>
+                </div>
+                <Switch checked={animations} onCheckedChange={setAnimations} />
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm">Reduce motion</Label>
+                  <p className="text-[10px] text-muted-foreground">Minimize animations</p>
+                </div>
+                <Switch checked={reduceMotion} onCheckedChange={setReduceMotion} />
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm">Glassmorphism effects</Label>
+                  <p className="text-[10px] text-muted-foreground">Frosted glass blur</p>
+                </div>
+                <Switch checked={glassmorphism} onCheckedChange={setGlassmorphism} />
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-sm">Compact mode</Label>
+                  <p className="text-[10px] text-muted-foreground">Tighter spacing</p>
+                </div>
+                <Switch checked={compactMode} onCheckedChange={setCompactMode} />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Accent Color + Preview */}
+        <Card className="rounded-[4px]">
+          <CardHeader className="border-b border-border pb-3">
+            <CardTitle className="text-sm font-semibold">Accent Color</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 pt-4">
+            <div className="grid grid-cols-4 gap-3">
+              {ACCENT_COLORS.map((c) => (
+                <button
+                  key={c.value}
+                  onClick={() => {
+                    setAccent(c.value);
+                    saveAccent(c.value);
+                  }}
+                  className={`flex flex-col items-center gap-2 rounded-[4px] border p-3 transition-all ${
+                    accent === c.value ? "shadow-sm" : "border-border hover:bg-muted/50"
+                  }`}
+                  style={accent === c.value ? { borderColor: c.value, backgroundColor: `${c.value}08` } : undefined}
+                >
+                  <div className="relative h-8 w-8 rounded-[4px]" style={{ background: c.value }}>
+                    {accent === c.value && (
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="h-3 w-3 rounded-full bg-white" />
+                      </div>
+                    )}
                   </div>
-                  {theme === t.id && (
-                    <CheckCircle2 className="h-4 w-4 text-primary" />
-                  )}
-                </div>
-                <div className="mt-2 text-sm font-semibold">{t.label}</div>
-                <div className="text-xs text-muted-foreground">{t.desc}</div>
-              </button>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+                  <span className="text-[10px] text-muted-foreground">{c.name}</span>
+                </button>
+              ))}
+            </div>
 
-      <Card className="rounded-[4px]">
-        <CardHeader className="border-b border-border pb-3">
-          <CardTitle className="text-base font-semibold">Display Density</CardTitle>
-          <p className="text-xs text-muted-foreground">
-            Adjust spacing and sizing of interface elements.
-          </p>
-        </CardHeader>
-        <CardContent className="pt-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {densities.map((d) => (
-              <button
-                key={d.id}
-                onClick={() => {
-                  setDensity(d.id);
-                  toast.success(`Density set to ${d.label}`);
+            <Separator />
+
+            <div>
+              <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Preview</h4>
+              <div className="mt-2 space-y-2">
+                <div className="flex items-center gap-3 rounded-[4px] border border-border p-3">
+                  <div className="h-4 w-4 rounded-[4px]" style={{ background: accent }} />
+                  <span className="text-sm">Primary button color</span>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    className="rounded-[4px] px-4 py-2 text-sm font-medium text-white"
+                    style={{ background: accent }}
+                  >
+                    Primary
+                  </button>
+                  <button className="rounded-[4px] border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-accent/50">
+                    Secondary
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <Separator />
+
+            <div className="space-y-1.5">
+              <Label className="text-xs">Language</Label>
+              <Select
+                value={language}
+                onValueChange={(v) => {
+                  setLanguage(v);
+                  toast.success("Language preference saved");
                 }}
-                className={`rounded-[4px] border-2 p-3 text-left transition-all ${
-                  density === d.id
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-muted-foreground/40"
-                }`}
               >
-                <div className="flex items-center justify-between">
-                  <Palette className="h-4 w-4 text-muted-foreground" />
-                  {density === d.id && (
-                    <CheckCircle2 className="h-4 w-4 text-primary" />
-                  )}
-                </div>
-                <div className="mt-2 text-sm font-semibold">{d.label}</div>
-                <div className="text-xs text-muted-foreground">{d.desc}</div>
-              </button>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+                <SelectTrigger className="rounded-[4px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="rounded-[4px]">
+                  {languages.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[10px] text-muted-foreground">Changes will apply on next page reload.</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
-      <Card className="rounded-[4px]">
-        <CardHeader className="border-b border-border pb-3">
-          <CardTitle className="text-base font-semibold">Layout & Language</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4 pt-4">
-          <div className="space-y-1.5">
-            <Label className="text-xs">Sidebar default state</Label>
-            <Select
-              value={sidebarDefault}
-              onValueChange={(v) => {
-                setSidebarDefault(v);
-                toast.success(`Sidebar will default to ${v}`);
-              }}
-            >
-              <SelectTrigger className="rounded-[4px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="rounded-[4px]">
-                <SelectItem value="expanded">Expanded</SelectItem>
-                <SelectItem value="collapsed">Collapsed</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <Separator />
-
-          <div className="space-y-1.5">
-            <Label className="text-xs flex items-center gap-1.5">
-              <Languages className="h-3 w-3" />
-              Language
-            </Label>
-            <Select
-              value={language}
-              onValueChange={(v) => {
-                setLanguage(v);
-                toast.success("Language preference saved");
-              }}
-            >
-              <SelectTrigger className="rounded-[4px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="rounded-[4px]">
-                {languages.map((l) => (
-                  <SelectItem key={l.id} value={l.id}>
-                    {l.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-[10px] text-muted-foreground">
-              Changes will apply on next page reload.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      {/* Save button */}
+      <div className="flex justify-end">
+        <Button onClick={saveAll} disabled={saving} className="gap-2 rounded-[4px]">
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+          Save All Appearance Settings
+        </Button>
+      </div>
     </div>
   );
 }
