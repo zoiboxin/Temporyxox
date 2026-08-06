@@ -221,6 +221,7 @@ function FloatingNoteCard({
   const posRef = useRef({ x: note.x, y: note.y });
   const elRef = useRef<HTMLDivElement | null>(null);
   const wasDraggingRef = useRef(false);
+  const isDraggingRef = useRef(false);
   const dragState = useRef<{
     startX: number;
     startY: number;
@@ -230,11 +231,23 @@ function FloatingNoteCard({
     moved: boolean;
   } | null>(null);
 
+  // Sync pos from note prop when it changes externally (e.g. after
+  // another note's onUpdate triggers a parent re-render). CRITICAL:
+  // skip this sync while dragging so the drag isn't interrupted.
+  useEffect(() => {
+    if (isDraggingRef.current) return; // don't override during drag
+    if (note.x !== posRef.current.x || note.y !== posRef.current.y) {
+      posRef.current = { x: note.x, y: note.y };
+      setPos({ x: note.x, y: note.y });
+    }
+  }, [note.x, note.y]);
+
   // Smooth drag: rAF + direct DOM manipulation, commits on mouseup.
   // Uses ACTUAL element dimensions for bounds so note can go anywhere.
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
     e.preventDefault();
     wasDraggingRef.current = false;
+    isDraggingRef.current = true; // prevent pos sync during drag
     dragState.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -310,6 +323,7 @@ function FloatingNoteCard({
       // Commit position to state + persist to localStorage
       setPos(posRef.current);
       onUpdate(note.id, { x: posRef.current.x, y: posRef.current.y });
+      isDraggingRef.current = false; // re-enable pos sync
       dragState.current = null;
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);

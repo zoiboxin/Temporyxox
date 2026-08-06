@@ -179,6 +179,8 @@ import {
   Mail,
   IdCard,
   AlertTriangle,
+  CheckCircle2,
+  X,
 } from "lucide-react";
 
 // ============================================================
@@ -1514,7 +1516,7 @@ function SidebarContent({
 }
 
 // ============================================================
-// ReportIssueModal — submit a bug/issue report
+// ReportIssueModal — submit a bug/issue report (enhanced from old app)
 // ============================================================
 function ReportIssueModal({
   open,
@@ -1525,17 +1527,29 @@ function ReportIssueModal({
   onOpenChange: (v: boolean) => void;
   defaultModule: string;
 }) {
+  const { user } = useAppStore();
   const [title, setTitle] = useState("");
   const [mod, setMod] = useState<string>(defaultModule);
   const [priority, setPriority] = useState<string>("medium");
   const [description, setDescription] = useState("");
-  const [attachment, setAttachment] = useState<string>("");
+  const [attachment, setAttachment] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState<"idle" | "success" | "error">("idle");
+  const [errorMessage, setErrorMessage] = useState("");
 
   // Sync module when opened with current module
   useEffect(() => {
-    if (open) setMod(defaultModule);
+    if (open) {
+      setMod(defaultModule);
+      setSubmitStatus("idle");
+    }
   }, [open, defaultModule]);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      setAttachment(e.target.files[0]);
+    }
+  };
 
   const handleSubmit = async () => {
     if (!title.trim() || !description.trim()) {
@@ -1543,22 +1557,44 @@ function ReportIssueModal({
       return;
     }
     setSubmitting(true);
+    setSubmitStatus("idle");
     try {
-      await api.post("/api/cpanel/issues", {
-        title: title.trim(),
-        module: mod,
-        priority,
-        description: description.trim(),
-        attachment: attachment.trim() || undefined,
+      // Build form data (supports file attachment like old app)
+      const formData = new FormData();
+      formData.append("title", title.trim());
+      formData.append("module", mod);
+      formData.append("priority", priority);
+      formData.append("description", description.trim());
+      formData.append("sender_name", user?.name || "Unknown User");
+      formData.append("sender_email", user?.email || "Unknown Email");
+      if (attachment) {
+        formData.append("attachment", attachment);
+      }
+
+      const res = await fetch("/api/cpanel/issues", {
+        method: "POST",
+        body: formData,
       });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to submit issue");
+      }
+
+      setSubmitStatus("success");
       toast.success("Issue reported — thank you!");
       setTitle("");
       setDescription("");
-      setAttachment("");
+      setAttachment(null);
       setPriority("medium");
-      onOpenChange(false);
-    } catch (e) {
-      toast.error("Failed to submit issue. Please try again.");
+      // Close after showing success banner briefly
+      setTimeout(() => {
+        onOpenChange(false);
+        setSubmitStatus("idle");
+      }, 1500);
+    } catch (e: any) {
+      setSubmitStatus("error");
+      setErrorMessage(e.message || "Failed to submit issue. Please try again.");
+      toast.error("Failed to submit issue");
     } finally {
       setSubmitting(false);
     }
@@ -1566,39 +1602,102 @@ function ReportIssueModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px] rounded-[4px]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base">
-            <Bug className="size-4 text-[#D83B01]" />
-            Report an Issue
-          </DialogTitle>
-          <DialogDescription className="text-xs">
-            Help us improve OryxOS. Submit a bug report, feature request, or feedback.
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="space-y-3">
-          {/* Title */}
-          <div className="space-y-1.5">
-            <Label htmlFor="issue-title" className="text-xs font-medium">Title</Label>
-            <Input
-              id="issue-title"
-              placeholder="Brief summary of the issue"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="rounded-[4px] h-8 text-sm"
-            />
+      <DialogContent className="sm:max-w-[600px] rounded-[4px] p-0 overflow-hidden max-h-[90vh] flex flex-col">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-border px-6 py-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-[4px] border border-red-500/20 bg-red-500/10 text-red-500">
+              <Bug className="h-[18px] w-[18px]" />
+            </div>
+            <div>
+              <h2 className="text-[15px] font-semibold text-foreground">Report a Bug</h2>
+              <p className="text-[11px] text-muted-foreground">Provide details so our team can resolve it</p>
+            </div>
           </div>
+          <button
+            onClick={() => onOpenChange(false)}
+            className="flex h-8 w-8 items-center justify-center rounded-[4px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-          {/* Module + Priority */}
-          <div className="grid grid-cols-2 gap-3">
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto px-6 py-5">
+          <AnimatePresence>
+            {submitStatus === "success" && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mb-5 flex items-start gap-3 rounded-[4px] border border-emerald-500/20 bg-emerald-500/10 p-3"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                <div className="flex-1">
+                  <h3 className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">Bug Report Submitted</h3>
+                  <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-500">Thank you! Your issue has been recorded in the system.</p>
+                </div>
+              </motion.div>
+            )}
+            {submitStatus === "error" && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                className="mb-5 flex items-start gap-3 rounded-[4px] border border-red-500/20 bg-red-500/10 p-3"
+              >
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                <div>
+                  <h3 className="text-[13px] font-semibold text-red-700 dark:text-red-400">Submission Failed</h3>
+                  <p className="mt-0.5 text-[11px] text-red-600 dark:text-red-500">{errorMessage}</p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="space-y-4">
+            {/* Title + Priority Row */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="space-y-1.5 md:col-span-2">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Issue Title <span className="text-red-500">*</span>
+                </label>
+                <Input
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Brief summary of the issue"
+                  className="rounded-[4px] h-9 text-[13px]"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Priority
+                </label>
+                <Select value={priority} onValueChange={setPriority}>
+                  <SelectTrigger className="h-9 rounded-[4px] text-[13px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-[4px]">
+                    <SelectItem value="low" className="text-sm rounded-[4px]">Low</SelectItem>
+                    <SelectItem value="medium" className="text-sm rounded-[4px]">Medium</SelectItem>
+                    <SelectItem value="high" className="text-sm rounded-[4px]">High</SelectItem>
+                    <SelectItem value="critical" className="text-sm rounded-[4px]">Critical</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Module */}
             <div className="space-y-1.5">
-              <Label htmlFor="issue-module" className="text-xs font-medium">Module</Label>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Module
+              </label>
               <Select value={mod} onValueChange={setMod}>
-                <SelectTrigger id="issue-module" className="rounded-[4px] h-8 text-sm">
+                <SelectTrigger className="h-9 rounded-[4px] text-[13px]">
                   <SelectValue placeholder="Select module" />
                 </SelectTrigger>
-                <SelectContent className="rounded-[4px] max-h-72">
+                <SelectContent className="max-h-72 rounded-[4px]">
                   {MODULES.map((m) => (
                     <SelectItem key={m.id} value={m.id} className="text-sm rounded-[4px]">
                       {m.label}
@@ -1607,77 +1706,101 @@ function ReportIssueModal({
                 </SelectContent>
               </Select>
             </div>
+
+            {/* Description */}
             <div className="space-y-1.5">
-              <Label htmlFor="issue-priority" className="text-xs font-medium">Priority</Label>
-              <Select value={priority} onValueChange={setPriority}>
-                <SelectTrigger id="issue-priority" className="rounded-[4px] h-8 text-sm">
-                  <SelectValue placeholder="Select priority" />
-                </SelectTrigger>
-                <SelectContent className="rounded-[4px]">
-                  <SelectItem value="low" className="text-sm rounded-[4px]">Low</SelectItem>
-                  <SelectItem value="medium" className="text-sm rounded-[4px]">Medium</SelectItem>
-                  <SelectItem value="high" className="text-sm rounded-[4px]">High</SelectItem>
-                  <SelectItem value="critical" className="text-sm rounded-[4px]">Critical</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Description */}
-          <div className="space-y-1.5">
-            <Label htmlFor="issue-desc" className="text-xs font-medium">Description</Label>
-            <Textarea
-              id="issue-desc"
-              placeholder="Provide details: what happened, what you expected, steps to reproduce…"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={5}
-              className="rounded-[4px] text-sm resize-none"
-            />
-          </div>
-
-          {/* Attachment */}
-          <div className="space-y-1.5">
-            <Label htmlFor="issue-attach" className="text-xs font-medium">Attachment (URL)</Label>
-            <div className="flex items-center gap-2">
-              <Paperclip className="size-4 text-muted-foreground shrink-0" />
-              <Input
-                id="issue-attach"
-                placeholder="https://link-to-screenshot.png (optional)"
-                value={attachment}
-                onChange={(e) => setAttachment(e.target.value)}
-                className="rounded-[4px] h-8 text-sm"
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Detail Description <span className="text-red-500">*</span>
+              </label>
+              <Textarea
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={4}
+                placeholder="Please provide steps to reproduce the issue, expected behavior, and what actually happened..."
+                className="resize-y rounded-[4px] text-[13px] placeholder:text-muted-foreground/50"
+                required
               />
+            </div>
+
+            {/* File Attachment */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Attachment (Image/Screenshot)
+              </label>
+              <div className="relative">
+                <input
+                  type="file"
+                  id="bug-attachment"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleFileChange}
+                />
+                <label
+                  htmlFor="bug-attachment"
+                  className="group flex w-full cursor-pointer items-center justify-center gap-3 rounded-[4px] border border-dashed border-border px-4 py-5 transition-all hover:border-[#0078D4] hover:bg-secondary/50"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-[4px] border border-border bg-secondary text-muted-foreground transition-colors group-hover:border-[#0078D4]/20 group-hover:bg-[#0078D4]/10 group-hover:text-[#0078D4]">
+                    <Paperclip className="h-4 w-4" />
+                  </div>
+                  <div className="flex flex-col">
+                    <span className="text-[13px] font-medium text-foreground transition-colors group-hover:text-[#0078D4]">
+                      {attachment ? attachment.name : "Click to upload a screenshot"}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {attachment ? `${(attachment.size / 1024).toFixed(1)} KB` : "JPEG, PNG, GIF up to 5MB"}
+                    </span>
+                  </div>
+                </label>
+                {attachment && (
+                  <button
+                    type="button"
+                    onClick={() => setAttachment(null)}
+                    className="absolute right-2 top-2 rounded-[4px] border border-red-500/20 bg-red-500/10 p-1.5 text-red-500 transition-colors hover:bg-red-500/20"
+                    title="Remove attachment"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Info Note */}
+            <div className="flex gap-2.5 rounded-[4px] border border-border bg-secondary/50 p-3 text-[12px] text-muted-foreground">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+              <p>
+                Your name (<span className="font-semibold text-foreground">{user?.name || "Unknown"}</span>) and email (<span className="font-semibold text-foreground">{user?.email || "Unknown"}</span>) will be attached to this report.
+              </p>
             </div>
           </div>
         </div>
 
-        <DialogFooter className="gap-2">
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-3 border-t border-border bg-secondary/30 px-6 py-4">
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
-            className="rounded-[4px] h-8 text-sm"
+            className="h-9 rounded-[4px] text-[13px] font-medium"
           >
             Cancel
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={submitting}
-            className="rounded-[4px] h-8 text-sm bg-[#0078D4] hover:bg-[#106EBE]"
+            disabled={submitting || !title.trim() || !description.trim()}
+            className="h-9 gap-2 rounded-[4px] bg-[#0078D4] text-[13px] font-semibold text-white shadow-sm shadow-[#0078D4]/20 transition-all hover:bg-[#0060A9] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting ? (
               <>
-                <RefreshCw className="size-3.5 animate-spin mr-1.5" />
-                Submitting…
+                <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                Submitting...
               </>
             ) : (
               <>
-                <Send className="size-3.5 mr-1.5" />
-                Submit Issue
+                <Send className="h-3.5 w-3.5" />
+                Submit Report
               </>
             )}
           </Button>
-        </DialogFooter>
+        </div>
       </DialogContent>
     </Dialog>
   );

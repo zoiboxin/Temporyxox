@@ -56,56 +56,67 @@ interface Conversation {
 // =================================================================
 const QUICK_PROMPTS = [
   {
+    label: "Dashboard summary",
+    icon: Zap,
+    prompt: "Give me a complete dashboard summary — how many employees, customers, active projects, open tasks, and our current revenue and pipeline value?",
+  },
+  {
     label: "Summarize my tasks",
     icon: CheckSquare,
-    prompt: "Summarize my open tasks and what's most urgent today.",
+    prompt: "List all open tasks across my projects. Which ones are most urgent?",
   },
   {
-    label: "Analyze sales pipeline",
+    label: "Sales pipeline",
     icon: TrendingUp,
-    prompt:
-      "Analyze our current sales pipeline and identify deals at risk of slipping.",
+    prompt: "Show me the sales pipeline summary — total deals, pipeline value, win rate, and which deals are open right now.",
   },
   {
-    label: "Generate a report",
+    label: "Revenue status",
     icon: FileText,
-    prompt:
-      "Generate a weekly report summarizing team activity across HR, CRM and projects.",
+    prompt: "What's our current revenue status? Show me total revenue, overdue invoices, and pending amounts.",
   },
   {
-    label: "Who's on leave today?",
+    label: "Employee lookup",
+    icon: Brain,
+    prompt: "How many employees do we have? List them with their departments and job titles.",
+  },
+  {
+    label: "Low stock alerts",
+    icon: AlertTriangle,
+    prompt: "Which products are running low on stock? Show me items at or below reorder level.",
+  },
+  {
+    label: "Who's on leave?",
     icon: CalendarDays,
-    prompt: "Which team members are on leave today and who's covering their work?",
+    prompt: "Show me the leave summary — how many pending leave requests do we have?",
   },
   {
-    label: "Draft customer email",
-    icon: MessageSquare,
-    prompt:
-      "Draft a follow-up email to a customer who hasn't responded in two weeks.",
-  },
-  {
-    label: "Team performance tips",
+    label: "Recent activity",
     icon: Lightbulb,
-    prompt:
-      "Give me three actionable tips to improve my team's performance this quarter.",
+    prompt: "What's happened recently across the workspace? Show me the latest activity.",
   },
 ];
 
 const CAPABILITIES = [
   {
+    icon: Brain,
+    title: "App-aware",
+    desc: "Understands all 28 modules & live data",
+  },
+  {
     icon: CheckSquare,
     title: "Task summaries",
-    desc: "Get a quick rundown of your open work",
+    desc: "Real tasks from your projects",
   },
   {
     icon: TrendingUp,
     title: "Pipeline analysis",
-    desc: "Spot deals at risk & forecast revenue",
+    desc: "Live deals, revenue & win rate",
   },
   {
     icon: FileText,
     title: "Report generation",
-    desc: "Auto-draft weekly & monthly reports",
+    desc: "Auto-draft from actual data",
   },
   {
     icon: CalendarDays,
