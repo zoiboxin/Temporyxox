@@ -34,10 +34,33 @@ export async function POST(req: NextRequest) {
     const slugTaken = await db.tenant.findUnique({ where: { slug } });
     const finalSlug = slugTaken ? `${slug}-${Math.floor(Math.random() * 9999)}` : slug;
 
+    // Stack apps are FREE and always included for every new tenant.
+    // They can be removed by the user during module selection, in which
+    // case they won't appear in the sidebar.
+    const STACK_APPS = [
+      "Calendar",
+      "Tasks",
+      "Documents",
+      "QuickDrop",
+      "Sticky Notes",
+      "Contacts",
+      "Forms",
+      "Messaging",
+      "Visitors",
+    ];
+
     // Parse selected modules (from module selection page → localStorage → signup body)
-    const modules = Array.isArray(selectedModules) && selectedModules.length > 0
-      ? selectedModules
-      : ["Messaging"]; // Default: free messaging module only
+    let modules = Array.isArray(selectedModules) ? [...selectedModules] : [];
+
+    // If no modules selected at all, use defaults (all stack apps)
+    if (modules.length === 0) {
+      modules = [...STACK_APPS];
+    } else {
+      // Ensure stack apps are included UNLESS the user explicitly removed them.
+      // The module-selection page sends the FULL list of selected modules,
+      // so if a stack app is missing from the list, it was intentionally removed.
+      // We respect the user's choice — no force-adding.
+    }
 
     // Save selected modules in tenant.settingsJson
     const tenantSettings = JSON.stringify({ enabledModules: modules });

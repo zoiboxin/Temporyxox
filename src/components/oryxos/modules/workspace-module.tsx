@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Progress } from "@/components/ui/progress";
+import { CollaborationModule } from "@/components/oryxos/modules/collaboration-module";
 import {
   Dialog,
   DialogContent,
@@ -410,13 +411,7 @@ export function WorkspaceModule() {
           <WorkspaceDashboard stats={stats} activities={MOCK_ACTIVITIES} approvals={approvals} />
         )}
         {workspaceSubTab === "conversations" && (
-          <ConversationsView
-            channels={filteredChannels}
-            activeChannel={activeChannel}
-            setActiveChannel={setActiveChannel}
-            channelSearch={channelSearch}
-            setChannelSearch={setChannelSearch}
-          />
+          <CollaborationModule />
         )}
         {workspaceSubTab === "documents" && (
           <DocumentsView

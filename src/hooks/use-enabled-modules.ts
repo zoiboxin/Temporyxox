@@ -43,8 +43,16 @@ const CATALOG_TO_MODULE_ID: Record<string, string> = {
   "Pathology Lab": "pathology-lab",
 };
 
-// Modules that are always enabled (core platform modules)
-const ALWAYS_ENABLED = new Set(["overview", "settings", "workspace", "profile", "ai-assistant", "activity", "pulse", "automation", "directory", "goals", "knowledge"]);
+// Modules that are always enabled (core platform modules + stack apps)
+// Stack apps are free and always available to every tenant
+const ALWAYS_ENABLED = new Set([
+  // Core platform
+  "overview", "settings", "workspace", "profile", "ai-assistant",
+  "activity", "pulse", "automation", "directory", "goals", "knowledge",
+  // Stack apps (free, always included)
+  "calendar", "tasks", "documents", "quickdrop", "sticky-notes",
+  "contacts", "forms", "collaboration", "visitors",
+]);
 
 export function useEnabledModules() {
   const [enabledModules, setEnabledModules] = useState<string[] | null>(null);

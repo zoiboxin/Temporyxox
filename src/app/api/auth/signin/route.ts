@@ -55,9 +55,32 @@ export async function POST(req: NextRequest) {
       }
     } catch { /* non-fatal */ }
 
-    // If no modules saved, default to all (backward compat for existing tenants)
+    // If no modules saved, default to all modules INCLUDING stack apps
+    // (backward compat for existing tenants created before stack apps)
     if (enabledModules.length === 0) {
-      enabledModules = ["CRM", "HRM", "Inventory", "Project Management", "Finance", "Expenses", "Documents", "Forms", "Assets", "Tasks", "Analytics", "Messaging", "Sticky Notes", "Security Center", "Calendar", "QuickDrop", "Contacts", "Sales", "Procurement", "Vendor Management"];
+      enabledModules = [
+        // Paid modules
+        "CRM", "HRM", "Inventory", "Project Management", "Finance",
+        "Expenses", "Assets", "Analytics", "Sales", "Procurement",
+        "Vendor Management",
+        // Stack apps (free, always included)
+        "Calendar", "Tasks", "Documents", "QuickDrop", "Sticky Notes",
+        "Contacts", "Forms", "Messaging", "Visitors",
+        // Other
+        "Security Center",
+      ];
+    } else {
+      // Ensure stack apps are always present for existing tenants
+      // (they're free — add them if missing)
+      const STACK_APPS = [
+        "Calendar", "Tasks", "Documents", "QuickDrop", "Sticky Notes",
+        "Contacts", "Forms", "Messaging", "Visitors",
+      ];
+      for (const app of STACK_APPS) {
+        if (!enabledModules.includes(app)) {
+          enabledModules.push(app);
+        }
+      }
     }
 
     // Fetch user preferences (synced across devices)

@@ -224,9 +224,9 @@ const ICON_MAP: Record<string, any> = {
 // ============================================================
 const DOCK_QUICK_MODULES = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, color: "#0078D4" },
-  { id: "collaboration", label: "Collaboration", icon: MessagesSquare, color: "#6264A7" },
-  { id: "projects", label: "Projects", icon: KanbanSquare, color: "#5C2D91" },
   { id: "calendar", label: "Calendar", icon: CalendarDays, color: "#0078D4" },
+  { id: "tasks", label: "Tasks", icon: CheckSquare, color: "#107C10" },
+  { id: "documents", label: "Documents", icon: FileText, color: "#64748b" },
   { id: "ai-assistant", label: "AI Assistant", icon: Sparkles, color: "#0078D4" },
   { id: "reports", label: "Reports", icon: BarChart3, color: "#008575" },
   { id: "quickdrop", label: "QuickDrop", icon: Zap, color: "#10B981" },
@@ -240,7 +240,7 @@ const MODULE_GROUPS: { label: string; moduleIds: string[] }[] = [
   { label: "Workspace", moduleIds: ["workspace"] },
   { label: "Modules", moduleIds: ["overview", "hr", "crm", "erp", "projects", "finance"] },
   { label: "Business", moduleIds: ["inventory", "assets", "procurement", "sales", "vendor-management", "expenses", "pathology-lab", "contacts", "visitors", "forms"] },
-  { label: "Productivity", moduleIds: ["collaboration", "calendar", "tasks", "documents", "quickdrop", "sticky-notes"] },
+  { label: "Productivity", moduleIds: ["calendar", "tasks", "documents", "quickdrop", "sticky-notes"] },
   { label: "Insights & Tools", moduleIds: ["reports", "goals", "knowledge", "activity", "pulse", "automation", "directory", "ai-assistant", "security-center", "profile", "settings"] },
 ];
 
