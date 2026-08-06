@@ -1,9 +1,10 @@
 "use client";
 
+import * as React from "react";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import { useAppStore } from "@/stores/app-store";
+import { useAppStore, type SettingsSubTab } from "@/stores/app-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,15 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { Progress } from "@/components/ui/progress";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
 import { useTheme } from "next-themes";
 import {
@@ -56,6 +66,17 @@ import {
   Languages,
   CheckCircle2,
   AlertCircle,
+  Archive,
+  CreditCard,
+  Database,
+  Download,
+  FileDown,
+  HardDrive,
+  Receipt,
+  Server,
+  Sparkles,
+  Trash2,
+  UserPlus,
 } from "lucide-react";
 import { PLAN_LABELS } from "@/lib/modules";
 
@@ -127,7 +148,7 @@ function initialsOf(name?: string) {
 
 // ============ Main Module ============
 export function SettingsModule() {
-  const [tab, setTab] = useState("profile");
+  const { settingsSubTab, setSettingsSubTab } = useAppStore();
 
   const { data, isLoading } = useQuery({
     queryKey: ["auth-profile"],
@@ -135,6 +156,16 @@ export function SettingsModule() {
   });
 
   const profile = data?.item;
+
+  const subTabs: { id: SettingsSubTab; label: string; icon: any }[] = [
+    { id: "system", label: "System", icon: Server },
+    { id: "configuration", label: "Configuration", icon: SettingsIcon },
+    { id: "users", label: "Users", icon: Users },
+    { id: "roles", label: "Roles", icon: Shield },
+    { id: "appearance", label: "Appearance", icon: Palette },
+    { id: "backup", label: "Backup", icon: Database },
+    { id: "upgrade", label: "Upgrade", icon: Crown },
+  ];
 
   return (
     <div className="p-4 sm:p-6">
@@ -154,83 +185,888 @@ export function SettingsModule() {
         </div>
       </div>
 
-      <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-4 lg:flex-row">
-        <TabsList
-          className="flex h-auto w-full shrink-0 flex-col items-stretch gap-1 rounded-[4px] p-1 lg:w-56"
-        >
-          <TabsTrigger
-            value="profile"
-            className="justify-start rounded-[4px] px-3 py-2 text-sm"
-          >
-            <User className="mr-2 h-4 w-4" />
-            Profile
-          </TabsTrigger>
-          <TabsTrigger
-            value="workspace"
-            className="justify-start rounded-[4px] px-3 py-2 text-sm"
-          >
-            <Building2 className="mr-2 h-4 w-4" />
-            Workspace
-          </TabsTrigger>
-          <TabsTrigger
-            value="notifications"
-            className="justify-start rounded-[4px] px-3 py-2 text-sm"
-          >
-            <Bell className="mr-2 h-4 w-4" />
-            Notifications
-          </TabsTrigger>
-          <TabsTrigger
-            value="security"
-            className="justify-start rounded-[4px] px-3 py-2 text-sm"
-          >
-            <Shield className="mr-2 h-4 w-4" />
-            Security
-          </TabsTrigger>
-          <TabsTrigger
-            value="appearance"
-            className="justify-start rounded-[4px] px-3 py-2 text-sm"
-          >
-            <Palette className="mr-2 h-4 w-4" />
-            Appearance
-          </TabsTrigger>
-        </TabsList>
+      {/* Sub-navigation pills (mirrors sidebar submenu) */}
+      <div className="mb-4 flex flex-wrap gap-1.5 border-b border-border pb-3">
+        {subTabs.map((t) => {
+          const Icon = t.icon;
+          const isActive = settingsSubTab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setSettingsSubTab(t.id)}
+              className={`flex items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-medium transition-colors ${
+                isActive
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="flex-1">
+      {/* Content */}
+      <div>
+        {isLoading ? (
+          <Card className="rounded-[4px]">
+            <CardContent className="p-6">
+              <div className="space-y-3">
+                <Skeleton className="h-8 w-48 rounded-[4px]" />
+                <Skeleton className="h-4 w-32 rounded-[4px]" />
+                <div className="mt-4 grid gap-3">
+                  <Skeleton className="h-16 w-full rounded-[4px]" />
+                  <Skeleton className="h-16 w-full rounded-[4px]" />
+                  <Skeleton className="h-16 w-full rounded-[4px]" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {settingsSubTab === "system" && <SystemPage profile={profile} />}
+            {settingsSubTab === "configuration" && (
+              <ConfigurationPage profile={profile} />
+            )}
+            {settingsSubTab === "users" && <UsersPage />}
+            {settingsSubTab === "roles" && <RolesPage />}
+            {settingsSubTab === "appearance" && <AppearanceTab />}
+            {settingsSubTab === "backup" && <BackupPage />}
+            {settingsSubTab === "upgrade" && <UpgradePage profile={profile} />}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ============ System Page ============
+function SystemPage({ profile }: { profile?: any }) {
+  const tenant = profile?.tenant;
+  const plan = PLAN_LABELS[tenant?.plan || "starter"] || PLAN_LABELS.starter;
+
+  return (
+    <div className="space-y-4">
+      {/* Reuse existing WorkspaceTab content for tenant overview + details + plan */}
+      <WorkspaceTab profile={profile} />
+
+      {/* System Health */}
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <CardTitle className="text-base font-semibold">System Health</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Real-time status of platform services
+          </p>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <HealthBox label="API Gateway" status="operational" />
+            <HealthBox label="Database" status="operational" />
+            <HealthBox label="Realtime" status="operational" />
+            <HealthBox label="Background Jobs" status="degraded" />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Storage Usage */}
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <CardTitle className="text-base font-semibold">Storage Usage</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Storage consumption across your workspace
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-4">
+          <StorageRow label="Files &amp; Documents" used="4.2 GB" total="10 GB" value={42} />
+          <StorageRow label="Database" used="1.8 GB" total="5 GB" value={36} />
+          <StorageRow label="Media Library" used="2.1 GB" total="10 GB" value={21} />
+          <div className="flex items-center justify-between border-t border-border pt-3 text-xs">
+            <span className="font-medium">Total Used</span>
+            <span className="font-semibold">
+              {plan.label} plan · 8.1 / 25 GB
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function HealthBox({
+  label,
+  status,
+}: {
+  label: string;
+  status: "operational" | "degraded" | "down";
+}) {
+  const colors = {
+    operational: { dot: "#107C10", bg: "#DFF6DD", text: "#107C10", label: "Operational" },
+    degraded: { dot: "#FFB900", bg: "#FFF4CE", text: "#926300", label: "Degraded" },
+    down: { dot: "#D83B01", bg: "#FDE7E9", text: "#D83B01", label: "Down" },
+  } as const;
+  const c = colors[status];
+  return (
+    <div className="rounded-[4px] border border-border p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium">{label}</span>
+        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: c.dot }} />
+      </div>
+      <div
+        className="mt-2 inline-block rounded-[4px] px-2 py-0.5 text-[10px] font-semibold"
+        style={{ backgroundColor: c.bg, color: c.text }}
+      >
+        {c.label}
+      </div>
+    </div>
+  );
+}
+
+function StorageRow({
+  label,
+  used,
+  total,
+  value,
+}: {
+  label: string;
+  used: string;
+  total: string;
+  value: number;
+}) {
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-xs">
+        <span className="font-medium">{label}</span>
+        <span className="text-muted-foreground">
+          {used} / {total}
+        </span>
+      </div>
+      <Progress value={value} className="h-2 rounded-[4px]" />
+    </div>
+  );
+}
+
+// ============ Configuration Page ============
+function ConfigurationPage({ profile }: { profile?: any }) {
+  return (
+    <div className="space-y-6">
+      <section>
+        <div className="mb-2 flex items-center gap-2">
+          <User className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold">Profile</h2>
+        </div>
+        <ProfileTab profile={profile} />
+      </section>
+      <section>
+        <div className="mb-2 flex items-center gap-2">
+          <Bell className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold">Notifications</h2>
+        </div>
+        <NotificationsTab />
+      </section>
+      <section>
+        <div className="mb-2 flex items-center gap-2">
+          <Shield className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold">Security</h2>
+        </div>
+        <SecurityTab profile={profile} />
+      </section>
+    </div>
+  );
+}
+
+// ============ Users Page ============
+function UsersPage() {
+  const { data, isLoading } = useQuery({
+    queryKey: ["cpanel-users"],
+    queryFn: () =>
+      api.get<{
+        items: any[];
+        stats: { total: number; active: number; admins: number };
+      }>("/api/cpanel/users"),
+  });
+
+  const users = data?.items || [];
+  const stats = data?.stats || { total: 0, active: 0, admins: 0 };
+
+  const roleBadge = (role: string) => {
+    const colors: Record<string, string> = {
+      owner: "#5C2D91",
+      admin: "#0078D4",
+      manager: "#107C10",
+      member: "#605E5C",
+    };
+    const c = colors[role] || "#605E5C";
+    return (
+      <Badge
+        className="rounded-[4px] capitalize"
+        style={{ backgroundColor: `${c}20`, color: c }}
+      >
+        {role}
+      </Badge>
+    );
+  };
+
+  const statusBadge = (status: string) => {
+    const isActive = (status || "active") === "active";
+    const c = isActive ? "#107C10" : "#605E5C";
+    const bg = isActive ? "#DFF6DD" : "#F3F2F1";
+    return (
+      <Badge
+        className="rounded-[4px] capitalize"
+        style={{ backgroundColor: bg, color: c }}
+      >
+        {status || "active"}
+      </Badge>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-3 gap-3">
+        <StatBox icon={Users} label="Total Users" value={`${stats.total}`} />
+        <StatBox icon={CheckCircle2} label="Active" value={`${stats.active}`} />
+        <StatBox icon={Crown} label="Admins" value={`${stats.admins}`} />
+      </div>
+
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-base font-semibold">User Management</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                All users in your workspace
+              </p>
+            </div>
+            <Button
+              size="sm"
+              className="rounded-[4px]"
+              onClick={() => toast.info("Invite user dialog (demo)")}
+            >
+              <UserPlus className="mr-1.5 h-3.5 w-3.5" />
+              Invite user
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
           {isLoading ? (
-            <Card className="rounded-[4px]">
-              <CardContent className="p-6">
-                <div className="space-y-3">
-                  <Skeleton className="h-8 w-48 rounded-[4px]" />
-                  <Skeleton className="h-4 w-32 rounded-[4px]" />
-                  <div className="mt-4 grid gap-3">
-                    <Skeleton className="h-16 w-full rounded-[4px]" />
-                    <Skeleton className="h-16 w-full rounded-[4px]" />
-                    <Skeleton className="h-16 w-full rounded-[4px]" />
+            <div className="space-y-2 p-4">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton key={i} className="h-12 w-full rounded-[4px]" />
+              ))}
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="border-b border-border hover:bg-transparent">
+                  <TableHead className="text-xs">User</TableHead>
+                  <TableHead className="text-xs">Role</TableHead>
+                  <TableHead className="text-xs">Status</TableHead>
+                  <TableHead className="text-xs">Last login</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {users.map((u: any) => (
+                  <TableRow
+                    key={u.id}
+                    className="border-b border-border hover:bg-muted/40"
+                  >
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Avatar className="h-8 w-8 rounded-[4px]">
+                          <AvatarImage src={u.avatarUrl || undefined} />
+                          <AvatarFallback
+                            className="rounded-[4px] text-xs font-semibold"
+                            style={{
+                              backgroundColor: `${SETTINGS_ACCENT}20`,
+                              color: SETTINGS_ACCENT,
+                            }}
+                          >
+                            {initialsOf(u.name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-medium">{u.name}</div>
+                          <div className="truncate text-xs text-muted-foreground">
+                            {u.email}
+                          </div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>{roleBadge(u.role)}</TableCell>
+                    <TableCell>{statusBadge(u.status)}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {u.lastLoginAt
+                        ? new Date(u.lastLoginAt).toLocaleString()
+                        : "Never"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {users.length === 0 && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={4}
+                      className="py-8 text-center text-sm text-muted-foreground"
+                    >
+                      No users found
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ============ Roles Page ============
+const ROLE_DATA = [
+  {
+    id: "owner",
+    label: "Owner",
+    color: "#5C2D91",
+    desc: "Full control of the workspace including billing",
+    icon: Crown,
+    count: 1,
+  },
+  {
+    id: "admin",
+    label: "Admin",
+    color: "#0078D4",
+    desc: "Manage users, settings, and all modules",
+    icon: Shield,
+    count: 2,
+  },
+  {
+    id: "manager",
+    label: "Manager",
+    color: "#107C10",
+    desc: "Manage projects, tasks, and team members",
+    icon: Briefcase,
+    count: 5,
+  },
+  {
+    id: "member",
+    label: "Member",
+    color: "#605E5C",
+    desc: "Use modules and collaborate with the team",
+    icon: User,
+    count: 18,
+  },
+];
+
+const ROLE_MODULES = [
+  "Overview",
+  "HR",
+  "CRM",
+  "ERP",
+  "Projects",
+  "Collaboration",
+  "Settings",
+] as const;
+
+const PERMISSION_MATRIX: Record<
+  string,
+  Record<string, "full" | "view" | "none">
+> = {
+  owner: Object.fromEntries(ROLE_MODULES.map((m) => [m, "full"])),
+  admin: Object.fromEntries(ROLE_MODULES.map((m) => [m, "full"])),
+  manager: Object.fromEntries(
+    ROLE_MODULES.map((m) => [m, m === "Settings" ? "view" : "full"]),
+  ),
+  member: Object.fromEntries(
+    ROLE_MODULES.map((m) => [m, m === "Settings" ? "none" : "view"]),
+  ),
+};
+
+function RolesPage() {
+  return (
+    <div className="space-y-4">
+      {/* Role cards */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {ROLE_DATA.map((r) => {
+          const Icon = r.icon;
+          return (
+            <Card key={r.id} className="rounded-[4px]">
+              <CardContent className="p-4">
+                <div className="flex items-start justify-between">
+                  <div
+                    className="flex h-9 w-9 items-center justify-center rounded-[4px]"
+                    style={{ backgroundColor: `${r.color}20` }}
+                  >
+                    <Icon className="h-4 w-4" style={{ color: r.color }} />
                   </div>
+                  <Badge variant="secondary" className="rounded-[4px]">
+                    {r.count}
+                  </Badge>
+                </div>
+                <div className="mt-3 text-sm font-semibold">{r.label}</div>
+                <p className="mt-1 text-xs text-muted-foreground">{r.desc}</p>
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
+
+      {/* Permission matrix */}
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <CardTitle className="text-base font-semibold">Permission Matrix</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Module access per role
+          </p>
+        </CardHeader>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-b border-border hover:bg-transparent">
+                <TableHead className="text-xs">Module</TableHead>
+                {ROLE_DATA.map((r) => (
+                  <TableHead key={r.id} className="text-center text-xs">
+                    {r.label}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {ROLE_MODULES.map((m) => (
+                <TableRow key={m} className="border-b border-border hover:bg-muted/40">
+                  <TableCell className="text-xs font-medium">{m}</TableCell>
+                  {ROLE_DATA.map((r) => {
+                    const perm = PERMISSION_MATRIX[r.id][m];
+                    return (
+                      <TableCell key={r.id} className="text-center">
+                        <PermissionBadge perm={perm} />
+                      </TableCell>
+                    );
+                  })}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function PermissionBadge({
+  perm,
+}: {
+  perm: "full" | "view" | "none";
+}) {
+  if (perm === "full")
+    return <CheckCircle2 className="mx-auto h-4 w-4 text-[#107C10]" />;
+  if (perm === "view")
+    return <Eye className="mx-auto h-4 w-4 text-[#FFB900]" />;
+  return <span className="text-xs text-muted-foreground">—</span>;
+}
+
+// ============ Backup Page ============
+function BackupPage() {
+  const lastBackup = "2025-01-15T09:32:00Z";
+
+  return (
+    <div className="space-y-4">
+      {/* Backup status */}
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-base font-semibold">Backup Status</CardTitle>
+              <p className="text-xs text-muted-foreground">
+                Last workspace backup
+              </p>
+            </div>
+            <Button
+              size="sm"
+              className="rounded-[4px]"
+              onClick={() => toast.success("Backup started (demo)")}
+            >
+              <Database className="mr-1.5 h-3.5 w-3.5" />
+              Backup now
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <div
+            className="flex items-center gap-3 rounded-[4px] border p-3"
+            style={{ borderColor: "#107C10", backgroundColor: "#DFF6DD" }}
+          >
+            <CheckCircle2 className="h-5 w-5 text-[#107C10]" />
+            <div>
+              <div className="text-sm font-medium">Backup successful</div>
+              <p className="text-xs text-muted-foreground">
+                Last run: {new Date(lastBackup).toLocaleString()} · Size: 248 MB
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-3">
+            <StatBox icon={Clock} label="Frequency" value="Daily" />
+            <StatBox icon={HardDrive} label="Storage" value="2.4 GB" />
+            <StatBox icon={Archive} label="Retention" value="90 days" />
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Export data */}
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <CardTitle className="text-base font-semibold">Export Data</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Download a copy of your workspace data
+          </p>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 pt-4 sm:grid-cols-2">
+          <Button
+            variant="outline"
+            className="h-auto justify-start rounded-[4px] py-3"
+            onClick={() => toast.success("Exporting workspace data as CSV (demo)")}
+          >
+            <FileDown className="mr-2 h-4 w-4" />
+            <div className="text-left">
+              <div className="text-sm font-medium">Export as CSV</div>
+              <div className="text-xs text-muted-foreground">
+                Spreadsheets (Excel, Sheets)
+              </div>
+            </div>
+          </Button>
+          <Button
+            variant="outline"
+            className="h-auto justify-start rounded-[4px] py-3"
+            onClick={() => toast.success("Exporting workspace data as JSON (demo)")}
+          >
+            <Download className="mr-2 h-4 w-4" />
+            <div className="text-left">
+              <div className="text-sm font-medium">Export as JSON</div>
+              <div className="text-xs text-muted-foreground">
+                Developer / API format
+              </div>
+            </div>
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* Data retention */}
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <CardTitle className="text-base font-semibold">Data Retention Policy</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 pt-4">
+          {[
+            { label: "Backup retention", value: "90 days" },
+            { label: "Activity log retention", value: "1 year" },
+            { label: "Audit trail retention", value: "7 years" },
+            { label: "Deleted items recovery", value: "30 days" },
+          ].map((row) => (
+            <div
+              key={row.label}
+              className="flex items-center justify-between rounded-[4px] p-2 text-xs hover:bg-muted/40"
+            >
+              <span>{row.label}</span>
+              <Badge variant="secondary" className="rounded-[4px]">
+                {row.value}
+              </Badge>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Danger zone */}
+      <Card className="rounded-[4px] border-destructive/30">
+        <CardHeader className="border-b border-destructive/20 pb-3">
+          <CardTitle className="text-base font-semibold text-destructive">
+            Danger Zone
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Irreversible actions. Proceed with caution.
+          </p>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <div className="flex items-center justify-between rounded-[4px] border border-destructive/30 p-3">
+            <div>
+              <div className="text-sm font-medium">Delete workspace</div>
+              <p className="text-xs text-muted-foreground">
+                Permanently delete this workspace and all of its data.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="rounded-[4px] border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+              onClick={() =>
+                toast.error("Workspace deletion requires owner verification (demo)")
+              }
+            >
+              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              Delete
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ============ Upgrade Page ============
+const UPGRADE_PLANS = [
+  {
+    id: "starter",
+    label: "Starter",
+    color: "#605E5C",
+    price: "$0",
+    period: "/mo",
+    desc: "For small teams getting started",
+    features: [
+      { label: "Up to 10 users", included: true },
+      { label: "5 GB storage", included: true },
+      { label: "Core modules", included: true },
+      { label: "Community support", included: true },
+      { label: "Advanced analytics", included: false },
+      { label: "Custom branding", included: false },
+      { label: "SSO & SAML", included: false },
+      { label: "Audit logs", included: false },
+    ],
+  },
+  {
+    id: "growth",
+    label: "Growth",
+    color: "#0078D4",
+    price: "$49",
+    period: "/mo",
+    desc: "For growing businesses",
+    popular: true,
+    features: [
+      { label: "Up to 50 users", included: true },
+      { label: "50 GB storage", included: true },
+      { label: "All modules", included: true },
+      { label: "Priority support", included: true },
+      { label: "Advanced analytics", included: true },
+      { label: "Custom branding", included: true },
+      { label: "SSO & SAML", included: false },
+      { label: "Audit logs", included: true },
+    ],
+  },
+  {
+    id: "enterprise",
+    label: "Enterprise",
+    color: "#5C2D91",
+    price: "Custom",
+    period: "",
+    desc: "For large organizations",
+    features: [
+      { label: "Unlimited users", included: true },
+      { label: "Unlimited storage", included: true },
+      { label: "All modules + API", included: true },
+      { label: "Dedicated support", included: true },
+      { label: "Advanced analytics", included: true },
+      { label: "Custom branding", included: true },
+      { label: "SSO & SAML", included: true },
+      { label: "Audit logs + retention", included: true },
+    ],
+  },
+];
+
+const BILLING_HISTORY = [
+  { id: 1, date: "2025-01-01", description: "Growth plan — monthly", amount: "$49.00" },
+  { id: 2, date: "2024-12-01", description: "Growth plan — monthly", amount: "$49.00" },
+  { id: 3, date: "2024-11-01", description: "Growth plan — monthly", amount: "$49.00" },
+  { id: 4, date: "2024-10-01", description: "Growth plan — monthly", amount: "$49.00" },
+];
+
+function UpgradePage({ profile }: { profile?: any }) {
+  const tenant = profile?.tenant;
+  const currentPlan = tenant?.plan || "starter";
+  const currentPlanMeta = PLAN_LABELS[currentPlan] || PLAN_LABELS.starter;
+
+  return (
+    <div className="space-y-4">
+      {/* Current plan */}
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <CardTitle className="text-base font-semibold">Current Plan</CardTitle>
+        </CardHeader>
+        <CardContent className="pt-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <div
+                className="flex h-12 w-12 items-center justify-center rounded-[4px]"
+                style={{ backgroundColor: `${currentPlanMeta.color}20` }}
+              >
+                <Crown
+                  className="h-6 w-6"
+                  style={{ color: currentPlanMeta.color }}
+                />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold">
+                    {currentPlanMeta.label} Plan
+                  </span>
+                  <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+                    Active
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {tenant?.seats || 10} seats · Renews{" "}
+                  {new Date(Date.now() + 30 * 86400000).toLocaleDateString(
+                    "en-US",
+                    { month: "long", day: "numeric", year: "numeric" },
+                  )}
+                </p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" className="rounded-[4px]">
+              <CreditCard className="mr-1.5 h-3.5 w-3.5" />
+              Manage billing
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Plan comparison */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        {UPGRADE_PLANS.map((p) => {
+          const isCurrent = p.id === currentPlan;
+          const isPopular = (p as any).popular === true;
+          return (
+            <Card
+              key={p.id}
+              className={`relative rounded-[4px] ${
+                isPopular ? "border-2 border-primary" : ""
+              }`}
+            >
+              {isPopular && (
+                <div className="absolute -top-2 left-1/2 -translate-x-1/2">
+                  <Badge className="rounded-[4px] bg-primary text-primary-foreground">
+                    <Sparkles className="mr-1 h-3 w-3" />
+                    Popular
+                  </Badge>
+                </div>
+              )}
+              <CardHeader className="border-b border-border pb-3">
+                <div className="flex items-center gap-2">
+                  <div
+                    className="flex h-8 w-8 items-center justify-center rounded-[4px]"
+                    style={{ backgroundColor: `${p.color}20` }}
+                  >
+                    <Crown className="h-4 w-4" style={{ color: p.color }} />
+                  </div>
+                  <CardTitle className="text-base font-semibold">{p.label}</CardTitle>
+                </div>
+                <p className="text-xs text-muted-foreground">{p.desc}</p>
+              </CardHeader>
+              <CardContent className="pt-4">
+                <div className="flex items-baseline gap-1">
+                  <span className="text-2xl font-bold">{p.price}</span>
+                  <span className="text-xs text-muted-foreground">{p.period}</span>
+                </div>
+                <Button
+                  disabled={isCurrent}
+                  className={`mt-3 w-full rounded-[4px] ${
+                    isPopular ? "bg-primary" : ""
+                  }`}
+                  variant={isPopular ? "default" : "outline"}
+                  onClick={() =>
+                    isCurrent
+                      ? null
+                      : toast.success(`Upgrading to ${p.label} plan (demo)`)
+                  }
+                >
+                  {isCurrent ? "Current plan" : `Upgrade to ${p.label}`}
+                </Button>
+                <div className="mt-4 space-y-2">
+                  {p.features.map((f) => (
+                    <div key={f.label} className="flex items-start gap-2 text-xs">
+                      {f.included ? (
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#107C10]" />
+                      ) : (
+                        <span className="mt-1 h-3.5 w-3.5 shrink-0 text-center text-muted-foreground">
+                          ×
+                        </span>
+                      )}
+                      <span
+                        className={
+                          f.included ? "" : "text-muted-foreground line-through"
+                        }
+                      >
+                        {f.label}
+                      </span>
+                    </div>
+                  ))}
                 </div>
               </CardContent>
             </Card>
-          ) : (
-            <>
-              <TabsContent value="profile" className="mt-0">
-                <ProfileTab profile={profile} />
-              </TabsContent>
-              <TabsContent value="workspace" className="mt-0">
-                <WorkspaceTab profile={profile} />
-              </TabsContent>
-              <TabsContent value="notifications" className="mt-0">
-                <NotificationsTab />
-              </TabsContent>
-              <TabsContent value="security" className="mt-0">
-                <SecurityTab profile={profile} />
-              </TabsContent>
-              <TabsContent value="appearance" className="mt-0">
-                <AppearanceTab />
-              </TabsContent>
-            </>
-          )}
-        </div>
-      </Tabs>
+          );
+        })}
+      </div>
+
+      {/* Billing history */}
+      <Card className="rounded-[4px]">
+        <CardHeader className="border-b border-border pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-base font-semibold">Billing History</CardTitle>
+              <p className="text-xs text-muted-foreground">Recent invoices</p>
+            </div>
+            <Button variant="outline" size="sm" className="rounded-[4px]">
+              <Receipt className="mr-1.5 h-3.5 w-3.5" />
+              Download all
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow className="border-b border-border hover:bg-transparent">
+                <TableHead className="text-xs">Date</TableHead>
+                <TableHead className="text-xs">Description</TableHead>
+                <TableHead className="text-xs">Amount</TableHead>
+                <TableHead className="text-xs">Status</TableHead>
+                <TableHead className="text-xs"></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {BILLING_HISTORY.map((inv) => (
+                <TableRow
+                  key={inv.id}
+                  className="border-b border-border hover:bg-muted/40"
+                >
+                  <TableCell className="text-xs">
+                    {new Date(inv.date).toLocaleDateString()}
+                  </TableCell>
+                  <TableCell className="text-xs font-medium">
+                    {inv.description}
+                  </TableCell>
+                  <TableCell className="text-xs">{inv.amount}</TableCell>
+                  <TableCell>
+                    <Badge
+                      className="rounded-[4px]"
+                      style={{ backgroundColor: "#DFF6DD", color: "#107C10" }}
+                    >
+                      paid
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="rounded-[4px]"
+                      onClick={() =>
+                        toast.success(`Invoice ${inv.id} downloaded (demo)`)
+                      }
+                    >
+                      <Download className="h-3 w-3" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -3459,3 +3459,26 @@ Stage Summary:
   * Add it to the signup module-selection page as a selectable module
   * Consider adding sample barcode/QR generation for collected samples
   * Consider adding PDF report export for verified lab reports
+
+---
+Task ID: SETTINGS-FIX
+Agent: general-purpose (settings rewriter)
+Task: Rewrite SettingsModule to read `settingsSubTab` from the Zustand app store (instead of local useState) and build all 7 sub-pages (System, Configuration, Users, Roles, Appearance, Backup, Upgrade) that the dashboard-shell sidebar expects.
+
+Work Log:
+- Read worklog.md and the full existing `settings-module.tsx` (1195 lines) to understand reusable sub-components (ProfileTab, WorkspaceTab, StatBox, NotificationsTab, SecurityTab, AppearanceTab) plus helper constants (COUNTRIES, TIMEZONES, INDUSTRIES, initialsOf).
+- Confirmed `SettingsSubTab` type and `settingsSubTab`/`setSettingsSubTab` actions exist in `@/stores/app-store` (default `"configuration"`). Confirmed `SETTINGS_SUB_ITEMS` in dashboard-shell.tsx has 7 entries matching the type union.
+- Verified `/api/cpanel/users` returns `{ items: [...], stats: { total, active, admins } }` — used this shape for UsersPage.
+- Updated imports: added `import * as React from "react"`, `Progress` and `Table*` from shadcn/ui, `type SettingsSubTab`, and 12 new Lucide icons (Server, Database, HardDrive, Archive, FileDown, Download, Trash2, CreditCard, Receipt, Sparkles, UserPlus).
+- Rewrote `SettingsModule` to: (1) read `settingsSubTab`/`setSettingsSubTab` from useAppStore; (2) render a horizontal pills sub-nav with all 7 sidebar items (mirror of SETTINGS_SUB_ITEMS); (3) switch on `settingsSubTab` to render the appropriate page component.
+- Added 6 new page components: `SystemPage`, `ConfigurationPage`, `UsersPage`, `RolesPage`, `BackupPage`, `UpgradePage` plus helpers `HealthBox`, `StorageRow`, `PermissionBadge` and static data `ROLE_DATA`, `ROLE_MODULES`, `PERMISSION_MATRIX`, `UPGRADE_PLANS`, `BILLING_HISTORY`.
+- Preserved existing ProfileTab, WorkspaceTab, StatBox, NotificationsTab, SecurityTab, AppearanceTab verbatim — ConfigurationPage composes ProfileTab + NotificationsTab + SecurityTab with section headers; SystemPage reuses WorkspaceTab for tenant overview + adds System Health + Storage Usage cards.
+- Fixed a typo in the first edit (`@lib/...` and `@stores/...` missing leading slash) immediately after ESLint would have caught it; dev.log shows clean `✓ Compiled` after the fix.
+
+Stage Summary:
+- File: `/home/z/my-project/src/components/oryxos/modules/settings-module.tsx` — rewritten from 1195 → 2031 lines.
+- `bun run lint` → 0 errors (only prints `$ eslint .` with no warnings).
+- Dev server (port 3000) compiles cleanly: `✓ Compiled in 913ms` after final edit; no `⨯` errors post-fix.
+- Sidebar submenu clicks now properly drive settings content via the shared `settingsSubTab` Zustand state; the in-page horizontal pills provide a secondary navigation path that calls the same `setSettingsSubTab` action.
+- All existing functionality preserved (profile editing → PATCH /api/auth/profile, notification toggles, password change, 2FA, sessions, theme/density/language).
+- New functionality added: UsersPage fetches GET /api/cpanel/users and renders stats + table; RolesPage shows 4 role cards + permission matrix across 7 modules; BackupPage shows backup status, export options, retention policy, and danger zone; UpgradePage shows current plan, 3-tier plan comparison with feature checklists, and billing history table.
