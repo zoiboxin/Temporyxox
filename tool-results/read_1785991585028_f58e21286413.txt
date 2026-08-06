@@ -1,0 +1,741 @@
+     1→'use client'
+     2→
+     3→import { useState, useEffect, useRef } from 'react'
+     4→import { motion, AnimatePresence } from 'framer-motion'
+     5→import {
+     6→  Zap,
+     7→  Plus,
+     8→  Search,
+     9→  Pin,
+    10→  Copy,
+    11→  Trash2,
+    12→  Check,
+    13→  ChevronDown,
+    14→  X,
+    15→  Type,
+    16→  Code2,
+    17→  Globe,
+    18→  StickyNote,
+    19→  Clock,
+    20→  Loader2,
+    21→  Paperclip,
+    22→  ImageIcon,
+    23→  Settings2,
+    24→} from 'lucide-react'
+    25→import { useQuickDropStore, type QuickDropItem, type QuickDropItemType } from '@/stores/quickdrop-store'
+    26→import { useAppStore } from '@/stores/app-store'
+    27→import { toast } from 'sonner'
+    28→
+    29→/* ── Constants ──────────────────────────────────────────── */
+    30→
+    31→const TYPE_ICON_MAP: Record<QuickDropItemType, React.ElementType> = {
+    32→  text: Type,
+    33→  code: Code2,
+    34→  link: Globe,
+    35→  image: ImageIcon,
+    36→  file: Paperclip,
+    37→  note: StickyNote,
+    38→}
+    39→
+    40→function timeAgo(dateStr: string): string {
+    41→  const now = new Date()
+    42→  const date = new Date(dateStr)
+    43→  const diff = now.getTime() - date.getTime()
+    44→  const minutes = Math.floor(diff / 60000)
+    45→  if (minutes < 1) return 'now'
+    46→  if (minutes < 60) return `${minutes}m`
+    47→  const hours = Math.floor(minutes / 60)
+    48→  if (hours < 24) return `${hours}h`
+    49→  return `${Math.floor(hours / 24)}d`
+    50→}
+    51→
+    52→function detectType(content: string): QuickDropItemType {
+    53→  if (/^https?:\/\//i.test(content.trim())) return 'link'
+    54→  if (/[{}();]/.test(content) && /=>|function |const |import |export /.test(content)) return 'code'
+    55→  return 'text'
+    56→}
+    57→
+    58→/* ── Mini Item Card ─────────────────────────────────────── */
+    59→
+    60→function MiniItemCard({ item }: { item: QuickDropItem }) {
+    61→  const [copied, setCopied] = useState(false)
+    62→  const store = useQuickDropStore()
+    63→  const Icon = TYPE_ICON_MAP[item.type]
+    64→
+    65→  const handleCopy = async (e: React.MouseEvent) => {
+    66→    e.stopPropagation()
+    67→    await navigator.clipboard.writeText(item.content)
+    68→    store.incrementCopyCount(item.id)
+    69→    setCopied(true)
+    70→    setTimeout(() => setCopied(false), 1200)
+    71→  }
+    72→
+    73→  const handlePin = async (e: React.MouseEvent) => {
+    74→    e.stopPropagation()
+    75→    store.pinItem(item.id, !item.pinned)
+    76→  }
+    77→
+    78→  const handleDelete = async (e: React.MouseEvent) => {
+    79→    e.stopPropagation()
+    80→    store.deleteItem(item.id)
+    81→  }
+    82→
+    83→  return (
+    84→    <motion.div
+    85→      layout
+    86→      initial={{ opacity: 0, x: 20 }}
+    87→      animate={{ opacity: 1, x: 0 }}
+    88→      exit={{ opacity: 0, x: -20, height: 0, marginBottom: 0 }}
+    89→      className="group relative bg-white/70 dark:bg-gray-800/70 backdrop-blur-lg border border-gray-200/50 dark:border-gray-600/30 rounded-[4px] p-2.5 cursor-default hover:bg-white/90 dark:hover:bg-gray-800/90 transition-colors"
+    90→      style={{ borderLeft: item.color ? `2px solid ${item.color}` : undefined }}
+    91→    >
+    92→      <div className="flex items-start gap-2">
+    93→        <div className="flex-shrink-0 mt-0.5">
+    94→          <Icon size={13} className="text-muted-foreground" />
+    95→        </div>
+    96→        <div className="flex-1 min-w-0">
+    97→          <div className="flex items-center gap-1.5 mb-0.5">
+    98→            <span className="text-xs font-medium truncate flex-1">
+    99→              {item.title || item.type.charAt(0).toUpperCase() + item.type.slice(1)}
+   100→            </span>
+   101→            {item.pinned && <Pin size={10} className="text-amber-500 fill-amber-500 flex-shrink-0" />}
+   102→          </div>
+   103→          <p className="text-[11px] text-muted-foreground truncate leading-tight">
+   104→            {item.type === 'code' ? item.content.split('\n')[0] : item.content.slice(0, 60)}
+   105→          </p>
+   106→        </div>
+   107→        <div className="flex-shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+   108→          <button onClick={handleCopy} className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5">
+   109→            {copied ? <Check size={11} className="text-green-500" /> : <Copy size={11} className="text-muted-foreground" />}
+   110→          </button>
+   111→          <button onClick={handlePin} className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/5">
+   112→            <Pin size={11} className={item.pinned ? 'text-amber-500' : 'text-muted-foreground'} />
+   113→          </button>
+   114→          <button onClick={handleDelete} className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/30">
+   115→            <Trash2 size={11} className="text-red-400" />
+   116→          </button>
+   117→        </div>
+   118→      </div>
+   119→      <div className="flex items-center gap-1.5 mt-1 text-[10px] text-muted-foreground">
+   120→        <Clock size={8} />
+   121→        <span>{timeAgo(item.createdAt)}</span>
+   122→        {item.copyCount > 0 && <span>· {item.copyCount}×</span>}
+   123→      </div>
+   124→    </motion.div>
+   125→  )
+   126→}
+   127→
+   128→/* ── Floating Panel Component ───────────────────────────── */
+   129→
+   130→export function QuickDropFloatingPanel() {
+   131→  const store = useQuickDropStore()
+   132→  const { quickDropDocked, setQuickDropDocked } = useAppStore()
+   133→  const [isExpanded, setIsExpanded] = useState(false)
+   134→  const [searchMode, setSearchMode] = useState(false)
+   135→  const [searchQuery, setSearchQuery] = useState('')
+   136→  const [quickInput, setQuickInput] = useState('')
+   137→  const [settingsOpen, setSettingsOpen] = useState(false)
+   138→  const inputRef = useRef<HTMLInputElement>(null)
+   139→  const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+   140→  const lastInteractionRef = useRef<number>(Date.now())
+   141→
+   142→  // Settings state (loaded from localStorage for now)
+   143→  const [qdSettings, setQdSettings] = useState({
+   144→    maxItems: 50,
+   145→    retentionDays: 30,
+   146→    syncAcrossDevices: false,
+   147→    showQuickPasteIcon: true,
+   148→    showQuickDropIcon: true,
+   149→    autoExpireUnpinned: true,
+   150→    showNotifications: true,
+   151→    autoDockMinutes: 2,
+   152→  })
+   153→
+   154→  // Load settings
+   155→  useEffect(() => {
+   156→    try {
+   157→      const saved = localStorage.getItem('oryxos_quickdrop_settings')
+   158→      if (saved) {
+   159→        const parsed = JSON.parse(saved)
+   160→        // Merge with defaults to ensure new keys are present
+   161→        setQdSettings(prev => ({ ...prev, ...parsed }))
+   162→      }
+   163→    } catch {}
+   164→  }, [])
+   165→
+   166→  // Auto-dock after idle period (when panel is collapsed and not interacted with)
+   167→  useEffect(() => {
+   168→    if (quickDropDocked) return // already docked, nothing to do
+   169→    if (!qdSettings.autoDockMinutes || qdSettings.autoDockMinutes <= 0) return // disabled
+   170→
+   171→    // If panel is expanded, user is active — clear any timer
+   172→    if (isExpanded) {
+   173→      if (idleTimerRef.current) {
+   174→        clearTimeout(idleTimerRef.current)
+   175→        idleTimerRef.current = null
+   176→      }
+   177→      lastInteractionRef.current = Date.now()
+   178→      return
+   179→    }
+   180→
+   181→    // Panel is collapsed — start idle countdown
+   182→    lastInteractionRef.current = Date.now()
+   183→    if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+   184→    const dockDelay = qdSettings.autoDockMinutes * 60 * 1000
+   185→    idleTimerRef.current = setTimeout(() => {
+   186→      setQuickDropDocked(true)
+   187→    }, dockDelay)
+   188→
+   189→    return () => {
+   190→      if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+   191→    }
+   192→  }, [quickDropDocked, isExpanded, qdSettings.autoDockMinutes, setQuickDropDocked])
+   193→
+   194→  // Reset idle timer on any interaction with the floating icon
+   195→  function touchIdle() {
+   196→    lastInteractionRef.current = Date.now()
+   197→    if (idleTimerRef.current) clearTimeout(idleTimerRef.current)
+   198→    if (!quickDropDocked && !isExpanded && qdSettings.autoDockMinutes > 0) {
+   199→      const dockDelay = qdSettings.autoDockMinutes * 60 * 1000
+   200→      idleTimerRef.current = setTimeout(() => {
+   201→        setQuickDropDocked(true)
+   202→      }, dockDelay)
+   203→    }
+   204→  }
+   205→
+   206→  const saveQdSettings = (updates: Partial<typeof qdSettings>) => {
+   207→    const updated = { ...qdSettings, ...updates }
+   208→    setQdSettings(updated)
+   209→    try { localStorage.setItem('oryxos_quickdrop_settings', JSON.stringify(updated)) } catch {}
+   210→    toast.success('Settings saved')
+   211→  }
+   212→
+   213→  // Load items on mount
+   214→  useEffect(() => {
+   215→    store.loadItems()
+   216→  }, [])
+   217→
+   218→  const handleQuickPaste = async () => {
+   219→    try {
+   220→      const text = await navigator.clipboard.readText()
+   221→      if (text.trim()) {
+   222→        const type = detectType(text)
+   223→        await store.addItem({ type, content: text, title: null })
+   224→        toast.success('Pasted from clipboard')
+   225→        return
+   226→      }
+   227→    } catch {
+   228→      // Clipboard API not available or denied — open panel instead
+   229→    }
+   230→    setIsExpanded(true)
+   231→  }
+   232→
+   233→  // Global paste handler — captures Ctrl+V anywhere on the page when panel is open
+   234→  useEffect(() => {
+   235→    if (!isExpanded) return
+   236→    const handler = (e: ClipboardEvent) => {
+   237→      // Don't intercept if user is typing in an input/textarea
+   238→      const target = e.target as HTMLElement
+   239→      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) return
+   240→
+   241→      e.preventDefault()
+   242→
+   243→      // Check for pasted files/images first
+   244→      const items = Array.from(e.clipboardData?.items || [])
+   245→      const fileItem = items.find(i => i.kind === 'file')
+   246→      if (fileItem) {
+   247→        const file = fileItem.getAsFile()
+   248→        if (file) {
+   249→          const isImage = file.type.startsWith('image/')
+   250→          store.addItem({
+   251→            type: isImage ? 'image' : 'file',
+   252→            title: file.name || (isImage ? 'Pasted Image' : 'Pasted File'),
+   253→            content: file.name || (isImage ? 'Pasted Image' : 'Pasted File'),
+   254→          })
+   255→          return
+   256→        }
+   257→      }
+   258→
+   259→      // Pasted text
+   260→      const text = e.clipboardData?.getData('text/plain') || ''
+   261→      if (text.trim()) {
+   262→        const type = detectType(text)
+   263→        store.addItem({ type, content: text, title: null })
+   264→      }
+   265→    }
+   266→    document.addEventListener('paste', handler)
+   267→    return () => document.removeEventListener('paste', handler)
+   268→  }, [isExpanded])
+   269→
+   270→  // Keyboard shortcut: Ctrl+Shift+V to toggle panel
+   271→  useEffect(() => {
+   272→    const handler = (e: KeyboardEvent) => {
+   273→      if (e.ctrlKey && e.shiftKey && e.key === 'V') {
+   274→        e.preventDefault()
+   275→        setIsExpanded((prev) => !prev)
+   276→      }
+   277→      // Ctrl+Shift+C to quick add from clipboard
+   278→      if (e.ctrlKey && e.shiftKey && e.key === 'C') {
+   279→        e.preventDefault()
+   280→        handleQuickPaste()
+   281→      }
+   282→      // Escape to close
+   283→      if (e.key === 'Escape' && isExpanded) {
+   284→        setIsExpanded(false)
+   285→      }
+   286→    }
+   287→    window.addEventListener('keydown', handler)
+   288→    return () => window.removeEventListener('keydown', handler)
+   289→  }, [isExpanded, handleQuickPaste])
+   290→
+   291→  const handleQuickAdd = async () => {
+   292→    if (!quickInput.trim()) return
+   293→    const type = detectType(quickInput)
+   294→    await store.addItem({ type, content: quickInput, title: null })
+   295→    setQuickInput('')
+   296→  }
+   297→
+   298→  const filteredItems = searchQuery.trim()
+   299→    ? store.items.filter(
+   300→        (i) =>
+   301→          (i.title && i.title.toLowerCase().includes(searchQuery.toLowerCase())) ||
+   302→          i.content.toLowerCase().includes(searchQuery.toLowerCase())
+   303→      )
+   304→    : store.items
+   305→
+   306→  const pinnedItems = filteredItems.filter((i) => i.pinned)
+   307→  const recentItems = filteredItems.filter((i) => !i.pinned).slice(0, 8)
+   308→  const itemCount = store.items.length
+   309→
+   310→  // If docked, don't render the floating panel
+   311→  if (quickDropDocked) return null
+   312→
+   313→  return (
+   314→    <div className="fixed bottom-4 right-4 z-50 flex flex-col items-end gap-2" style={{ pointerEvents: 'auto' }}>
+   315→      <AnimatePresence>
+   316→        {isExpanded && (
+   317→          <motion.div
+   318→            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+   319→            animate={{ opacity: 1, y: 0, scale: 1 }}
+   320→            exit={{ opacity: 0, y: 20, scale: 0.95, transition: { duration: 0.15 } }}
+   321→            transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+   322→            className="w-80 sm:w-96 max-h-[70vh] flex flex-col bg-white/90 dark:bg-gray-900/90 backdrop-blur-2xl border border-gray-200/60 dark:border-gray-600/40 rounded-[4px] shadow-2xl shadow-black/10 dark:shadow-black/30 overflow-hidden"
+   323→          >
+   324→            {/* Panel Header */}
+   325→            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200/50 dark:border-gray-700/30 bg-gradient-to-r from-emerald-500/5 to-teal-500/5">
+   326→              <div className="flex items-center gap-2">
+   327→                <div className="p-1 rounded-[4px] bg-gradient-to-br from-emerald-500 to-teal-600 text-white">
+   328→                  <Zap size={14} />
+   329→                </div>
+   330→                <span className="text-sm font-semibold">QuickDrop</span>
+   331→                {itemCount > 0 && (
+   332→                  <span className="text-[10px] bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded-full font-medium">
+   333→                    {itemCount}
+   334→                  </span>
+   335→                )}
+   336→              </div>
+   337→              <div className="flex items-center gap-1">
+   338→                <button
+   339→                  onClick={() => setSearchMode(!searchMode)}
+   340→                  className="p-1.5 rounded-[4px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+   341→                >
+   342→                  <Search size={14} className="text-muted-foreground" />
+   343→                </button>
+   344→                <button
+   345→                  onClick={() => setSettingsOpen(true)}
+   346→                  className="p-1.5 rounded-[4px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+   347→                  title="Settings"
+   348→                >
+   349→                  <Settings2 size={14} className="text-muted-foreground" />
+   350→                </button>
+   351→                <button
+   352→                  onClick={() => setIsExpanded(false)}
+   353→                  className="p-1.5 rounded-[4px] hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+   354→                >
+   355→                  <ChevronDown size={14} className="text-muted-foreground" />
+   356→                </button>
+   357→              </div>
+   358→            </div>
+   359→
+   360→            {/* Search Bar */}
+   361→            <AnimatePresence>
+   362→              {searchMode && (
+   363→                <motion.div
+   364→                  initial={{ height: 0, opacity: 0 }}
+   365→                  animate={{ height: 'auto', opacity: 1 }}
+   366→                  exit={{ height: 0, opacity: 0 }}
+   367→                  className="overflow-hidden"
+   368→                >
+   369→                  <div className="px-3 py-2">
+   370→                    <div className="relative">
+   371→                      <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+   372→                      <input
+   373→                        ref={inputRef}
+   374→                        type="text"
+   375→                        placeholder="Search items..."
+   376→                        value={searchQuery}
+   377→                        onChange={(e) => setSearchQuery(e.target.value)}
+   378→                        className="w-full pl-8 pr-8 py-1.5 text-xs bg-white/80 dark:bg-gray-800/80 rounded-[4px] border border-gray-200/60 dark:border-gray-600/40 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+   379→                        autoFocus
+   380→                      />
+   381→                      {searchQuery && (
+   382→                        <button
+   383→                          onClick={() => setSearchQuery('')}
+   384→                          className="absolute right-2 top-1/2 -translate-y-1/2"
+   385→                        >
+   386→                          <X size={11} className="text-muted-foreground" />
+   387→                        </button>
+   388→                      )}
+   389→                    </div>
+   390→                  </div>
+   391→                </motion.div>
+   392→              )}
+   393→            </AnimatePresence>
+   394→
+   395→            {/* Drop Zone */}
+   396→            <div
+   397→              className="mx-3 mb-1 rounded-[4px] border border-dashed border-border/60 bg-muted/20 py-2 px-3 text-center text-[10px] text-muted-foreground hover:border-emerald-500/50 hover:bg-emerald-500/5 transition-colors cursor-default"
+   398→              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('border-emerald-500', 'bg-emerald-500/10') }}
+   399→              onDragLeave={(e) => { e.currentTarget.classList.remove('border-emerald-500', 'bg-emerald-500/10') }}
+   400→              onDrop={(e) => {
+   401→                e.preventDefault()
+   402→                e.stopPropagation()
+   403→                e.currentTarget.classList.remove('border-emerald-500', 'bg-emerald-500/10')
+   404→
+   405→                // Files
+   406→                const files = Array.from(e.dataTransfer.files)
+   407→                if (files.length > 0) {
+   408→                  const file = files[0]
+   409→                  const isImage = file.type.startsWith('image/')
+   410→                  store.addItem({
+   411→                    type: isImage ? 'image' : 'file',
+   412→                    title: file.name,
+   413→                    content: file.name,
+   414→                  })
+   415→                  toast.success(`${isImage ? 'Image' : 'File'} added: ${file.name}`)
+   416→                  return
+   417→                }
+   418→
+   419→                // Text / URL
+   420→                const text = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text/uri-list')
+   421→                if (text?.trim()) {
+   422→                  const type = detectType(text)
+   423→                  store.addItem({ type, content: text, title: null })
+   424→                  toast.success('Dropped content added')
+   425→                }
+   426→              }}
+   427→            >
+   428→              Drop files or URLs here
+   429→            </div>
+   430→
+   431→            {/* Quick Add Input */}
+   432→            <div className="px-3 py-2">
+   433→              <div className="flex items-center gap-2">
+   434→                <input
+   435→                  type="text"
+   436→                  placeholder="Quick add... (Enter to save)"
+   437→                  value={quickInput}
+   438→                  onChange={(e) => setQuickInput(e.target.value)}
+   439→                  onKeyDown={(e) => { if (e.key === 'Enter') handleQuickAdd() }}
+   440→                  className="flex-1 px-3 py-1.5 text-xs bg-white/80 dark:bg-gray-800/80 rounded-[4px] border border-gray-200/60 dark:border-gray-600/40 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+   441→                />
+   442→                <button
+   443→                  onClick={handleQuickAdd}
+   444→                  disabled={!quickInput.trim()}
+   445→                  className="p-1.5 rounded-[4px] bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-40 transition-colors"
+   446→                >
+   447→                  <Plus size={14} />
+   448→                </button>
+   449→              </div>
+   450→            </div>
+   451→
+   452→            {/* Items List */}
+   453→            <div className="flex-1 overflow-y-auto px-3 pb-3 space-y-1.5 max-h-[45vh] scrollbar-thin">
+   454→              {store.isLoading ? (
+   455→                <div className="flex items-center justify-center py-6">
+   456→                  <Loader2 size={18} className="animate-spin text-emerald-500" />
+   457→                </div>
+   458→              ) : filteredItems.length === 0 ? (
+   459→                <div className="flex flex-col items-center py-8 text-center">
+   460→                  <Zap size={24} className="text-muted-foreground/30 mb-2" />
+   461→                  <p className="text-xs text-muted-foreground">
+   462→                    {searchQuery ? 'No matches' : 'No items yet'}
+   463→                  </p>
+   464→                  {!searchQuery && (
+   465→                    <p className="text-[10px] text-muted-foreground/60 mt-1">
+   466→                      Paste or type above to add
+   467→                    </p>
+   468→                  )}
+   469→                </div>
+   470→              ) : (
+   471→                <>
+   472→                  {pinnedItems.length > 0 && (
+   473→                    <>
+   474→                      <div className="flex items-center gap-1.5 py-1">
+   475→                        <Pin size={10} className="text-amber-500" />
+   476→                        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Pinned</span>
+   477→                      </div>
+   478→                      <AnimatePresence mode="popLayout">
+   479→                        {pinnedItems.map((item) => (
+   480→                          <MiniItemCard key={item.id} item={item} />
+   481→                        ))}
+   482→                      </AnimatePresence>
+   483→                    </>
+   484→                  )}
+   485→                  {recentItems.length > 0 && (
+   486→                    <>
+   487→                      <div className="flex items-center gap-1.5 py-1 mt-1">
+   488→                        <Clock size={10} className="text-muted-foreground" />
+   489→                        <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">Recent</span>
+   490→                      </div>
+   491→                      <AnimatePresence mode="popLayout">
+   492→                        {recentItems.map((item) => (
+   493→                          <MiniItemCard key={item.id} item={item} />
+   494→                        ))}
+   495→                      </AnimatePresence>
+   496→                    </>
+   497→                  )}
+   498→                </>
+   499→              )}
+   500→            </div>
+   501→
+   502→            {/* Footer */}
+   503→            <div className="px-4 py-2 border-t border-gray-200/50 dark:border-gray-700/30 bg-gray-50/50 dark:bg-gray-800/30">
+   504→              <div className="flex items-center justify-between text-[10px] text-muted-foreground">
+   505→                <span>Ctrl+Shift+V · Ctrl+Shift+C paste</span>
+   506→                <div className="flex items-center gap-2">
+   507→                  {store.items.filter((i) => i.pinned).length > 0 && (
+   508→                    <span className="text-amber-600">{store.items.filter((i) => i.pinned).length} pinned</span>
+   509→                  )}
+   510→                  <span>{itemCount}/10 items</span>
+   511→                </div>
+   512→              </div>
+   513→            </div>
+   514→          </motion.div>
+   515→        )}
+   516→      </AnimatePresence>
+   517→
+   518→      {/* Toggle Button + Quick Paste */}
+   519→      <div className="flex items-center gap-2">
+   520→        {/* Quick Paste button — visible when panel is collapsed and setting enabled */}
+   521→        {!isExpanded && qdSettings.showQuickPasteIcon && (
+   522→          <motion.button
+   523→            initial={{ opacity: 0, scale: 0.8 }}
+   524→            animate={{ opacity: 1, scale: 1 }}
+   525→            whileHover={{ scale: 1.05 }}
+   526→            whileTap={{ scale: 0.95 }}
+   527→            onClick={() => { handleQuickPaste(); touchIdle() }}
+   528→            title="Quick paste from clipboard (Ctrl+Shift+C)"
+   529→            className="p-2.5 rounded-full bg-white/90 dark:bg-gray-800/90 border border-gray-200/60 dark:border-gray-600/40 text-emerald-600 shadow-md hover:shadow-lg transition-shadow"
+   530→          >
+   531→            <Copy size={15} />
+   532→          </motion.button>
+   533→        )}
+   534→
+   535→        {qdSettings.showQuickDropIcon && (
+   536→          <motion.button
+   537→            whileHover={{ scale: 1.05 }}
+   538→            whileTap={{ scale: 0.95 }}
+   539→            onClick={() => { setIsExpanded(!isExpanded); touchIdle() }}
+   540→            draggable
+   541→            onDragStart={(e: any) => {
+   542→              e.dataTransfer?.setData('text/dock-type', 'quickdrop')
+   543→            }}
+   544→            onDragEnd={(e: any) => {
+   545→              // Check if dropped on the right sidebar dock zone
+   546→              const dockEl = document.getElementById('right-sidebar-dock-zone')
+   547→              if (dockEl) {
+   548→                const rect = dockEl.getBoundingClientRect()
+   549→                if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+   550→                  setQuickDropDocked(true)
+   551→                }
+   552→              }
+   553→            }}
+   554→            title="QuickDrop (Ctrl+Shift+V) — Drag to sidebar to dock"
+   555→            className="relative p-3 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/50 transition-shadow cursor-grab active:cursor-grabbing"
+   556→          >
+   557→            <Zap size={20} />
+   558→            {itemCount > 0 && !isExpanded && (
+   559→              <motion.span
+   560→                initial={{ scale: 0 }}
+   561→                animate={{ scale: 1 }}
+   562→                className="absolute -top-1 -right-1 min-w-[18px] h-[18px] flex items-center justify-center bg-red-500 text-white text-[10px] font-bold rounded-full px-1"
+   563→              >
+   564→                {itemCount > 9 ? '9+' : itemCount}
+   565→              </motion.span>
+   566→            )}
+   567→          </motion.button>
+   568→        )}
+   569→      </div>
+   570→
+   571→      {/* Settings Panel (overlay) */}
+   572→      {settingsOpen && (
+   573→        <div className="fixed inset-0 z-[99999] flex items-center justify-end bg-black/30" onClick={() => setSettingsOpen(false)}>
+   574→          <motion.div
+   575→            initial={{ x: '100%' }}
+   576→            animate={{ x: 0 }}
+   577→            exit={{ x: '100%' }}
+   578→            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+   579→            className="h-full w-80 bg-background border-l border-border shadow-2xl flex flex-col"
+   580→            onClick={e => e.stopPropagation()}
+   581→          >
+   582→            {/* Header */}
+   583→            <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+   584→              <div className="flex items-center gap-2">
+   585→                <Settings2 size={16} className="text-emerald-600" />
+   586→                <span className="text-sm font-semibold">QuickDrop Settings</span>
+   587→              </div>
+   588→              <button onClick={() => setSettingsOpen(false)} className="p-1 rounded hover:bg-accent">
+   589→                <X size={16} className="text-muted-foreground" />
+   590→              </button>
+   591→            </div>
+   592→
+   593→            {/* Body */}
+   594→            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+   595→              {/* Storage */}
+   596→              <div className="space-y-3">
+   597→                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Storage</p>
+   598→                <div className="space-y-2">
+   599→                  <label className="text-xs text-muted-foreground">Max Items</label>
+   600→                  <select
+   601→                    value={qdSettings.maxItems}
+   602→                    onChange={e => saveQdSettings({ maxItems: parseInt(e.target.value) })}
+   603→                    className="w-full h-9 px-3 text-sm border border-border rounded-[4px] bg-background"
+   604→                  >
+   605→                    <option value="10">10 items</option>
+   606→                    <option value="25">25 items</option>
+   607→                    <option value="50">50 items</option>
+   608→                    <option value="100">100 items</option>
+   609→                    <option value="200">200 items</option>
+   610→                  </select>
+   611→                </div>
+   612→                <div className="space-y-2">
+   613→                  <label className="text-xs text-muted-foreground">Retention Period</label>
+   614→                  <select
+   615→                    value={qdSettings.retentionDays}
+   616→                    onChange={e => saveQdSettings({ retentionDays: parseInt(e.target.value) })}
+   617→                    className="w-full h-9 px-3 text-sm border border-border rounded-[4px] bg-background"
+   618→                  >
+   619→                    <option value="7">7 days</option>
+   620→                    <option value="14">14 days</option>
+   621→                    <option value="30">30 days</option>
+   622→                    <option value="60">60 days</option>
+   623→                    <option value="90">90 days</option>
+   624→                    <option value="0">Never expire</option>
+   625→                  </select>
+   626→                  <p className="text-[10px] text-muted-foreground">Unpinned items older than this are auto-deleted.</p>
+   627→                </div>
+   628→              </div>
+   629→
+   630→              {/* Sync */}
+   631→              <div className="space-y-3">
+   632→                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Session & Sync</p>
+   633→                <label className="flex items-center justify-between cursor-pointer">
+   634→                  <div>
+   635→                    <p className="text-xs font-medium">Sync across devices</p>
+   636→                    <p className="text-[10px] text-muted-foreground">Items available on any device you log into</p>
+   637→                  </div>
+   638→                  <input
+   639→                    type="checkbox"
+   640→                    checked={qdSettings.syncAcrossDevices}
+   641→                    onChange={e => saveQdSettings({ syncAcrossDevices: e.target.checked })}
+   642→                    className="rounded-[2px]"
+   643→                  />
+   644→                </label>
+   645→                <label className="flex items-center justify-between cursor-pointer">
+   646→                  <div>
+   647→                    <p className="text-xs font-medium">Auto-expire unpinned</p>
+   648→                    <p className="text-[10px] text-muted-foreground">Remove old items based on retention period</p>
+   649→                  </div>
+   650→                  <input
+   651→                    type="checkbox"
+   652→                    checked={qdSettings.autoExpireUnpinned}
+   653→                    onChange={e => saveQdSettings({ autoExpireUnpinned: e.target.checked })}
+   654→                    className="rounded-[2px]"
+   655→                  />
+   656→                </label>
+   657→              </div>
+   658→
+   659→              {/* UI */}
+   660→              <div className="space-y-3">
+   661→                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Interface</p>
+   662→                <label className="flex items-center justify-between cursor-pointer">
+   663→                  <div>
+   664→                    <p className="text-xs font-medium">Show QuickDrop icon</p>
+   665→                    <p className="text-[10px] text-muted-foreground">Floating action button in bottom-right</p>
+   666→                  </div>
+   667→                  <input
+   668→                    type="checkbox"
+   669→                    checked={qdSettings.showQuickDropIcon}
+   670→                    onChange={e => saveQdSettings({ showQuickDropIcon: e.target.checked })}
+   671→                    className="rounded-[2px]"
+   672→                  />
+   673→                </label>
+   674→                <label className="flex items-center justify-between cursor-pointer">
+   675→                  <div>
+   676→                    <p className="text-xs font-medium">Show Quick Paste icon</p>
+   677→                    <p className="text-[10px] text-muted-foreground">Clipboard paste button next to QuickDrop</p>
+   678→                  </div>
+   679→                  <input
+   680→                    type="checkbox"
+   681→                    checked={qdSettings.showQuickPasteIcon}
+   682→                    onChange={e => saveQdSettings({ showQuickPasteIcon: e.target.checked })}
+   683→                    className="rounded-[2px]"
+   684→                  />
+   685→                </label>
+   686→                <label className="flex items-center justify-between cursor-pointer">
+   687→                  <div>
+   688→                    <p className="text-xs font-medium">Show notifications</p>
+   689→                    <p className="text-[10px] text-muted-foreground">Toast alerts on paste/copy actions</p>
+   690→                  </div>
+   691→                  <input
+   692→                    type="checkbox"
+   693→                    checked={qdSettings.showNotifications}
+   694→                    onChange={e => saveQdSettings({ showNotifications: e.target.checked })}
+   695→                    className="rounded-[2px]"
+   696→                  />
+   697→                </label>
+   698→                <div className="space-y-2 pt-2">
+   699→                  <label className="text-xs font-medium">Auto-hide after idle</label>
+   700→                  <select
+   701→                    value={qdSettings.autoDockMinutes}
+   702→                    onChange={e => saveQdSettings({ autoDockMinutes: parseInt(e.target.value) })}
+   703→                    className="w-full h-9 px-3 text-sm border border-border rounded-[4px] bg-background"
+   704→                  >
+   705→                    <option value="1">1 minute</option>
+   706→                    <option value="2">2 minutes</option>
+   707→                    <option value="3">3 minutes</option>
+   708→                    <option value="5">5 minutes</option>
+   709→                    <option value="10">10 minutes</option>
+   710→                    <option value="0">Never auto-hide</option>
+   711→                  </select>
+   712→                  <p className="text-[10px] text-muted-foreground">Floating icon moves to right sidebar after this idle time. Set to 0 to disable.</p>
+   713→                </div>
+   714→              </div>
+   715→
+   716→              {/* Danger Zone */}
+   717→              <div className="space-y-3 pt-3 border-t border-border">
+   718→                <p className="text-[10px] font-bold uppercase tracking-widest text-red-500">Danger Zone</p>
+   719→                <button
+   720→                  onClick={() => { store.clearUnpinned(); toast.success('Unpinned items cleared') }}
+   721→                  className="w-full h-8 text-xs rounded-[4px] border border-border hover:border-red-500/30 hover:bg-red-500/5 text-muted-foreground hover:text-red-600 transition-colors"
+   722→                >
+   723→                  Clear All Unpinned Items
+   724→                </button>
+   725→                <button
+   726→                  onClick={() => { store.clearAll(); toast.success('All items cleared') }}
+   727→                  className="w-full h-8 text-xs rounded-[4px] border border-red-500/30 bg-red-500/5 text-red-600 hover:bg-red-500/10 transition-colors"
+   728→                >
+   729→                  Clear Everything
+   730→                </button>
+   731→              </div>
+   732→            </div>
+   733→          </motion.div>
+   734→        </div>
+   735→      )}
+   736→    </div>
+   737→  )
+   738→}
+   739→
+   740→export default QuickDropFloatingPanel
+   741→
