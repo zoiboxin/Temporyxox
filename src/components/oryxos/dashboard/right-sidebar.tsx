@@ -515,11 +515,11 @@ function DockedStickyIcon({
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={onOpen}
-          onDoubleClick={onUndock}
+          onClick={onUndock}
+          onDoubleClick={onOpen}
           className="relative flex h-8 w-8 items-center justify-center rounded-[4px] border transition-transform hover:scale-110"
           style={{ backgroundColor: preset.bg, borderColor: preset.border }}
-          aria-label={`Sticky note: ${note.title} — double-click to undock`}
+          aria-label={`Sticky note: ${note.title} — click to undock, double-click to open module`}
         >
           <StickyNote className="h-4 w-4" style={{ color: preset.text }} />
           <span
@@ -531,7 +531,7 @@ function DockedStickyIcon({
       <TooltipContent side="left">
         <div className="max-w-[200px]">
           <div className="truncate text-xs font-semibold">{note.title}</div>
-          <div className="mt-0.5 text-[10px] opacity-80">Click to open · double-click to undock</div>
+          <div className="mt-0.5 text-[10px] opacity-80">Click to undock · double-click to open module</div>
         </div>
       </TooltipContent>
     </Tooltip>

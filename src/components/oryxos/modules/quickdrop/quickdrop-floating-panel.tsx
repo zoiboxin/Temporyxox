@@ -186,18 +186,52 @@ function MiniItemCard({ item, onCopy, onPin, onDelete }: {
   );
 }
 
+// ─── Position persistence (localStorage) ─────────────────────
+const POS_KEY = "oryxos_quickdrop_pos";
+
+function loadPos(): { x: number; y: number } {
+  if (typeof window === "undefined") return { x: 24, y: 120 };
+  try {
+    const raw = localStorage.getItem(POS_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (typeof p.x === "number" && typeof p.y === "number") {
+        // Clamp to viewport in case the window was resized
+        return {
+          x: Math.max(0, Math.min(window.innerWidth - 48, p.x)),
+          y: Math.max(0, Math.min(window.innerHeight - 48, p.y)),
+        };
+      }
+    }
+  } catch { /* */ }
+  // Default: right-bottom corner (24px from edges)
+  return {
+    x: Math.max(0, (typeof window !== "undefined" ? window.innerWidth : 1200) - 72),
+    y: Math.max(0, (typeof window !== "undefined" ? window.innerHeight : 800) - 72),
+  };
+}
+
+function savePos(p: { x: number; y: number }) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(POS_KEY, JSON.stringify(p));
+  } catch { /* */ }
+}
+
 // ─── Floating panel component ────────────────────────────────
 // Renders a draggable floating panel via createPortal.
 // Returns null when quickDropDocked === true (managed by right-sidebar).
 // Uses rAF + direct DOM manipulation for buttery-smooth dragging.
 // Drag bounds use the ACTUAL element width so the icon can move
 // anywhere on screen — including the full right side.
+// Default position: right-bottom corner. Position persists to
+// localStorage so it's remembered across sessions.
 export function QuickDropFloatingPanel() {
   const { quickDropDocked, setQuickDropDocked } = useAppStore();
   const store = useQuickDropStore();
   const [mounted, setMounted] = useState(false);
   const [collapsed, setCollapsed] = useState(true);
-  const [pos, setPos] = useState({ x: 24, y: 120 });
+  const [pos, setPos] = useState({ x: 0, y: 0 });
   const [searchMode, setSearchMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [quickInput, setQuickInput] = useState("");
@@ -205,7 +239,7 @@ export function QuickDropFloatingPanel() {
   const [qdSettings, setQdSettings] = useState<QDSettings>(DEFAULT_SETTINGS);
   const [isDragging, setIsDragging] = useState(false);
 
-  const posRef = useRef({ x: 24, y: 120 });
+  const posRef = useRef({ x: 0, y: 0 });
   const elRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{
     startX: number;
@@ -220,10 +254,13 @@ export function QuickDropFloatingPanel() {
   // has already nullified dragRef.current — causing expand after drag.
   const wasDraggingRef = useRef(false);
 
-  // Load settings on mount
+  // Load settings + persisted position on mount
   useEffect(() => {
     setMounted(true);
     setQdSettings(loadSettings());
+    const savedPos = loadPos();
+    setPos(savedPos);
+    posRef.current = savedPos;
   }, []);
 
   // ─── Quick paste from clipboard (defined early for use in keyboard shortcut) ───
@@ -365,8 +402,9 @@ export function QuickDropFloatingPanel() {
         dockZone.removeAttribute("data-dock-hover");
         dockTarget?.removeAttribute("data-dock-hover");
       }
-      // Commit final position to React state
+      // Commit final position to React state + persist to localStorage
       setPos(posRef.current);
+      savePos(posRef.current);
       setIsDragging(false);
       dragRef.current = null;
       window.removeEventListener("mousemove", onMove);

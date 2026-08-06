@@ -17,7 +17,10 @@ import {
   Minus,
   Maximize2,
   Move,
-  X,
+  Copy,
+  Trash2,
+  Check,
+  Clock,
 } from "lucide-react";
 
 // ─── Types ───────────────────────────────────────────────────
@@ -39,14 +42,22 @@ interface StickyNoteData {
   updatedAt: number;
 }
 
-// ─── Color presets (mirrors sticky-notes-module) ────────────
-const COLOR_PRESETS: Record<NoteColor, { label: string; bg: string; bgSoft: string; border: string; text: string; dot: string }> = {
-  yellow: { label: "Yellow", bg: "#FFF8B8", bgSoft: "#FEF3C7", border: "#F4D03F", text: "#713F12", dot: "#F4D03F" },
-  blue: { label: "Blue", bg: "#D6EAF8", bgSoft: "#DEECF9", border: "#5DADE2", text: "#1B4F72", dot: "#5DADE2" },
-  pink: { label: "Pink", bg: "#FADBD8", bgSoft: "#FDE7E9", border: "#EC7063", text: "#922B21", dot: "#EC7063" },
-  green: { label: "Green", bg: "#D5F5E3", bgSoft: "#DFF6DD", border: "#52BE80", text: "#196F3D", dot: "#52BE80" },
-  purple: { label: "Purple", bg: "#E8DAEF", bgSoft: "#EAE3F2", border: "#AF7AC5", text: "#5B2C6F", dot: "#AF7AC5" },
-  slate: { label: "Slate", bg: "#E5E7EB", bgSoft: "#EDEBE9", border: "#94A3B8", text: "#1E293B", dot: "#94A3B8" },
+// ─── Color presets (polished) ───────────────────────────────
+const COLOR_PRESETS: Record<NoteColor, {
+  label: string;
+  bg: string;
+  bgSoft: string;
+  border: string;
+  text: string;
+  dot: string;
+  shadow: string;
+}> = {
+  yellow: { label: "Yellow", bg: "#FEF9C3", bgSoft: "#FEF3C7", border: "#F4D03F", text: "#713F12", dot: "#F4D03F", shadow: "rgba(244, 208, 63, 0.25)" },
+  blue: { label: "Blue", bg: "#DBEAFE", bgSoft: "#DEECF9", border: "#5DADE2", text: "#1B4F72", dot: "#5DADE2", shadow: "rgba(93, 173, 226, 0.25)" },
+  pink: { label: "Pink", bg: "#FCE7F3", bgSoft: "#FDE7E9", border: "#EC7063", text: "#922B21", dot: "#EC7063", shadow: "rgba(236, 112, 99, 0.25)" },
+  green: { label: "Green", bg: "#D1FAE5", bgSoft: "#DFF6DD", border: "#52BE80", text: "#196F3D", dot: "#52BE80", shadow: "rgba(82, 190, 128, 0.25)" },
+  purple: { label: "Purple", bg: "#EDE9FE", bgSoft: "#EAE3F2", border: "#AF7AC5", text: "#5B2C6F", dot: "#AF7AC5", shadow: "rgba(175, 122, 197, 0.25)" },
+  slate: { label: "Slate", bg: "#F1F5F9", bgSoft: "#EDEBE9", border: "#94A3B8", text: "#1E293B", dot: "#94A3B8", shadow: "rgba(148, 163, 184, 0.25)" },
 };
 
 const NOTES_KEY = "oryxos_sticky_notes";
@@ -72,7 +83,6 @@ function saveNotes(notes: StickyNoteData[]) {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
-    // Notify other components (sticky-notes-module, right-sidebar) that notes changed
     window.dispatchEvent(new CustomEvent("oryxos:sticky-notes-changed"));
   } catch {
     /* quota */
@@ -96,18 +106,17 @@ function timeAgo(ts: number): string {
 // Renders pinned, non-docked sticky notes as floating draggable
 // cards via portal to document.body. This component lives at the
 // dashboard-shell level so it PERSISTS across module switches.
+// Each note remembers its position + minimized/maximized state.
 export function StickyNotesFloatingLayer() {
   const [mounted, setMounted] = useState(false);
   const [notes, setNotes] = useState<StickyNoteData[]>([]);
   const { dockedNoteIds } = useAppStore();
 
-  // Load notes from localStorage on mount + listen for changes
   useEffect(() => {
     setMounted(true);
     setNotes(loadNotes());
 
     const syncNotes = () => setNotes(loadNotes());
-    // Listen for changes from the sticky-notes-module or right-sidebar
     window.addEventListener("oryxos:sticky-notes-changed", syncNotes);
     window.addEventListener("storage", syncNotes);
     return () => {
@@ -116,7 +125,6 @@ export function StickyNotesFloatingLayer() {
     };
   }, []);
 
-  // Update which notes to show when dockedNoteIds changes
   const visibleNotes = notes.filter(
     (n) => n.pinned && !dockedNoteIds.includes(n.id),
   );
@@ -143,6 +151,16 @@ export function StickyNotesFloatingLayer() {
     });
   }, []);
 
+  const handleToggleMinimized = useCallback((id: string, minimized: boolean) => {
+    setNotes((prev) => {
+      const updated = prev.map((n) =>
+        n.id === id ? { ...n, minimized, updatedAt: Date.now() } : n,
+      );
+      saveNotes(updated);
+      return updated;
+    });
+  }, []);
+
   const handleToggleDock = useCallback((id: string) => {
     const { dockedNoteIds, setDockedNoteIds } = useAppStore.getState();
     if (dockedNoteIds.includes(id)) {
@@ -150,6 +168,15 @@ export function StickyNotesFloatingLayer() {
     } else {
       setDockedNoteIds([...dockedNoteIds, id]);
     }
+  }, []);
+
+  const handleDelete = useCallback((id: string) => {
+    setNotes((prev) => {
+      const updated = prev.filter((n) => n.id !== id);
+      saveNotes(updated);
+      toast.success("Note deleted");
+      return updated;
+    });
   }, []);
 
   if (!mounted) return null;
@@ -162,7 +189,9 @@ export function StickyNotesFloatingLayer() {
           note={note}
           onUpdate={handleUpdate}
           onTogglePin={handleTogglePin}
+          onToggleMinimized={handleToggleMinimized}
           onToggleDock={handleToggleDock}
+          onDelete={handleDelete}
         />
       ))}
     </AnimatePresence>,
@@ -175,39 +204,44 @@ function FloatingNoteCard({
   note,
   onUpdate,
   onTogglePin,
+  onToggleMinimized,
   onToggleDock,
+  onDelete,
 }: {
   note: StickyNoteData;
   onUpdate: (id: string, patch: Partial<StickyNoteData>) => void;
   onTogglePin: (id: string) => void;
+  onToggleMinimized: (id: string, minimized: boolean) => void;
   onToggleDock: (id: string) => void;
+  onDelete: (id: string) => void;
 }) {
   const preset = COLOR_PRESETS[note.color];
-  const [minimized, setMinimized] = useState(note.minimized);
   const [pos, setPos] = useState({ x: note.x, y: note.y });
+  const [copied, setCopied] = useState(false);
   const posRef = useRef({ x: note.x, y: note.y });
   const elRef = useRef<HTMLDivElement | null>(null);
+  const wasDraggingRef = useRef(false);
   const dragState = useRef<{
     startX: number;
     startY: number;
     origX: number;
     origY: number;
     raf: number | null;
+    moved: boolean;
   } | null>(null);
 
-  // Smooth drag: directly manipulate DOM via ref during drag,
-  // commit to state only on mouseup. Uses requestAnimationFrame
-  // to coalesce position updates for buttery-smooth movement.
+  // Smooth drag: rAF + direct DOM manipulation, commits on mouseup.
+  // Uses ACTUAL element dimensions for bounds so note can go anywhere.
   const handleHeaderMouseDown = (e: React.MouseEvent) => {
-    if (minimized) return;
     e.preventDefault();
-
+    wasDraggingRef.current = false;
     dragState.current = {
       startX: e.clientX,
       startY: e.clientY,
       origX: posRef.current.x,
       origY: posRef.current.y,
       raf: null,
+      moved: false,
     };
 
     const onMove = (ev: MouseEvent) => {
@@ -215,16 +249,19 @@ function FloatingNoteCard({
       const ds = dragState.current;
       const dx = ev.clientX - ds.startX;
       const dy = ev.clientY - ds.startY;
-      const newX = Math.max(
-        0,
-        Math.min(window.innerWidth - 250, ds.origX + dx),
-      );
-      const newY = Math.max(
-        0,
-        Math.min(window.innerHeight - 60, ds.origY + dy),
-      );
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+        ds.moved = true;
+        wasDraggingRef.current = true;
+      }
 
-      // Coalesce via rAF — update DOM directly, no React re-render
+      // Actual element dimensions for correct bounds
+      const elW = elRef.current?.offsetWidth || (note.minimized ? 36 : note.width || 240);
+      const elH = elRef.current?.offsetHeight || (note.minimized ? 36 : 200);
+      const maxX = Math.max(0, window.innerWidth - elW);
+      const maxY = Math.max(0, window.innerHeight - elH);
+      const newX = Math.max(0, Math.min(maxX, ds.origX + dx));
+      const newY = Math.max(0, Math.min(maxY, ds.origY + dy));
+
       if (ds.raf) cancelAnimationFrame(ds.raf);
       ds.raf = requestAnimationFrame(() => {
         posRef.current = { x: newX, y: newY };
@@ -240,10 +277,8 @@ function FloatingNoteCard({
       if (dockZone) {
         const rect = dockZone.getBoundingClientRect();
         const hovering =
-          ev.clientX >= rect.left &&
-          ev.clientX <= rect.right &&
-          ev.clientY >= rect.top &&
-          ev.clientY <= rect.bottom;
+          ev.clientX >= rect.left && ev.clientX <= rect.right &&
+          ev.clientY >= rect.top && ev.clientY <= rect.bottom;
         if (hovering) {
           dockZone.setAttribute("data-dock-hover", "true");
           dockTarget?.setAttribute("data-dock-hover", "true");
@@ -257,16 +292,13 @@ function FloatingNoteCard({
     const onUp = (ev: MouseEvent) => {
       if (dragState.current?.raf) cancelAnimationFrame(dragState.current.raf);
 
-      // Check dock zone drop
       const dockZone = document.getElementById("right-sidebar-dock-zone");
       const dockTarget = document.getElementById("right-sidebar-dock-target");
       if (dockZone) {
         const rect = dockZone.getBoundingClientRect();
         if (
-          ev.clientX >= rect.left &&
-          ev.clientX <= rect.right &&
-          ev.clientY >= rect.top &&
-          ev.clientY <= rect.bottom
+          ev.clientX >= rect.left && ev.clientX <= rect.right &&
+          ev.clientY >= rect.top && ev.clientY <= rect.bottom
         ) {
           onToggleDock(note.id);
           toast.success("Note docked to sidebar");
@@ -275,7 +307,7 @@ function FloatingNoteCard({
         dockTarget?.removeAttribute("data-dock-hover");
       }
 
-      // Commit position to state (persists to localStorage + re-renders)
+      // Commit position to state + persist to localStorage
       setPos(posRef.current);
       onUpdate(note.id, { x: posRef.current.x, y: posRef.current.y });
       dragState.current = null;
@@ -287,31 +319,60 @@ function FloatingNoteCard({
     window.addEventListener("mouseup", onUp);
   };
 
-  if (minimized) {
+  // Click vs drag detection for minimized icon
+  const handleMinimizedClick = () => {
+    if (wasDraggingRef.current) {
+      wasDraggingRef.current = false;
+      return; // was a drag, don't expand
+    }
+    onToggleMinimized(note.id, false);
+  };
+
+  // Copy content to clipboard
+  const handleCopy = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(note.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+      toast.success("Note content copied");
+    } catch {
+      toast.error("Failed to copy");
+    }
+  };
+
+  // ─── Minimized view: compact floating icon ───
+  if (note.minimized) {
     return createPortal(
       <TooltipProvider delayDuration={200}>
         <Tooltip>
           <TooltipTrigger asChild>
-            <motion.button
-              type="button"
-              onClick={() => setMinimized(false)}
+            <motion.div
+              ref={elRef}
               initial={{ scale: 0.8, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.8, opacity: 0 }}
-              whileHover={{ scale: 1.1 }}
+              whileHover={{ scale: 1.08 }}
               whileTap={{ scale: 0.95 }}
-              className="fixed flex h-9 w-9 items-center justify-center rounded-full border-2 shadow-lg"
+              onClick={handleMinimizedClick}
+              onMouseDown={handleHeaderMouseDown}
+              className="fixed flex h-10 w-10 cursor-grab items-center justify-center rounded-[6px] border-2 shadow-lg active:cursor-grabbing"
               style={{
                 left: pos.x,
                 top: pos.y,
                 backgroundColor: preset.bg,
                 borderColor: preset.border,
+                boxShadow: `0 4px 12px ${preset.shadow}`,
                 zIndex: 9999,
               }}
               aria-label={`Restore ${note.title}`}
             >
               <StickyNote className="h-4 w-4" style={{ color: preset.text }} />
-            </motion.button>
+              <span
+                className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full border-2 border-white"
+                style={{ backgroundColor: preset.dot }}
+              />
+            </motion.div>
           </TooltipTrigger>
           <TooltipContent side="left">
             <div className="max-w-[200px]">
@@ -319,7 +380,7 @@ function FloatingNoteCard({
               <div className="mt-0.5 text-[10px] opacity-80">
                 {truncate(note.content, 80)}
               </div>
-              <div className="mt-1 text-[10px] opacity-60">Click to expand</div>
+              <div className="mt-1 text-[10px] opacity-60">Click to expand · drag to move</div>
             </div>
           </TooltipContent>
         </Tooltip>
@@ -328,6 +389,7 @@ function FloatingNoteCard({
     );
   }
 
+  // ─── Expanded view: full note card ───
   return createPortal(
     <motion.div
       ref={elRef}
@@ -335,23 +397,24 @@ function FloatingNoteCard({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9 }}
       transition={{ type: "spring", stiffness: 300, damping: 25 }}
-      className="fixed flex flex-col rounded-[4px] border shadow-xl"
+      className="fixed flex flex-col rounded-[6px] border shadow-xl"
       style={{
         left: pos.x,
         top: pos.y,
-        width: note.width,
+        width: note.width || 240,
         backgroundColor: preset.bg,
         borderColor: preset.border,
+        boxShadow: `0 8px 24px ${preset.shadow}`,
         zIndex: 9999,
       }}
     >
       {/* Header / drag handle */}
       <div
         onMouseDown={handleHeaderMouseDown}
-        className="flex cursor-move items-center justify-between border-b px-2 py-1.5"
+        className="flex cursor-grab items-center justify-between border-b px-2.5 py-1.5 active:cursor-grabbing"
         style={{ borderColor: preset.border, backgroundColor: preset.bgSoft }}
       >
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1.5">
           <Move className="h-3 w-3 shrink-0" style={{ color: preset.text }} />
           <span
             className="truncate text-xs font-bold"
@@ -362,31 +425,49 @@ function FloatingNoteCard({
         </div>
         <div className="flex items-center gap-0.5">
           <button
-            onClick={() => {
-              setMinimized(true);
-              onUpdate(note.id, { minimized: true });
-            }}
-            className="rounded-[3px] p-0.5 hover:bg-black/10"
+            onClick={(e) => { e.stopPropagation(); handleCopy(e); }}
+            className="rounded-[3px] p-0.5 transition-colors hover:bg-black/10"
+            style={{ color: preset.text }}
+            aria-label="Copy content"
+            title="Copy content"
+          >
+            {copied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onToggleMinimized(note.id, true); }}
+            className="rounded-[3px] p-0.5 transition-colors hover:bg-black/10"
             style={{ color: preset.text }}
             aria-label="Minimize"
+            title="Minimize"
           >
             <Minus className="h-3 w-3" />
           </button>
           <button
-            onClick={() => onTogglePin(note.id)}
-            className="rounded-[3px] p-0.5 hover:bg-black/10"
+            onClick={(e) => { e.stopPropagation(); onTogglePin(note.id); }}
+            className="rounded-[3px] p-0.5 transition-colors hover:bg-black/10"
             style={{ color: preset.text }}
             aria-label="Unpin"
+            title="Unpin"
           >
             <Pin className="h-3 w-3 fill-current" />
           </button>
           <button
-            onClick={() => onToggleDock(note.id)}
-            className="rounded-[3px] p-0.5 hover:bg-black/10"
+            onClick={(e) => { e.stopPropagation(); onToggleDock(note.id); }}
+            className="rounded-[3px] p-0.5 transition-colors hover:bg-black/10"
             style={{ color: preset.text }}
-            aria-label="Dock"
+            aria-label="Dock to sidebar"
+            title="Dock to sidebar"
           >
             <Maximize2 className="h-3 w-3" />
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onDelete(note.id); }}
+            className="rounded-[3px] p-0.5 transition-colors hover:bg-red-500/20"
+            style={{ color: preset.text }}
+            aria-label="Delete"
+            title="Delete"
+          >
+            <Trash2 className="h-3 w-3" />
           </button>
         </div>
       </div>
@@ -396,25 +477,28 @@ function FloatingNoteCard({
         value={note.content}
         onChange={(e) => onUpdate(note.id, { content: e.target.value })}
         placeholder="Type your note…"
-        className="resize-none bg-transparent px-2 py-1.5 text-xs leading-relaxed outline-none"
+        className="resize-none bg-transparent px-2.5 py-2 text-xs leading-relaxed outline-none"
         style={{ color: preset.text, height: 120 }}
       />
 
       {/* Footer */}
       <div
-        className="flex items-center justify-between border-t px-2 py-1"
+        className="flex items-center justify-between border-t px-2.5 py-1"
         style={{ borderColor: preset.border }}
       >
-        <span
-          className="h-3 w-3 rounded-full border"
-          style={{
-            backgroundColor: preset.dot,
-            borderColor: preset.border,
-          }}
-        />
-        <span className="text-[9px]" style={{ color: preset.text }}>
-          {timeAgo(note.updatedAt)}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span
+            className="h-2.5 w-2.5 rounded-full border"
+            style={{ backgroundColor: preset.dot, borderColor: preset.border }}
+          />
+          <span className="text-[9px] font-medium uppercase tracking-wide" style={{ color: preset.text }}>
+            {preset.label}
+          </span>
+        </div>
+        <div className="flex items-center gap-1 text-[9px]" style={{ color: preset.text }}>
+          <Clock className="h-2.5 w-2.5" />
+          <span>{timeAgo(note.updatedAt)}</span>
+        </div>
       </div>
     </motion.div>,
     document.body,
