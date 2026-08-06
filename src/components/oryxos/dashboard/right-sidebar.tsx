@@ -132,32 +132,10 @@ export function RightSidebar() {
         {/* ─── Spacer: pushes ALL icons to the bottom ─── */}
         <div className="flex-1" />
 
-        {/* ─── BOTTOM: All dock icons (system + dockable) ─── */}
-        {/* All icons start from the bottom per user request:
-            notifications bell, messages, QuickDrop, sticky notes */}
+        {/* ─── BOTTOM: All dock icons, ordered top→bottom as:
+            sticky notes → QuickDrop → messages → system notification ─── */}
         <div className="flex flex-col items-center gap-1.5">
-          {/* System notifications bell */}
-          <NotificationsBell onOpen={() => setNotifOpen(true)} />
-
-          <div className="h-px w-5 bg-[#EDEBE9]" />
-
-          {/* Messaging (MiniChatSystem) */}
-          <MiniChatSystem />
-
-          {/* Divider between system and dockable-tools zones */}
-          <div className="mt-1.5 h-px w-5 bg-[#EDEBE9]" />
-
-          {/* Docked QuickDrop icon */}
-          <DockedQuickDrop
-            docked={quickDropDocked}
-            onUndock={() => {
-              setQuickDropDocked(false);
-              toast.success("QuickDrop undocked");
-            }}
-            onOpen={() => setModule("quickdrop")}
-          />
-
-          {/* Docked sticky note icons — scrollable if too many */}
+          {/* Docked sticky note icons (top of the bottom stack) */}
           {dockedStickies.length > 0 && (
             <div className="flex max-h-[240px] flex-col items-center gap-1.5 overflow-y-auto scrollbar-thin">
               {dockedStickies.map((n) => (
@@ -173,6 +151,28 @@ export function RightSidebar() {
               ))}
             </div>
           )}
+
+          {/* Docked QuickDrop icon */}
+          <DockedQuickDrop
+            docked={quickDropDocked}
+            onUndock={() => {
+              setQuickDropDocked(false);
+              toast.success("QuickDrop undocked");
+            }}
+            onOpen={() => setModule("quickdrop")}
+          />
+
+          {/* Divider between dockable tools and messaging */}
+          <div className="mt-1.5 h-px w-5 bg-[#EDEBE9]" />
+
+          {/* Messaging (MiniChatSystem) */}
+          <MiniChatSystem />
+
+          {/* Divider between messaging and notifications */}
+          <div className="h-px w-5 bg-[#EDEBE9]" />
+
+          {/* System notifications bell (bottom, just above status dot) */}
+          <NotificationsBell onOpen={() => setNotifOpen(true)} />
 
           {/* Status dot at the very bottom */}
           <div className="mt-1">
