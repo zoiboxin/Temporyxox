@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSessionFromCookie } from "@/lib/auth";
+import { db } from "@/lib/db";
 import {
   buildSystemPrompt,
   executeTool,
@@ -13,6 +14,25 @@ export async function POST(req: Request) {
   const { user } = await getSessionFromCookie();
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  // ── Check if AI is enabled via cpanel config ───────────────
+  let aiEnabled = true;
+  try {
+    const setting = await db.cPanelSetting.findUnique({
+      where: { settingKey: "ai_config" },
+    });
+    if (setting?.settingValue) {
+      const config = JSON.parse(setting.settingValue);
+      aiEnabled = config.enabled !== false;
+    }
+  } catch { /* non-fatal — default to enabled */ }
+
+  if (!aiEnabled) {
+    return NextResponse.json({
+      content: "AI Assistant is currently disabled by your administrator. Please contact your workspace admin to enable it.",
+      disabled: true,
+    });
   }
 
   let body: any;
@@ -54,21 +74,53 @@ export async function POST(req: Request) {
   const systemPrompt = await buildSystemPrompt(aiUser);
 
   try {
-    const ZAIModule: any = await import("z-ai-web-dev-sdk");
-    const ZAI = ZAIModule.default || ZAIModule;
-    const zai = await ZAI.create();
+    // ── Try the AI microservice first (port 3021) ─────────────
+    let content: string | null = null;
+    let model: string | null = null;
+    let usage: any = null;
 
-    // First call — let the AI respond (may include a tool call)
-    const completion = await zai.chat.completions.create({
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...safeMessages,
-      ],
-    });
+    try {
+      const microserviceRes = await fetch("http://localhost:3021/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...safeMessages,
+          ],
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
 
-    let content =
-      completion?.choices?.[0]?.message?.content ||
-      "I couldn't generate a response. Please try rephrasing your question.";
+      if (microserviceRes.ok) {
+        const data = await microserviceRes.json();
+        content = data.content;
+        model = data.model;
+        usage = data.usage;
+      }
+    } catch {
+      // Microservice not running — fall back to direct SDK call
+    }
+
+    // ── Fallback: direct SDK call (if microservice unavailable) ──
+    if (!content) {
+      const ZAIModule: any = await import("z-ai-web-dev-sdk");
+      const ZAI = ZAIModule.default || ZAIModule;
+      const zai = await ZAI.create();
+
+      const completion = await zai.chat.completions.create({
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...safeMessages,
+        ],
+      });
+
+      content =
+        completion?.choices?.[0]?.message?.content ||
+        "I couldn't generate a response. Please try rephrasing your question.";
+      model = completion?.model || "glm-4";
+      usage = completion?.usage || null;
+    }
 
     // Check if the AI emitted a tool call
     const toolCall = parseToolCall(content);
@@ -85,6 +137,10 @@ export async function POST(req: Request) {
         const cleanContent = content.replace(/```tool\s*\n[\s\S]*?\n```/, "").trim();
 
         // Second call — let the AI use the tool data to answer
+        const ZAIModule: any = await import("z-ai-web-dev-sdk");
+        const ZAI = ZAIModule.default || ZAIModule;
+        const zai = await ZAI.create();
+
         const followUpCompletion = await zai.chat.completions.create({
           messages: [
             { role: "system", content: systemPrompt },
@@ -101,25 +157,24 @@ export async function POST(req: Request) {
           followUpCompletion?.choices?.[0]?.message?.content ||
           `Based on the data: ${JSON.stringify(toolResult.data, null, 2)}`;
       } else {
-        // Tool failed — tell the user
         content = `I tried to look that up but encountered an issue: ${toolResult.error}. Please try rephrasing your question or open the relevant module directly.`;
       }
     }
 
     return NextResponse.json({
       content,
-      model: completion?.model || "glm-4",
-      usage: completion?.usage || null,
+      model: model || "glm-4",
+      usage,
       toolUsed: toolCall?.tool || null,
     });
   } catch (err: any) {
-    console.error("[ai/chat] SDK error:", err?.message || err);
+    console.error("[ai/chat] error:", err?.message || err);
     return NextResponse.json({
       content:
         "I'm having trouble connecting to the AI service right now. Here are a few things you can try:\n\n" +
-        "- **Summarize my tasks**: open the Projects module and review tasks assigned to you\n" +
-        "- **Analyze sales pipeline**: open CRM → Deals to see open opportunities by stage\n" +
-        "- **Who's on leave today?**: open HR → Employees and filter by status = on-leave\n\n" +
+        "- **Summarize my tasks**: open the Projects module\n" +
+        "- **Analyze sales pipeline**: open CRM → Deals\n" +
+        "- **Who's on leave?**: open HR → Employees\n\n" +
         "If the issue persists, please contact your workspace admin.",
       fallback: true,
       error: err?.message || "unknown",

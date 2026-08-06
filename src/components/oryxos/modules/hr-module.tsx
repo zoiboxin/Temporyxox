@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
+import { useAppStore, type HRMSubTab } from "@/stores/app-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -71,6 +72,9 @@ import {
   Check,
   X,
   ArrowUpRight,
+  FileText,
+  BarChart3,
+  Settings as SettingsIcon,
 } from "lucide-react";
 
 const HR_ACCENT = "#107C10";
@@ -159,7 +163,11 @@ function formatTime(d?: string | Date | null) {
 
 // ============ Main Module ============
 export function HrModule() {
-  const [tab, setTab] = useState("employees");
+  // Use hrmSubTab from the global store (synced with sidebar submenu)
+  const hrmSubTab = useAppStore((s) => s.hrmSubTab);
+  const setHRMSubTab = useAppStore((s) => s.setHRMSubTab);
+  const tab = hrmSubTab === "dashboard" ? "employees" : hrmSubTab; // map dashboard→employees for the tabs
+
   const [addOpen, setAddOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [deptFilter, setDeptFilter] = useState("all");
@@ -274,7 +282,7 @@ export function HrModule() {
         </div>
       </div>
 
-      {/* Stats */}
+      {/* Stats — show on dashboard + always above tabs */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {stats.map((s) => (
           <Card key={s.label} className="rounded-[4px]">
@@ -305,7 +313,7 @@ export function HrModule() {
       </div>
 
       {/* Tabs */}
-      <Tabs value={tab} onValueChange={setTab} className="mt-6">
+      <Tabs value={tab} onValueChange={(v) => setHRMSubTab(v as HRMSubTab)} className="mt-6">
         <div className="overflow-x-auto scrollbar-thin">
           <TabsList className="w-fit rounded-[4px]">
             <TabsTrigger value="employees" className="rounded-[4px]">
@@ -369,6 +377,143 @@ export function HrModule() {
           <PayrollTab payroll={payroll} totals={payrollData?.totals} />
         </TabsContent>
       </Tabs>
+
+      {/* ─── Sub-tab views (recruitment, amenities, loans, etc.) ─── */}
+      {/* These render when a sidebar submenu item is selected that
+          doesn't map to a primary tab above */}
+
+      {/* Recruitment */}
+      {(hrmSubTab === "recruitment-vacancies" || hrmSubTab === "recruitment-candidates" ||
+        hrmSubTab === "recruitment-interviews" || hrmSubTab === "recruitment-offers") && (
+        <Card className="mt-6 rounded-[4px]">
+          <CardHeader>
+            <CardTitle className="text-base">
+              {hrmSubTab === "recruitment-vacancies" && "Recruitment — Vacancies"}
+              {hrmSubTab === "recruitment-candidates" && "Recruitment — Candidates"}
+              {hrmSubTab === "recruitment-interviews" && "Recruitment — Interviews"}
+              {hrmSubTab === "recruitment-offers" && "Recruitment — Offers"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center py-12 text-center">
+              <UserPlus className="mb-3 h-10 w-10 text-muted-foreground/30" />
+              <p className="text-sm font-medium">Recruitment module</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Manage job vacancies, track candidates, schedule interviews, and issue offer letters.
+              </p>
+              <Button className="mt-4 rounded-[4px]" variant="outline" size="sm"
+                onClick={() => toast.info("Recruitment features coming soon")}>
+                Get Started
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Loans */}
+      {hrmSubTab === "loans" && (
+        <Card className="mt-6 rounded-[4px]">
+          <CardHeader><CardTitle className="text-base">Employee Loans</CardTitle></CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center py-12 text-center">
+              <Wallet className="mb-3 h-10 w-10 text-muted-foreground/30" />
+              <p className="text-sm font-medium">Loan Management</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Track employee loans, installment schedules, and repayment status.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Reminders */}
+      {hrmSubTab === "reminders" && (
+        <Card className="mt-6 rounded-[4px]">
+          <CardHeader><CardTitle className="text-base">HR Reminders</CardTitle></CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center py-12 text-center">
+              <Clock className="mb-3 h-10 w-10 text-muted-foreground/30" />
+              <p className="text-sm font-medium">Reminders & Alerts</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Document expiry, probation end dates, contract renewals, and birthday reminders.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Employee Amenities */}
+      {hrmSubTab?.startsWith("amenities-") && (
+        <Card className="mt-6 rounded-[4px]">
+          <CardHeader>
+            <CardTitle className="text-base">
+              Employee Amenities — {hrmSubTab.replace("amenities-", "").replace(/-/g, " ").replace(/\b\w/g, (c: string) => c.toUpperCase())}
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center py-12 text-center">
+              <Briefcase className="mb-3 h-10 w-10 text-muted-foreground/30" />
+              <p className="text-sm font-medium">Amenities Management</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Manage SIM cards, vehicles, accommodation, fuel cards, mobile devices, and other employee amenities.
+                Track assignments, requests, approvals, returns, incidents, and vendor relationships.
+              </p>
+              <Button className="mt-4 rounded-[4px]" variant="outline" size="sm"
+                onClick={() => toast.info("Amenities features coming soon")}>
+                Configure Amenities
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Documents */}
+      {hrmSubTab === "documents" && (
+        <Card className="mt-6 rounded-[4px]">
+          <CardHeader><CardTitle className="text-base">HR Documents</CardTitle></CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center py-12 text-center">
+              <FileText className="mb-3 h-10 w-10 text-muted-foreground/30" />
+              <p className="text-sm font-medium">Document Management</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Employment contracts, offer letters, ID copies, certificates, and policy acknowledgments.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Reports */}
+      {hrmSubTab === "reports" && (
+        <Card className="mt-6 rounded-[4px]">
+          <CardHeader><CardTitle className="text-base">HR Reports</CardTitle></CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center py-12 text-center">
+              <BarChart3 className="mb-3 h-10 w-10 text-muted-foreground/30" />
+              <p className="text-sm font-medium">Reports & Analytics</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Headcount trends, turnover rates, attendance summaries, payroll reports, and diversity metrics.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Settings */}
+      {hrmSubTab === "settings" && (
+        <Card className="mt-6 rounded-[4px]">
+          <CardHeader><CardTitle className="text-base">HR Settings</CardTitle></CardHeader>
+          <CardContent>
+            <div className="flex flex-col items-center py-12 text-center">
+              <SettingsIcon className="mb-3 h-10 w-10 text-muted-foreground/30" />
+              <p className="text-sm font-medium">HR Configuration</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Configure leave types, payroll periods, attendance rules, departments, and HR policies.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <AddEmployeeDialog open={addOpen} onOpenChange={setAddOpen} departments={departments} />
     </div>
