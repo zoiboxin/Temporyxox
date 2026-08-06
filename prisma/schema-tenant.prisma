@@ -1,0 +1,674 @@
+// ═══════════════════════════════════════════════════════════════
+// OryxOS Tenant Database Schema (PostgreSQL)
+// ═══════════════════════════════════════════════════════════════
+// The tenant database stores ALL business data across all tenants:
+//   - HR: Employees, Departments, Attendance, Leave, Payroll
+//   - CRM: Customers, Leads, Deals, Activities
+//   - Projects: Projects, Tasks, Milestones
+//   - Finance: Invoices, Expenses, Transactions
+//   - Inventory: Products, Suppliers, Orders
+//   - Collaboration: Channels, Messages
+//   - Knowledge: Articles, Goals, Polls, Workflows
+//   - Calendar: Events
+//   - Notifications, Audit Logs, Activity Feed
+//
+// Multi-tenant isolation strategy:
+//   - Every table has a `tenantId` column (NOT NULL)
+//   - Row-Level Security (RLS) policies enforce tenant isolation at
+//     the DB level (see migrations)
+//   - All queries via Prisma include `where: { tenantId }`
+//
+// Architecture: Shared database, shared schema with tenant discriminator.
+// This is the AWS-recommended starting point for SaaS — simple to
+// manage, easy to query cross-tenant (for platform analytics), and
+// can evolve to schema-per-tenant or DB-per-tenant later if needed.
+// ═══════════════════════════════════════════════════════════════
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/tenant-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("TENANT_DATABASE_URL")
+}
+
+// ============================================================
+// HR — Human Resources
+// ============================================================
+
+model Department {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?
+  parentId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  employees   Employee[]
+
+  @@index([tenantId])
+  @@index([parentId])
+}
+
+model Employee {
+  id            String   @id @default(cuid())
+  tenantId      String
+  employeeId    String?
+  firstName     String
+  lastName      String
+  email         String
+  phone         String?
+  department    String?
+  jobTitle      String?
+  status        String   @default("active") // active | on-leave | terminated
+  hireDate      DateTime?
+  salary        Decimal? @db.Decimal(10, 2)
+  address       String?
+  avatarUrl     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  attendance    Attendance[]
+  leaveRequests LeaveRequest[]
+  payrolls      Payroll[]
+
+  @@index([tenantId])
+  @@index([email])
+  @@index([department])
+}
+
+model Attendance {
+  id          String   @id @default(cuid())
+  tenantId    String
+  employeeId  String
+  date        DateTime
+  checkIn     DateTime?
+  checkOut    DateTime?
+  status      String   @default("present") // present | absent | late | half-day
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@index([date])
+}
+
+model LeaveRequest {
+  id          String   @id @default(cuid())
+  tenantId    String
+  employeeId  String
+  type        String   // annual | sick | personal | unpaid
+  startDate   DateTime
+  endDate     DateTime
+  status      String   @default("pending") // pending | approved | rejected
+  reason      String?
+  approvedBy  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@index([status])
+}
+
+model Payroll {
+  id          String   @id @default(cuid())
+  tenantId    String
+  employeeId  String
+  period      String   // 2024-01 | 2024-02
+  grossAmount Decimal  @db.Decimal(10, 2)
+  deductions  Decimal  @db.Decimal(10, 2) @default(0)
+  netAmount   Decimal  @db.Decimal(10, 2)
+  status      String   @default("draft") // draft | processed | paid
+  paidAt      DateTime?
+  createdAt   DateTime @default(now())
+
+  employee    Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([employeeId])
+  @@index([period])
+}
+
+// ============================================================
+// CRM — Customer Relationship Management
+// ============================================================
+
+model Customer {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  email       String?
+  phone       String?
+  company     String?
+  address     String?
+  status      String   @default("active") // active | inactive | lead
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  deals       Deal[]
+  activities  Activity[]
+
+  @@index([tenantId])
+  @@index([email])
+}
+
+model Lead {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  email       String?
+  phone       String?
+  company     String?
+  source      String?
+  status      String   @default("new") // new | contacted | qualified | converted | lost
+  value       Decimal? @db.Decimal(10, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model Deal {
+  id              String    @id @default(cuid())
+  tenantId        String
+  title           String
+  value           Decimal   @db.Decimal(10, 2)
+  status          String    @default("open") // open | won | lost
+  expectedCloseDate DateTime?
+  customerId      String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  customer        Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([customerId])
+}
+
+model Activity {
+  id          String   @id @default(cuid())
+  tenantId    String
+  type        String   // call | email | meeting | note | task
+  title       String
+  description String?
+  customerId  String?
+  dealId      String?
+  userId      String?
+  scheduledAt DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  customer    Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([tenantId])
+  @@index([customerId])
+  @@index([type])
+}
+
+// ============================================================
+// PROJECTS — Project Management
+// ============================================================
+
+model Project {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?
+  status      String   @default("active") // active | completed | on-hold | cancelled
+  progress    Int      @default(0)
+  startDate   DateTime?
+  endDate     DateTime?
+  budget      Decimal? @db.Decimal(10, 2)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tasks       Task[]
+  milestones  Milestone[]
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  description String?
+  status      String   @default("todo") // todo | in-progress | review | done
+  priority    String   @default("medium") // low | medium | high | urgent
+  assigneeId  String?
+  projectId   String
+  dueDate     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([projectId])
+  @@index([status])
+  @@index([assigneeId])
+}
+
+model Milestone {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  description String?
+  projectId   String
+  dueDate     DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([projectId])
+}
+
+// ============================================================
+// FINANCE — Invoices, Expenses, Transactions
+// ============================================================
+
+model Invoice {
+  id           String   @id @default(cuid())
+  tenantId     String
+  invoiceNumber String  @unique
+  customerId   String?
+  customerName String?
+  status       String   @default("draft") // draft | sent | paid | overdue | cancelled
+  subtotal     Decimal  @db.Decimal(10, 2)
+  taxRate      Decimal  @db.Decimal(5, 2) @default(0)
+  taxAmount    Decimal  @db.Decimal(10, 2) @default(0)
+  total        Decimal  @db.Decimal(10, 2)
+  paidAmount   Decimal  @db.Decimal(10, 2) @default(0)
+  issueDate    DateTime @default(now())
+  dueDate      DateTime?
+  paidAt       DateTime?
+  notes        String?
+  itemsJson    String?  // JSON array of line items
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([invoiceNumber])
+}
+
+model Expense {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  amount      Decimal  @db.Decimal(10, 2)
+  category    String?
+  status      String   @default("pending") // pending | approved | rejected | paid
+  date        DateTime @default(now())
+  submittedBy String?
+  approvedBy  String?
+  receiptUrl  String?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([category])
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  tenantId    String
+  type        String   // income | expense
+  amount      Decimal  @db.Decimal(10, 2)
+  category    String?
+  description String?
+  date        DateTime @default(now())
+  accountId   String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([type])
+  @@index([date])
+}
+
+// ============================================================
+// INVENTORY — Products, Suppliers, Orders
+// ============================================================
+
+model Product {
+  id            String   @id @default(cuid())
+  tenantId      String
+  name          String
+  sku           String?
+  barcode       String?
+  category      String?
+  description   String?
+  price         Decimal  @db.Decimal(10, 2) @default(0)
+  cost          Decimal  @db.Decimal(10, 2) @default(0)
+  stock         Int      @default(0)
+  reorderLevel  Int      @default(10)
+  unit          String?
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  orderItems    OrderItem[]
+
+  @@index([tenantId])
+  @@index([sku])
+  @@index([category])
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  email       String?
+  phone       String?
+  address     String?
+  contactPerson String?
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orders      Order[]
+
+  @@index([tenantId])
+}
+
+model Order {
+  id          String   @id @default(cuid())
+  tenantId    String
+  orderNumber String?
+  supplierId  String?
+  status      String   @default("pending") // pending | confirmed | shipped | received | cancelled
+  total       Decimal  @db.Decimal(10, 2) @default(0)
+  orderDate   DateTime @default(now())
+  expectedDate DateTime?
+  receivedDate DateTime?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  supplier    Supplier?  @relation(fields: [supplierId], references: [id])
+  items       OrderItem[]
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([supplierId])
+}
+
+model OrderItem {
+  id          String   @id @default(cuid())
+  tenantId    String
+  orderId     String
+  productId   String
+  quantity    Int      @default(1)
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  totalPrice  Decimal  @db.Decimal(10, 2)
+  createdAt   DateTime @default(now())
+
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product  @relation(fields: [productId], references: [id])
+
+  @@index([tenantId])
+  @@index([orderId])
+  @@index([productId])
+}
+
+// ============================================================
+// COLLABORATION — Channels, Messages
+// ============================================================
+
+model Channel {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  type        String   @default("public") // public | private | direct
+  description String?
+  createdBy   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  messages    Message[]
+
+  @@index([tenantId])
+}
+
+model Message {
+  id          String   @id @default(cuid())
+  tenantId    String
+  channelId   String
+  userId      String?
+  userName    String?
+  content     String
+  type        String   @default("text") // text | file | image | system
+  attachmentsJson String?
+  createdAt   DateTime @default(now())
+
+  channel     Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([channelId])
+  @@index([userId])
+}
+
+// ============================================================
+// CALENDAR — Events
+// ============================================================
+
+model CalendarEvent {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  description String?
+  type        String   @default("meeting") // meeting | task | reminder | holiday
+  startDate   DateTime
+  endDate     DateTime?
+  allDay      Boolean  @default(false)
+  location    String?
+  organizerId String?
+  attendeesJson String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([startDate])
+}
+
+// ============================================================
+// KNOWLEDGE — Articles, Goals, Polls, Workflows
+// ============================================================
+
+model KnowledgeArticle {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  slug        String?
+  content     String
+  category    String?
+  tags        String?
+  authorId    String?
+  status      String   @default("published") // draft | published | archived
+  views       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([category])
+}
+
+model Goal {
+  id          String   @id @default(cuid())
+  tenantId    String
+  title       String
+  description String?
+  type        String   @default("objective") // objective | key-result
+  parentId    String?
+  progress    Int      @default(0)
+  status      String   @default("active") // active | completed | archived
+  owner       String?
+  startDate   DateTime?
+  endDate     DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+model Poll {
+  id          String   @id @default(cuid())
+  tenantId    String
+  question    String
+  description String?
+  status      String   @default("active") // active | closed
+  createdBy   String?
+  closesAt    DateTime?
+  createdAt   DateTime @default(now())
+
+  options     PollOption[]
+
+  @@index([tenantId])
+}
+
+model PollOption {
+  id          String   @id @default(cuid())
+  pollId      String
+  text        String
+  createdAt   DateTime @default(now())
+
+  poll        Poll     @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes       PollVote[]
+
+  @@index([pollId])
+}
+
+model PollVote {
+  id          String   @id @default(cuid())
+  pollOptionId String
+  userId      String?
+  createdAt   DateTime @default(now())
+
+  option      PollOption @relation(fields: [pollOptionId], references: [id], onDelete: Cascade)
+
+  @@index([pollOptionId])
+  @@index([userId])
+}
+
+model Workflow {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  description String?
+  trigger     String   // manual | scheduled | event
+  triggerConfig String?
+  actionsJson String?
+  status      String   @default("active") // active | paused | draft
+  lastRunAt   DateTime?
+  runCount    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
+// ============================================================
+// NOTIFICATIONS & ACTIVITY FEED
+// ============================================================
+
+model Notification {
+  id          String   @id @default(cuid())
+  tenantId    String
+  userId      String?
+  type        String   // task | message | mention | system | billing
+  title       String
+  body        String?
+  read        Boolean  @default(false)
+  actionUrl   String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([read])
+}
+
+model Activity {
+  id          String   @id @default(cuid())
+  tenantId    String
+  type        String   // create | update | delete | login | etc.
+  entity      String?  // employee | deal | project | etc.
+  entityId    String?
+  description String
+  userId      String?
+  userName    String?
+  metadata    String?  // JSON
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([entity, entityId])
+  @@index([userId])
+}
+
+// ============================================================
+// AUDIT LOG — Tenant-level
+// ============================================================
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  tenantId    String
+  action      String
+  entity      String?
+  entityId    String?
+  userId      String?
+  userName    String?
+  details     String?  // JSON
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([action])
+  @@index([entity, entityId])
+  @@index([userId])
+}
+
+// ============================================================
+// ASSETS — Asset tracking
+// ============================================================
+
+model Asset {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tag           String?
+  name          String
+  category      String?
+  serial        String?
+  manufacturer   String?
+  model          String?
+  assignedTo    String?
+  location      String?
+  status        String   @default("in-use") // in-use | in-storage | maintenance | retired
+  condition     String   @default("good") // new | good | fair | poor
+  purchaseDate  DateTime?
+  purchaseValue Decimal? @db.Decimal(10, 2)
+  currentValue  Decimal? @db.Decimal(10, 2)
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([status])
+  @@index([category])
+}

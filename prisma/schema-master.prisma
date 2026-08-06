@@ -1,0 +1,336 @@
+// ═══════════════════════════════════════════════════════════════
+// OryxOS Master Database Schema (PostgreSQL)
+// ═══════════════════════════════════════════════════════════════
+// The master database manages the PLATFORM level:
+//   - Admin users (cpanel_app operators)
+//   - Tenant registry (all tenant organizations)
+//   - Tenant users (users across all tenants)
+//   - Subscription plans
+//   - Module catalog (marketplace)
+//   - Tenant-module subscriptions (which tenant has which modules)
+//   - Platform settings
+//   - Billing & invoices (platform-level)
+//   - Audit logs (platform-level)
+//
+// Architecture: This DB is SEPARATE from the tenant business DB.
+// The tenant DB (schema-tenant.prisma) stores HR, CRM, Projects, etc.
+// ═══════════════════════════════════════════════════════════════
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/master-client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("MASTER_DATABASE_URL")
+}
+
+// ============================================================
+// ADMIN USERS — cpanel_app operators (platform staff)
+// ============================================================
+
+model AdminUser {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String
+  name          String
+  role          String    @default("admin") // superadmin | admin | support | billing
+  status        String    @default("active") // active | suspended | inactive
+  avatarUrl     String?
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  auditLogs     AdminAuditLog[]
+  sessions      AdminSession[]
+}
+
+model AdminSession {
+  id            String   @id @default(cuid())
+  adminId       String
+  token         String   @unique
+  userAgent     String?
+  ipAddress     String?
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  admin         AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([token])
+}
+
+// ============================================================
+// TENANTS — Organization accounts
+// ============================================================
+
+model Tenant {
+  id              String    @id @default(cuid())
+  name            String
+  slug            String    @unique
+  domain          String?   @unique
+  domainApproved  Boolean   @default(false)
+  planId          String?
+  status          String    @default("trial") // trial | active | suspended | cancelled
+  industry        String?
+  country         String?
+  timezone        String    @default("UTC")
+  seats           Int       @default(10)
+  settingsJson    String?
+  folderPath      String?
+  tenantFolder    String?
+  licenseKey      String?   @unique
+  licenseIssuedAt DateTime?
+  licenseExpiredAt DateTime?
+  trialEndsAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  plan            Plan?           @relation(fields: [planId], references: [id])
+  users           TenantUser[]
+  subscriptions   TenantModuleSubscription[]
+  invoices        PlatformInvoice[]
+  domainRequests  DomainRequest[]
+  auditLogs       TenantAuditLog[]
+
+  @@index([slug])
+  @@index([status])
+  @@index([planId])
+}
+
+// ============================================================
+// TENANT USERS — Users belonging to tenants
+// ============================================================
+
+model TenantUser {
+  id            String    @id @default(cuid())
+  tenantId      String
+  email         String    @unique
+  passwordHash  String
+  name          String
+  firstName     String?
+  lastName      String?
+  role          String    @default("member") // owner | admin | manager | member
+  jobTitle      String?
+  phone         String?
+  avatarUrl     String?
+  status        String    @default("active") // active | suspended | inactive
+  emailVerified Boolean   @default(false)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  sessions      UserSession[]
+
+  @@index([tenantId])
+  @@index([email])
+  @@index([role])
+}
+
+model UserSession {
+  id            String   @id @default(cuid())
+  userId        String
+  token         String   @unique
+  userAgent     String?
+  ipAddress     String?
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  user          TenantUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([token])
+}
+
+// ============================================================
+// PLANS — Subscription tiers
+// ============================================================
+
+model Plan {
+  id              String   @id @default(cuid())
+  name            String   @unique // Starter | Growth | Enterprise
+  description     String?
+  priceMonthly    Decimal  @db.Decimal(10, 2)
+  priceYearly     Decimal  @db.Decimal(10, 2)
+  currency        String   @default("USD")
+  maxSeats        Int      @default(10)
+  maxStorageGb    Int      @default(5)
+  featuresJson    String?  // JSON array of feature strings
+  isPopular       Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenants         Tenant[]
+}
+
+// ============================================================
+// MODULE CATALOG — Marketplace modules
+// ============================================================
+
+model ModuleCatalog {
+  id              String   @id @default(cuid())
+  name            String   @unique // CRM | HRM | Inventory | etc.
+  displayName     String
+  description     String?
+  icon            String?
+  color           String?
+  category        String   @default("productivity") // sales | people | operations | finance | productivity | intelligence | communication
+  routePath       String?
+  folderName      String?
+  author          String   @default("OryxOS Core")
+  version         String   @default("1.0.0")
+  price           Decimal  @db.Decimal(10, 2) @default(0)
+  pricePeriod     String   @default("per user/mo")
+  isPopular       Boolean  @default(false)
+  isStackApp      Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  isDefault       Boolean  @default(false) // included in all plans
+  featuresJson    String?  // JSON array of feature objects
+  shortDescription String?
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  subscriptions   TenantModuleSubscription[]
+
+  @@index([category])
+  @@index([isActive])
+}
+
+model TenantModuleSubscription {
+  id              String   @id @default(cuid())
+  tenantId        String
+  moduleId        String
+  status          String   @default("active") // active | suspended | cancelled
+  activatedAt     DateTime @default(now())
+  deactivatedAt   DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  module          ModuleCatalog  @relation(fields: [moduleId], references: [id])
+
+  @@unique([tenantId, moduleId])
+  @@index([tenantId])
+  @@index([moduleId])
+}
+
+// ============================================================
+// DOMAIN MANAGEMENT — Custom domain requests
+// ============================================================
+
+model DomainRequest {
+  id              String   @id @default(cuid())
+  tenantId        String
+  domain          String   @unique
+  status          String   @default("pending") // pending | approved | rejected
+  requestedAt     DateTime @default(now())
+  reviewedAt      DateTime?
+  reviewedBy      String?  // AdminUser id
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+// ============================================================
+// PLATFORM INVOICES — Billing
+// ============================================================
+
+model PlatformInvoice {
+  id              String   @id @default(cuid())
+  tenantId        String
+  invoiceNumber   String   @unique
+  amount          Decimal  @db.Decimal(10, 2)
+  currency        String   @default("USD")
+  status          String   @default("pending") // pending | paid | overdue | cancelled
+  dueDate         DateTime
+  paidAt          DateTime?
+  description     String?
+  itemsJson       String?  // JSON array of line items
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([status])
+}
+
+// ============================================================
+// PLATFORM SETTINGS — Key-value store for cpanel settings
+// ============================================================
+
+model PlatformSetting {
+  settingKey    String   @id
+  settingValue  String?
+  description   String?
+  category      String   @default("general")
+  updatedAt     DateTime @updatedAt
+  updatedBy     String?  // AdminUser id
+}
+
+// ============================================================
+// AUDIT LOGS — Platform-level
+// ============================================================
+
+model AdminAuditLog {
+  id          String   @id @default(cuid())
+  adminId     String?
+  action      String   // login | tenant_create | tenant_suspend | plan_change | etc.
+  entity      String?  // tenant | user | plan | module
+  entityId    String?
+  details     String?  // JSON
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  admin       AdminUser? @relation(fields: [adminId], references: [id])
+
+  @@index([adminId])
+  @@index([action])
+  @@index([entity, entityId])
+}
+
+model TenantAuditLog {
+  id          String   @id @default(cuid())
+  tenantId    String
+  action      String
+  entity      String?
+  entityId    String?
+  details     String?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([action])
+}
+
+// ============================================================
+// BRANDING — Platform & tenant branding
+// ============================================================
+
+model Branding {
+  id              String   @id @default(cuid())
+  tenantId        String?  @unique // null = platform default
+  appName         String   @default("OryxOS")
+  logoUrl         String?
+  faviconUrl      String?
+  primaryColor    String   @default("#0078D4")
+  accentColor     String   @default("#6366f1")
+  sidebarColor    String?
+  headerColor     String?
+  customCss       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
