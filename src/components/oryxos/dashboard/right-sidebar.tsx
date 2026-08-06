@@ -129,24 +129,23 @@ export function RightSidebar() {
       </div>
 
       <aside className="relative flex h-full w-[40px] shrink-0 flex-col items-center border-l border-[#EDEBE9] bg-card py-2">
-        {/* ─── TOP: System icons (bell + messages) ─── */}
-        {/* These stay pinned at the top of the dock */}
-        <div className="flex flex-col items-center gap-1.5">
-          <NotificationsBell onOpen={() => setNotifOpen(true)} />
-          <div className="h-px w-5 bg-[#EDEBE9]" />
-          <MiniChatSystem />
-        </div>
-
-        {/* ─── Spacer that grows to push dockable tools to the bottom ─── */}
+        {/* ─── Spacer: pushes ALL icons to the bottom ─── */}
         <div className="flex-1" />
 
-        {/* ─── BOTTOM: Dockable tools (QuickDrop + Sticky Notes) ─── */}
-        {/* This group is always pinned to the bottom of the dock.
-            Uses overflow-y-auto with custom scrollbar in case there
-            are many docked sticky notes. */}
+        {/* ─── BOTTOM: All dock icons (system + dockable) ─── */}
+        {/* All icons start from the bottom per user request:
+            notifications bell, messages, QuickDrop, sticky notes */}
         <div className="flex flex-col items-center gap-1.5">
-          {/* Divider between system and docked-tools zones */}
-          <div className="mb-1.5 h-px w-5 bg-[#EDEBE9]" />
+          {/* System notifications bell */}
+          <NotificationsBell onOpen={() => setNotifOpen(true)} />
+
+          <div className="h-px w-5 bg-[#EDEBE9]" />
+
+          {/* Messaging (MiniChatSystem) */}
+          <MiniChatSystem />
+
+          {/* Divider between system and dockable-tools zones */}
+          <div className="mt-1.5 h-px w-5 bg-[#EDEBE9]" />
 
           {/* Docked QuickDrop icon */}
           <DockedQuickDrop

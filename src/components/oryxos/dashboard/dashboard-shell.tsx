@@ -1029,11 +1029,11 @@ export function DashboardShell() {
                       {initials}
                     </AvatarFallback>
                   </Avatar>
-                  <div className="hidden text-left lg:block">
-                    <div className="text-xs font-semibold leading-tight">
+                  <div className="hidden text-left lg:block max-w-[160px]">
+                    <div className="truncate text-xs font-semibold leading-tight">
                       {user?.name}
                     </div>
-                    <div className="text-[10px] text-muted-foreground leading-tight">
+                    <div className="truncate text-[10px] text-muted-foreground leading-tight">
                       {user?.jobTitle || user?.role}
                     </div>
                   </div>
@@ -1211,24 +1211,8 @@ export function DashboardShell() {
             </button>
           </div>
 
-          {/* Right: module chip + commands shortcut */}
-          <div className="ml-auto flex items-center gap-2 shrink-0">
-            <span className="hidden md:flex items-center gap-1 rounded-[4px] border border-border px-2 h-6 text-[11px] font-medium text-muted-foreground">
-              <span
-                className="h-1.5 w-1.5 rounded-full"
-                style={{ backgroundColor: currentModule.color }}
-              />
-              {currentModule.shortLabel}
-            </span>
-            <button
-              onClick={() => setCommandOpen(true)}
-              className="hidden md:inline-flex items-center gap-1 rounded-[4px] border border-border px-2 h-6 text-[11px] font-medium text-muted-foreground hover:bg-accent transition-colors"
-              title="Open command palette"
-            >
-              <Command className="size-3" />
-              Commands
-            </button>
-          </div>
+          {/* Right side: removed (Home + Commands buttons deleted per user request) */}
+          <div className="ml-auto" />
         </motion.div>
 
         {/* ===== Body: sidebar + content ===== */}
@@ -1414,10 +1398,7 @@ function SidebarContent({
 
   return (
     <div className="flex h-full flex-col">
-      {/* Logo */}
-      <div className={`flex h-14 items-center border-b border-border ${collapsed ? "justify-center px-2" : "px-4"}`}>
-        {collapsed ? <OryxLogo showText={false} size={28} /> : <OryxLogo size={26} />}
-      </div>
+      {/* Logo removed — sidebar starts directly from the Workspace group */}
 
       {/* Nav with groups */}
       <nav className="flex-1 space-y-0.5 overflow-y-auto scrollbar-thin p-2">
