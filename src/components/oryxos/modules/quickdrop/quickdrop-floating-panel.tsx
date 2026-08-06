@@ -48,13 +48,22 @@ const TYPE_CONFIG: Record<string, { label: string; icon: any; color: string; bg:
 // ─── Floating panel component ────────────────────────────────
 // Renders a draggable floating panel via createPortal.
 // Returns null when quickDropDocked === true (managed by right-sidebar).
+// Uses rAF + direct DOM manipulation for buttery-smooth dragging.
 export function QuickDropFloatingPanel() {
   const { quickDropDocked } = useAppStore();
   const store = useQuickDropStore();
   const [mounted, setMounted] = useState(false);
   const [collapsed, setCollapsed] = useState(true);
   const [pos, setPos] = useState({ x: 24, y: 120 });
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
+  const posRef = useRef({ x: 24, y: 120 });
+  const elRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+    raf: number | null;
+  } | null>(null);
 
   useEffect(() => setMounted(true), []);
 
@@ -66,14 +75,30 @@ export function QuickDropFloatingPanel() {
 
   const handleDragStart = (e: React.MouseEvent) => {
     e.preventDefault();
-    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: pos.x, origY: pos.y };
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: posRef.current.x,
+      origY: posRef.current.y,
+      raf: null,
+    };
     const onMove = (ev: MouseEvent) => {
       if (!dragRef.current) return;
-      const dx = ev.clientX - dragRef.current.startX;
-      const dy = ev.clientY - dragRef.current.startY;
-      const newX = Math.max(0, Math.min(window.innerWidth - 320, dragRef.current.origX + dx));
-      const newY = Math.max(0, Math.min(window.innerHeight - 60, dragRef.current.origY + dy));
-      setPos({ x: newX, y: newY });
+      const ds = dragRef.current;
+      const dx = ev.clientX - ds.startX;
+      const dy = ev.clientY - ds.startY;
+      const newX = Math.max(0, Math.min(window.innerWidth - 320, ds.origX + dx));
+      const newY = Math.max(0, Math.min(window.innerHeight - 60, ds.origY + dy));
+
+      // Coalesce via rAF — update DOM directly, no React re-render during drag
+      if (ds.raf) cancelAnimationFrame(ds.raf);
+      ds.raf = requestAnimationFrame(() => {
+        posRef.current = { x: newX, y: newY };
+        if (elRef.current) {
+          elRef.current.style.left = `${newX}px`;
+          elRef.current.style.top = `${newY}px`;
+        }
+      });
 
       // Detect drop over #right-sidebar-dock-zone (the full dock column)
       const dockZone = document.getElementById("right-sidebar-dock-zone");
@@ -93,6 +118,8 @@ export function QuickDropFloatingPanel() {
       }
     };
     const onUp = (ev: MouseEvent) => {
+      if (dragRef.current?.raf) cancelAnimationFrame(dragRef.current.raf);
+
       const dockZone = document.getElementById("right-sidebar-dock-zone");
       const dockTarget = document.getElementById("right-sidebar-dock-target");
       if (dockZone) {
@@ -109,6 +136,8 @@ export function QuickDropFloatingPanel() {
         dockZone.removeAttribute("data-dock-hover");
         dockTarget?.removeAttribute("data-dock-hover");
       }
+      // Commit final position to React state
+      setPos(posRef.current);
       dragRef.current = null;
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
@@ -134,6 +163,7 @@ export function QuickDropFloatingPanel() {
         <Tooltip>
           <TooltipTrigger asChild>
             <motion.button
+              ref={elRef as any}
               type="button"
               onClick={() => setCollapsed(false)}
               onMouseDown={handleDragStart}
@@ -169,6 +199,7 @@ export function QuickDropFloatingPanel() {
   // ─── Expanded view: 300px panel ───
   return createPortal(
     <motion.div
+      ref={elRef}
       initial={{ opacity: 0, scale: 0.95, y: 8 }}
       animate={{ opacity: 1, scale: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.95, y: 8 }}

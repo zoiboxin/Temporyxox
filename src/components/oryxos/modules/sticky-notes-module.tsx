@@ -170,6 +170,8 @@ function saveNotes(notes: StickyNoteData[]) {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(NOTES_KEY, JSON.stringify(notes));
+    // Notify the floating layer + right sidebar that notes changed
+    window.dispatchEvent(new CustomEvent("oryxos:sticky-notes-changed"));
   } catch { /* quota */ }
 }
 
@@ -494,18 +496,9 @@ export function StickyNotesModule() {
         />
       )}
 
-      {/* Floating pinned notes via portal (rendered when grid view) */}
-      {mounted && view === "grid" && (
-        <FloatingNotes
-          notes={notes.filter((n) => n.pinned && !isDocked(n.id))}
-          onUpdate={handleUpdate}
-          onBringToFront={handleBringToFront}
-          onTogglePin={handleTogglePin}
-          onDelete={handleDelete}
-          onToggleDock={toggleDocked}
-          onSetColor={handleSetColor}
-        />
-      )}
+      {/* Floating pinned notes are now rendered at the dashboard-shell
+          level via StickyNotesFloatingLayer so they persist across
+          module switches. Removed from here to avoid duplicate portals. */}
 
       {/* Docked minimized circular icons via portal */}
       {mounted && dockedNoteIds.length > 0 && (

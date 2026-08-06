@@ -103,6 +103,7 @@ import { ProfileModule } from "@/components/oryxos/modules/profile-module";
 // ── Dashboard chrome imports ────────────────────────────────
 import { RightSidebar } from "@/components/oryxos/dashboard/right-sidebar";
 import { QuickDropFloatingPanel } from "@/components/oryxos/modules/quickdrop/quickdrop-floating-panel";
+import { StickyNotesFloatingLayer } from "@/components/oryxos/modules/sticky-notes/floating-layer";
 import { CommandPalette } from "@/components/oryxos/dashboard/command-palette";
 import { OnboardingWizard } from "@/components/oryxos/onboarding/onboarding-wizard";
 
@@ -1324,6 +1325,10 @@ export function DashboardShell() {
 
       {/* ─── Floating QuickDrop Panel ─── */}
       {isModuleEnabled("quickdrop") && <QuickDropFloatingPanel />}
+
+      {/* ─── Floating Sticky Notes Layer ─── */}
+      {/* Mounted at shell level so pinned notes persist across module switches */}
+      {isModuleEnabled("sticky-notes") && <StickyNotesFloatingLayer />}
     </div>
   );
 }

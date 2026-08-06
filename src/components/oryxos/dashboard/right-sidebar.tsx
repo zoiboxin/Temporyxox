@@ -130,17 +130,21 @@ export function RightSidebar() {
 
       <aside className="relative flex h-full w-[40px] shrink-0 flex-col items-center border-l border-[#EDEBE9] bg-card py-2">
         {/* ─── TOP: System icons (bell + messages) ─── */}
-        <NotificationsBell onOpen={() => setNotifOpen(true)} />
+        {/* These stay pinned at the top of the dock */}
+        <div className="flex flex-col items-center gap-1.5">
+          <NotificationsBell onOpen={() => setNotifOpen(true)} />
+          <div className="h-px w-5 bg-[#EDEBE9]" />
+          <MiniChatSystem />
+        </div>
 
-        <div className="my-2 h-px w-5 bg-[#EDEBE9]" />
-
-        <MiniChatSystem />
+        {/* ─── Spacer that grows to push dockable tools to the bottom ─── */}
+        <div className="flex-1" />
 
         {/* ─── BOTTOM: Dockable tools (QuickDrop + Sticky Notes) ─── */}
-        {/* mt-auto pushes this group to the bottom of the flex column,
-            matching the old-app dock layout where dockable items live
-            at the bottom and system items stay at the top. */}
-        <div className="mt-auto flex flex-col items-center gap-1.5">
+        {/* This group is always pinned to the bottom of the dock.
+            Uses overflow-y-auto with custom scrollbar in case there
+            are many docked sticky notes. */}
+        <div className="flex flex-col items-center gap-1.5">
           {/* Divider between system and docked-tools zones */}
           <div className="mb-1.5 h-px w-5 bg-[#EDEBE9]" />
 
@@ -154,9 +158,9 @@ export function RightSidebar() {
             onOpen={() => setModule("quickdrop")}
           />
 
-          {/* Docked sticky note icons */}
+          {/* Docked sticky note icons — scrollable if too many */}
           {dockedStickies.length > 0 && (
-            <div className="mt-1 flex flex-col items-center gap-1.5">
+            <div className="flex max-h-[240px] flex-col items-center gap-1.5 overflow-y-auto scrollbar-thin">
               {dockedStickies.map((n) => (
                 <DockedStickyIcon
                   key={n.id}
@@ -172,7 +176,7 @@ export function RightSidebar() {
           )}
 
           {/* Status dot at the very bottom */}
-          <div className="mt-2">
+          <div className="mt-1">
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="flex h-1.5 w-1.5 rounded-full bg-[#107C10]" />
