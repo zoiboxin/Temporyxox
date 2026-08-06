@@ -222,6 +222,10 @@ interface AppState {
   setStickyNotesDocked: (docked: boolean) => void;
   dockedNoteIds: string[];
   setDockedNoteIds: (ids: string[]) => void;
+
+  // upgrade marketplace — tenant's activated modules
+  selectedModules: string[];
+  setSelectedModules: (modules: string[]) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -298,6 +302,9 @@ export const useAppStore = create<AppState>()(
       setStickyNotesDocked: (stickyNotesDocked) => set({ stickyNotesDocked }),
       dockedNoteIds: [],
       setDockedNoteIds: (dockedNoteIds) => set({ dockedNoteIds }),
+
+      selectedModules: ["CRM", "HRM", "Inventory", "Projects", "Finance", "Expenses", "Documents", "Messaging"],
+      setSelectedModules: (selectedModules) => set({ selectedModules }),
     }),
     {
       name: "oryxos-app",

@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { useState } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { motion, AnimatePresence } from "framer-motion";
 import { api } from "@/lib/api-client";
 import { useAppStore, type SettingsSubTab } from "@/stores/app-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -77,6 +78,32 @@ import {
   Sparkles,
   Trash2,
   UserPlus,
+  // Marketplace icons
+  Crown as CrownIcon,
+  Star,
+  Package,
+  ShoppingCart,
+  Target,
+  Wallet,
+  FileText,
+  MessageSquare,
+  TrendingUp,
+  CheckSquare,
+  Wrench,
+  ClipboardList,
+  Plus,
+  Minus,
+  X,
+  Zap,
+  Scale,
+  Calendar,
+  Layers,
+  StickyNote,
+  Box,
+  UserCheck,
+  BookUser,
+  Activity,
+  ArrowRight,
 } from "lucide-react";
 import { PLAN_LABELS } from "@/lib/modules";
 
@@ -810,263 +837,764 @@ function BackupPage() {
   );
 }
 
-// ============ Upgrade Page ============
-const UPGRADE_PLANS = [
-  {
-    id: "starter",
-    label: "Starter",
-    color: "#605E5C",
-    price: "$0",
-    period: "/mo",
-    desc: "For small teams getting started",
-    features: [
-      { label: "Up to 10 users", included: true },
-      { label: "5 GB storage", included: true },
-      { label: "Core modules", included: true },
-      { label: "Community support", included: true },
-      { label: "Advanced analytics", included: false },
-      { label: "Custom branding", included: false },
-      { label: "SSO & SAML", included: false },
-      { label: "Audit logs", included: false },
-    ],
-  },
-  {
-    id: "growth",
-    label: "Growth",
-    color: "#0078D4",
-    price: "$49",
-    period: "/mo",
-    desc: "For growing businesses",
-    popular: true,
-    features: [
-      { label: "Up to 50 users", included: true },
-      { label: "50 GB storage", included: true },
-      { label: "All modules", included: true },
-      { label: "Priority support", included: true },
-      { label: "Advanced analytics", included: true },
-      { label: "Custom branding", included: true },
-      { label: "SSO & SAML", included: false },
-      { label: "Audit logs", included: true },
-    ],
-  },
-  {
-    id: "enterprise",
-    label: "Enterprise",
-    color: "#5C2D91",
-    price: "Custom",
-    period: "",
-    desc: "For large organizations",
-    features: [
-      { label: "Unlimited users", included: true },
-      { label: "Unlimited storage", included: true },
-      { label: "All modules + API", included: true },
-      { label: "Dedicated support", included: true },
-      { label: "Advanced analytics", included: true },
-      { label: "Custom branding", included: true },
-      { label: "SSO & SAML", included: true },
-      { label: "Audit logs + retention", included: true },
-    ],
-  },
-];
+// ============ Upgrade Page (Module Marketplace) ============
+// Adapted from the old app's upgrade-module.tsx — a module marketplace
+// where tenants can add/remove modules. Fetches catalog from
+// /api/cpanel/modules and activates/deactivates via /api/cpanel/tenant-modules.
 
-const BILLING_HISTORY = [
-  { id: 1, date: "2025-01-01", description: "Growth plan — monthly", amount: "$49.00" },
-  { id: 2, date: "2024-12-01", description: "Growth plan — monthly", amount: "$49.00" },
-  { id: 3, date: "2024-11-01", description: "Growth plan — monthly", amount: "$49.00" },
-  { id: 4, date: "2024-10-01", description: "Growth plan — monthly", amount: "$49.00" },
-];
+interface MarketplaceModule {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  author?: string;
+  isPopular?: boolean;
+  isStackApp?: boolean;
+  price: number;
+  pricePeriod?: string;
+  shortDescription?: string;
+  module_features?: { feature_name: string }[];
+  category?: string;
+}
 
-function UpgradePage({ profile }: { profile?: any }) {
-  const tenant = profile?.tenant;
-  const currentPlan = tenant?.plan || "starter";
-  const currentPlanMeta = PLAN_LABELS[currentPlan] || PLAN_LABELS.starter;
+const MARKETPLACE_ICON_MAP: Record<string, React.ElementType> = {
+  "CRM": Users,
+  "Sales": TrendingUp,
+  "Inventory": Package,
+  "Procurement": ShoppingCart,
+  "Law Firm": Scale,
+  "HRM": UserCheck,
+  "Finance": Wallet,
+  "Projects": Target,
+  "Project Management": Target,
+  "Billing": CreditCard,
+  "Expenses": Receipt,
+  "Documents": FileText,
+  "Document Manager": FileText,
+  "Forms": Layers,
+  "Assets": Wrench,
+  "Tasks": CheckSquare,
+  "Analytics": TrendingUp,
+  "Messaging": MessageSquare,
+  "Visitors": Users,
+  "Visitor Registration": Users,
+  "Sticky Notes": StickyNote,
+  "Security Center": Shield,
+  "Calendar": Calendar,
+  "QuickDrop": Zap,
+  "Vendor Management": Box,
+  "Contacts": BookUser,
+  "Pathology Lab": Activity,
+};
+
+const MARKETPLACE_COLORS: Record<string, string> = {
+  "CRM": "#2563eb",
+  "Sales": "#10b981",
+  "Inventory": "#3b82f6",
+  "Procurement": "#06b6d4",
+  "Law Firm": "#1e293b",
+  "HRM": "#f43f5e",
+  "Finance": "#8b5cf6",
+  "Projects": "#f59e0b",
+  "Project Management": "#f59e0b",
+  "Billing": "#6366f1",
+  "Expenses": "#f59e0b",
+  "Documents": "#64748b",
+  "Document Manager": "#64748b",
+  "Forms": "#0ea5e9",
+  "Assets": "#ef4444",
+  "Tasks": "#10b981",
+  "Analytics": "#2dd4bf",
+  "Messaging": "#7c3aed",
+  "Visitors": "#8b5cf6",
+  "Visitor Registration": "#8b5cf6",
+  "Sticky Notes": "#eab308",
+  "Security Center": "#ef4444",
+  "Calendar": "#e11d48",
+  "QuickDrop": "#10b981",
+  "Vendor Management": "#0891b2",
+  "Contacts": "#0ea5e9",
+  "Pathology Lab": "#dc2626",
+};
+
+// ModuleCard — individual module button in the grid
+function ModuleCard({
+  module,
+  isAdopted,
+  onSelect,
+  isSelected,
+  isUpdating,
+}: {
+  module: MarketplaceModule;
+  isAdopted: boolean;
+  onSelect: () => void;
+  isSelected: boolean;
+  isUpdating?: boolean;
+}) {
+  const defaultColor = "#3276D2";
+  const mainColor = module.color || MARKETPLACE_COLORS[module.name] || defaultColor;
+  const IconComponent = MARKETPLACE_ICON_MAP[module.name] || Box;
 
   return (
-    <div className="space-y-4">
-      {/* Current plan */}
-      <Card className="rounded-[4px]">
-        <CardHeader className="border-b border-border pb-3">
-          <CardTitle className="text-base font-semibold">Current Plan</CardTitle>
-        </CardHeader>
-        <CardContent className="pt-4">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
-              <div
-                className="flex h-12 w-12 items-center justify-center rounded-[4px]"
-                style={{ backgroundColor: `${currentPlanMeta.color}20` }}
-              >
-                <Crown
-                  className="h-6 w-6"
-                  style={{ color: currentPlanMeta.color }}
-                />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-semibold">
-                    {currentPlanMeta.label} Plan
-                  </span>
-                  <Badge variant="secondary" className="rounded-[4px] text-[10px]">
-                    Active
-                  </Badge>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {tenant?.seats || 10} seats · Renews{" "}
-                  {new Date(Date.now() + 30 * 86400000).toLocaleDateString(
-                    "en-US",
-                    { month: "long", day: "numeric", year: "numeric" },
-                  )}
-                </p>
-              </div>
-            </div>
-            <Button variant="outline" size="sm" className="rounded-[4px]">
-              <CreditCard className="mr-1.5 h-3.5 w-3.5" />
-              Manage billing
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+    <button
+      onClick={onSelect}
+      className="group flex cursor-pointer flex-col items-center gap-2.5 transition-all"
+    >
+      <motion.div
+        whileHover={isUpdating ? {} : { scale: 1.05 }}
+        whileTap={isUpdating ? {} : { scale: 0.95 }}
+        className={`relative flex h-16 w-16 items-center justify-center rounded-[4px] border shadow-sm transition-all duration-300 group-hover:shadow-lg group-active:shadow-sm sm:h-20 sm:w-20 ${
+          isSelected ? "border-[#0078d4] ring-2 ring-[#0078d4]/20" : ""
+        } ${isUpdating ? "animate-pulse ring-2 ring-amber-500/30" : ""}`}
+        style={{
+          backgroundColor: isUpdating ? `${mainColor}05` : `${mainColor}10`,
+          borderColor: isUpdating ? "#f59e0b" : isSelected ? "#0078d4" : `${mainColor}30`,
+          color: mainColor,
+        }}
+      >
+        <IconComponent className="h-7 w-7 drop-shadow-sm" strokeWidth={1.8} />
 
-      {/* Plan comparison */}
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-        {UPGRADE_PLANS.map((p) => {
-          const isCurrent = p.id === currentPlan;
-          const isPopular = (p as any).popular === true;
-          return (
-            <Card
-              key={p.id}
-              className={`relative rounded-[4px] ${
-                isPopular ? "border-2 border-primary" : ""
-              }`}
-            >
-              {isPopular && (
-                <div className="absolute -top-2 left-1/2 -translate-x-1/2">
-                  <Badge className="rounded-[4px] bg-primary text-primary-foreground">
-                    <Sparkles className="mr-1 h-3 w-3" />
-                    Popular
-                  </Badge>
-                </div>
-              )}
-              <CardHeader className="border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <div
-                    className="flex h-8 w-8 items-center justify-center rounded-[4px]"
-                    style={{ backgroundColor: `${p.color}20` }}
-                  >
-                    <Crown className="h-4 w-4" style={{ color: p.color }} />
-                  </div>
-                  <CardTitle className="text-base font-semibold">{p.label}</CardTitle>
-                </div>
-                <p className="text-xs text-muted-foreground">{p.desc}</p>
-              </CardHeader>
-              <CardContent className="pt-4">
-                <div className="flex items-baseline gap-1">
-                  <span className="text-2xl font-bold">{p.price}</span>
-                  <span className="text-xs text-muted-foreground">{p.period}</span>
-                </div>
-                <Button
-                  disabled={isCurrent}
-                  className={`mt-3 w-full rounded-[4px] ${
-                    isPopular ? "bg-primary" : ""
-                  }`}
-                  variant={isPopular ? "default" : "outline"}
-                  onClick={() =>
-                    isCurrent
-                      ? null
-                      : toast.success(`Upgrading to ${p.label} plan (demo)`)
-                  }
-                >
-                  {isCurrent ? "Current plan" : `Upgrade to ${p.label}`}
-                </Button>
-                <div className="mt-4 space-y-2">
-                  {p.features.map((f) => (
-                    <div key={f.label} className="flex items-start gap-2 text-xs">
-                      {f.included ? (
-                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#107C10]" />
-                      ) : (
-                        <span className="mt-1 h-3.5 w-3.5 shrink-0 text-center text-muted-foreground">
-                          ×
-                        </span>
-                      )}
-                      <span
-                        className={
-                          f.included ? "" : "text-muted-foreground line-through"
-                        }
-                      >
-                        {f.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
+        {isUpdating ? (
+          <div className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-500 text-white shadow-sm">
+            <Loader2 className="h-2.5 w-2.5 animate-spin" strokeWidth={3} />
+          </div>
+        ) : isAdopted ? (
+          <div
+            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-red-500 text-white shadow-sm"
+            title="Active module"
+          >
+            <Check className="h-2 w-2" strokeWidth={3.5} />
+          </div>
+        ) : (
+          <div
+            className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-[#0078d4] text-white shadow-sm"
+            title="Click to view & add"
+          >
+            <Plus className="h-2 w-2" strokeWidth={3.5} />
+          </div>
+        )}
+      </motion.div>
+
+      <span
+        className={`w-20 truncate text-center text-[11px] font-bold uppercase leading-tight tracking-wider drop-shadow-sm transition-colors ${
+          isSelected ? "text-[#0078d4]" : "text-foreground/80 group-hover:text-foreground"
+        }`}
+      >
+        {module.name}
+      </span>
+    </button>
+  );
+}
+
+function UpgradePage({ profile }: { profile?: any }) {
+  const { selectedModules, setSelectedModules } = useAppStore();
+
+  const [allModules, setAllModules] = useState<MarketplaceModule[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [activeFilter, setActiveFilter] = useState<
+    "all" | "active" | "available" | "popular" | "modules" | "stack"
+  >("all");
+
+  const [selectedModule, setSelectedModule] = useState<MarketplaceModule | null>(null);
+  const [updatingModule, setUpdatingModule] = useState<string | null>(null);
+
+  // Removal confirmation dialog state
+  const [confirmingModule, setConfirmingModule] = useState<MarketplaceModule | null>(null);
+  const [confirmText, setConfirmText] = useState("");
+  const [agreeChecked, setAgreeChecked] = useState(false);
+  const [isRemoving, setIsRemoving] = useState(false);
+
+  // Fetch modules catalog on mount
+  useEffect(() => {
+    fetch("/api/cpanel/modules")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success) {
+          const modules: MarketplaceModule[] = (data.data || []).map((m: any) => ({
+            id: m.id,
+            name: m.name,
+            description: m.description,
+            color: m.color,
+            author: m.author,
+            isPopular: m.isPopular,
+            isStackApp: m.isStackApp,
+            price: m.price,
+            pricePeriod: m.pricePeriod,
+            shortDescription: m.shortDescription,
+            module_features: Array.isArray(m.features)
+              ? m.features.map((f: any) => ({ feature_name: f }))
+              : Array.isArray(m.module_features)
+              ? m.module_features
+              : [],
+          }));
+          setAllModules(modules);
+        }
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error("Error fetching modules:", err);
+        setLoading(false);
+      });
+  }, []);
+
+  // Also fetch the tenant's currently selected modules
+  useEffect(() => {
+    fetch("/api/cpanel/tenant-modules")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.selectedModules)) {
+          setSelectedModules(data.selectedModules);
+        }
+      })
+      .catch(() => { /* non-fatal */ });
+  }, [setSelectedModules]);
+
+  const isAdopted = useCallback(
+    (moduleName: string) => selectedModules.includes(moduleName),
+    [selectedModules],
+  );
+
+  // Add / Activate module
+  const handleAddModule = async (module: MarketplaceModule) => {
+    setUpdatingModule(module.name);
+    const updatedModulesList = [...selectedModules, module.name];
+
+    try {
+      const res = await fetch("/api/cpanel/tenant-modules", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selectedModules: updatedModulesList }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSelectedModules(data.selectedModules || updatedModulesList);
+        toast.success(`${module.name} module added successfully`);
+      } else {
+        toast.error(data.error || "Failed to add module");
+      }
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      setUpdatingModule(null);
+    }
+  };
+
+  // Remove / Deactivate module (trigger confirm dialog)
+  const handleRemoveModule = (module: MarketplaceModule) => {
+    setConfirmingModule(module);
+    setConfirmText("");
+    setAgreeChecked(false);
+  };
+
+  // Confirm removal
+  const confirmRemoval = async () => {
+    if (confirmText !== "CONFIRM" || !agreeChecked || !confirmingModule) return;
+    setIsRemoving(true);
+
+    const updatedModulesList = selectedModules.filter(
+      (name) => name !== confirmingModule.name,
+    );
+
+    try {
+      const res = await fetch("/api/cpanel/tenant-modules", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ selectedModules: updatedModulesList }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setSelectedModules(data.selectedModules || updatedModulesList);
+        toast.success(`${confirmingModule.name} module removed successfully`);
+        setConfirmingModule(null);
+        if (selectedModule?.id === confirmingModule.id) {
+          setSelectedModule(null);
+        }
+      } else {
+        toast.error(data.error || "Failed to remove module");
+      }
+    } catch {
+      toast.error("Network error. Please try again.");
+    } finally {
+      setIsRemoving(false);
+    }
+  };
+
+  // Current monthly cost
+  const currentTotal = useMemo(() => {
+    return selectedModules.reduce((sum, name) => {
+      const mod = allModules.find((m) => m.name === name);
+      return sum + (mod?.price || 0);
+    }, 0);
+  }, [selectedModules, allModules]);
+
+  // Filtered modules
+  const filteredModules = useMemo(() => {
+    return allModules.filter((module) => {
+      const matchesSearch = module.name.toLowerCase().includes(searchQuery.toLowerCase());
+      const isActive = isAdopted(module.name);
+
+      if (!matchesSearch) return false;
+      if (activeFilter === "active") return isActive;
+      if (activeFilter === "available") return !isActive;
+      if (activeFilter === "popular") return module.isPopular && !module.isStackApp;
+      if (activeFilter === "modules") return !module.isPopular && !module.isStackApp && module.price > 0;
+      if (activeFilter === "stack") return module.isStackApp || module.price === 0;
+      return true;
+    });
+  }, [allModules, searchQuery, activeFilter, isAdopted]);
+
+  // Group into 3 sections
+  const groupedSections = useMemo(() => {
+    const popular = filteredModules.filter((m) => m.isPopular && !m.isStackApp);
+    const paid = filteredModules.filter((m) => !m.isPopular && !m.isStackApp && m.price > 0);
+    const stack = filteredModules.filter((m) => m.isStackApp || m.price === 0);
+    return { popular, paid, stack };
+  }, [filteredModules]);
+
+  if (loading) {
+    return (
+      <div className="flex animate-pulse flex-col items-center justify-center gap-6 py-32">
+        <div className="h-10 w-10 animate-spin rounded-[4px] border-2 border-slate-100 border-t-primary" />
+        <p className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">
+          Synchronizing Ecosystem Registry
+        </p>
+      </div>
+    );
+  }
+
+  const activeCount = selectedModules.length;
+  const availableCount = allModules.length - activeCount;
+
+  return (
+    <div className="flex h-full flex-col space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="rounded-[4px] p-2" style={{ background: `${SETTINGS_ACCENT}15` }}>
+            <Crown className="h-5 w-5" style={{ color: SETTINGS_ACCENT }} />
+          </div>
+          <div>
+            <h3 className="text-lg font-bold tracking-tight text-foreground">Upgrade Plan</h3>
+            <p className="text-xs text-muted-foreground">
+              Select a module below to view details and manage upgrades
+            </p>
+          </div>
+        </div>
+
+        {/* Stats Row */}
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 text-[12px] font-medium text-muted-foreground">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+            {activeCount} Active
+          </div>
+          <div className="h-4 w-px bg-border" />
+          <div className="flex items-center gap-2 text-[12px] font-medium text-muted-foreground">
+            <span className="h-2 w-2 rounded-full bg-muted-foreground/30" />
+            {availableCount} Available
+          </div>
+          <div className="h-4 w-px bg-border" />
+          <div className="flex items-center gap-1.5 text-[12px] font-semibold text-primary">
+            <Zap className="h-3.5 w-3.5" />${currentTotal}/user/mo
+          </div>
+        </div>
       </div>
 
-      {/* Billing history */}
-      <Card className="rounded-[4px]">
-        <CardHeader className="border-b border-border pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-semibold">Billing History</CardTitle>
-              <p className="text-xs text-muted-foreground">Recent invoices</p>
+      {/* Search & Filter Controls */}
+      <div className="flex flex-col gap-3 rounded-[4px] border border-border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-1 overflow-x-auto rounded-[4px] bg-muted/50 p-1">
+          {([
+            { key: "all", label: `All (${allModules.length})` },
+            { key: "active", label: `Active (${activeCount})` },
+            { key: "available", label: `Available (${availableCount})` },
+            { key: "popular", label: "Popular" },
+            { key: "modules", label: "Modules" },
+            { key: "stack", label: "Stack" },
+          ] as const).map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveFilter(tab.key as typeof activeFilter)}
+              className={`whitespace-nowrap rounded-[4px] px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider transition-all ${
+                activeFilter === tab.key
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:max-w-[240px]">
+          <Users className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="Search modules..."
+            className="w-full rounded-[4px] border border-border/50 bg-secondary/30 py-1.5 pl-8 pr-3 text-[12px] font-medium outline-none transition-all focus:border-primary"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {/* Plan Cost Summary Card */}
+      <div className="rounded-[4px] border border-border bg-card p-5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="rounded-[4px] bg-gradient-to-br from-primary to-primary/80 p-2.5 text-white shadow-md shadow-primary/10">
+              <Wallet className="h-5 w-5" />
             </div>
-            <Button variant="outline" size="sm" className="rounded-[4px]">
-              <Receipt className="mr-1.5 h-3.5 w-3.5" />
-              Download all
-            </Button>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Current Workspace Monthly Cost
+              </p>
+              <div className="flex items-baseline gap-1">
+                <span className="text-2xl font-bold text-foreground">${currentTotal}</span>
+                <span className="text-xs font-semibold text-muted-foreground">/user/mo</span>
+              </div>
+            </div>
           </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-b border-border hover:bg-transparent">
-                <TableHead className="text-xs">Date</TableHead>
-                <TableHead className="text-xs">Description</TableHead>
-                <TableHead className="text-xs">Amount</TableHead>
-                <TableHead className="text-xs">Status</TableHead>
-                <TableHead className="text-xs"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {BILLING_HISTORY.map((inv) => (
-                <TableRow
-                  key={inv.id}
-                  className="border-b border-border hover:bg-muted/40"
-                >
-                  <TableCell className="text-xs">
-                    {new Date(inv.date).toLocaleDateString()}
-                  </TableCell>
-                  <TableCell className="text-xs font-medium">
-                    {inv.description}
-                  </TableCell>
-                  <TableCell className="text-xs">{inv.amount}</TableCell>
-                  <TableCell>
-                    <Badge
-                      className="rounded-[4px]"
-                      style={{ backgroundColor: "#DFF6DD", color: "#107C10" }}
-                    >
-                      paid
+          <div className="text-right">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Ecosystem Scope
+            </p>
+            <p className="mt-0.5 text-xs font-bold text-foreground/80">
+              {activeCount} active modules selected
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Main content with sliding side panel */}
+      <div className="relative min-h-[400px] flex-1 pb-12">
+        <div className="relative flex gap-8">
+          {/* Categorized modules list */}
+          <div className={`flex-1 transition-all duration-500 ${selectedModule ? "lg:mr-[390px]" : ""}`}>
+            <div className="space-y-8">
+              {/* Popular Modules */}
+              {groupedSections.popular.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="rounded-[4px] border border-amber-500/20 bg-amber-500/10 p-1.5">
+                      <Star className="h-4 w-4 text-amber-500" />
+                    </div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                      Popular Modules
+                    </h4>
+                    <div className="h-px flex-1 bg-border/50" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {groupedSections.popular.filter((m) => isAdopted(m.name)).length}/
+                      {groupedSections.popular.length} active
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6">
+                    {groupedSections.popular.map((mod) => (
+                      <ModuleCard
+                        key={mod.id}
+                        module={mod}
+                        isAdopted={isAdopted(mod.name)}
+                        onSelect={() => setSelectedModule(mod)}
+                        isSelected={selectedModule?.id === mod.id}
+                        isUpdating={updatingModule === mod.name}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Paid Modules */}
+              {groupedSections.paid.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="rounded-[4px] border border-blue-500/20 bg-blue-500/10 p-1.5">
+                      <Package className="h-4 w-4 text-blue-500" />
+                    </div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                      Modules
+                    </h4>
+                    <div className="h-px flex-1 bg-border/50" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {groupedSections.paid.filter((m) => isAdopted(m.name)).length}/
+                      {groupedSections.paid.length} active
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6">
+                    {groupedSections.paid.map((mod) => (
+                      <ModuleCard
+                        key={mod.id}
+                        module={mod}
+                        isAdopted={isAdopted(mod.name)}
+                        onSelect={() => setSelectedModule(mod)}
+                        isSelected={selectedModule?.id === mod.id}
+                        isUpdating={updatingModule === mod.name}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Stack Apps (Free) */}
+              {groupedSections.stack.length > 0 && (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="rounded-[4px] border border-emerald-500/20 bg-emerald-500/10 p-1.5">
+                      <Layers className="h-4 w-4 text-emerald-500" />
+                    </div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                      Stack Apps
+                    </h4>
+                    <Badge variant="secondary" className="px-1.5 py-0 text-[9px]">
+                      FREE
                     </Badge>
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="rounded-[4px]"
-                      onClick={() =>
-                        toast.success(`Invoice ${inv.id} downloaded (demo)`)
-                      }
-                    >
-                      <Download className="h-3 w-3" />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                    <div className="h-px flex-1 bg-border/50" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {groupedSections.stack.filter((m) => isAdopted(m.name)).length}/
+                      {groupedSections.stack.length} active
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-x-4 gap-y-8 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6">
+                    {groupedSections.stack.map((mod) => (
+                      <ModuleCard
+                        key={mod.id}
+                        module={mod}
+                        isAdopted={isAdopted(mod.name)}
+                        onSelect={() => setSelectedModule(mod)}
+                        isSelected={selectedModule?.id === mod.id}
+                        isUpdating={updatingModule === mod.name}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {filteredModules.length === 0 && (
+                <div className="py-16 text-center">
+                  <p className="text-sm text-muted-foreground">
+                    No modules found matching your search.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Details Right Side Panel (Sliding) */}
+          <AnimatePresence>
+            {selectedModule && (
+              <>
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => setSelectedModule(null)}
+                  className="fixed inset-0 z-[45] cursor-default bg-black/5 dark:bg-black/20"
+                />
+                <motion.div
+                  initial={{ x: 400, opacity: 0 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={{ x: 400, opacity: 0 }}
+                  transition={{ type: "spring", damping: 25, stiffness: 220 }}
+                  className="fixed right-0 top-0 z-[50] h-full w-full max-w-[370px] overflow-y-auto border-l border-border bg-card/95 shadow-[-10px_0_35px_rgba(0,0,0,0.06)] backdrop-blur-xl"
+                >
+                  <div className="relative flex h-full flex-col justify-between space-y-6 p-6">
+                    <div>
+                      {/* Close button */}
+                      <div className="flex justify-end">
+                        <button
+                          onClick={() => setSelectedModule(null)}
+                          className="flex h-8 w-8 items-center justify-center rounded-[4px] text-muted-foreground transition-all hover:bg-secondary hover:text-foreground"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+
+                      {/* Module Icon and basic info */}
+                      <div className="flex flex-col items-center space-y-3 pt-2 text-center">
+                        <div
+                          className="flex h-20 w-20 items-center justify-center rounded-[4px] border shadow-sm transition-all duration-300 hover:scale-105"
+                          style={{
+                            backgroundColor: `${selectedModule.color || MARKETPLACE_COLORS[selectedModule.name] || "#3276D2"}10`,
+                            borderColor: `${selectedModule.color || MARKETPLACE_COLORS[selectedModule.name] || "#3276D2"}30`,
+                            color: selectedModule.color || MARKETPLACE_COLORS[selectedModule.name] || "#3276D2",
+                          }}
+                        >
+                          {React.createElement(
+                            MARKETPLACE_ICON_MAP[selectedModule.name] || Box,
+                            { className: "h-9 w-9", strokeWidth: 1.5 },
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <h3 className="text-base font-bold text-foreground">
+                            {selectedModule.name}
+                          </h3>
+                          <div className="flex items-center justify-center gap-2">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                              {selectedModule.author || "OryxOS Core"}
+                            </span>
+                            <span className="h-1 w-1 rounded-full bg-border" />
+                            <span className="text-[10px] font-bold text-primary">v2.4.0</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Capabilities, description & price */}
+                      <div className="space-y-5 pt-6">
+                        <div className="space-y-1.5">
+                          <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            Description
+                          </h4>
+                          <p className="text-xs leading-relaxed text-foreground/80">
+                            {selectedModule.description ||
+                              `Next-generation ${selectedModule.name} module built for enterprise-grade operations.`}
+                          </p>
+                        </div>
+
+                        {selectedModule.module_features && selectedModule.module_features.length > 0 && (
+                          <div className="space-y-2">
+                            <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              Capabilities
+                            </h4>
+                            <div className="grid grid-cols-1 gap-1">
+                              {selectedModule.module_features.map((f, i) => (
+                                <div
+                                  key={i}
+                                  className="flex items-center gap-2.5 rounded-[4px] bg-secondary/30 px-2.5 py-1.5 transition-colors"
+                                >
+                                  <Check className="h-3 w-3 flex-shrink-0 text-emerald-500" strokeWidth={3} />
+                                  <span className="text-xs font-medium text-foreground/90">
+                                    {f.feature_name}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                          <h4 className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            Pricing Plan
+                          </h4>
+                          <div className="flex items-baseline gap-1">
+                            <span className="text-xl font-bold text-foreground">
+                              {selectedModule.price === 0 ? "Free" : `$${selectedModule.price}`}
+                            </span>
+                            {selectedModule.price > 0 && (
+                              <span className="text-xs font-semibold text-muted-foreground">
+                                /user/mo
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Action Button */}
+                    <div className="border-t border-border/50 pt-6">
+                      {selectedModule.name === "Messaging" ? (
+                        <div className="rounded-[4px] border border-emerald-500/20 bg-emerald-500/10 py-2 text-center text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                          Always Included
+                        </div>
+                      ) : isAdopted(selectedModule.name) ? (
+                        <Button
+                          variant="destructive"
+                          onClick={() => handleRemoveModule(selectedModule)}
+                          disabled={updatingModule === selectedModule.name}
+                          className="h-10 w-full gap-2 rounded-[4px] text-xs font-bold uppercase tracking-wider"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Remove Module
+                        </Button>
+                      ) : (
+                        <Button
+                          onClick={() => handleAddModule(selectedModule)}
+                          disabled={updatingModule === selectedModule.name}
+                          className="h-10 w-full gap-2 rounded-[4px] bg-primary text-xs font-bold uppercase tracking-wider text-white hover:bg-primary/95"
+                        >
+                          {updatingModule === selectedModule.name ? (
+                            <>
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Adding...
+                            </>
+                          ) : (
+                            <>
+                              <Plus className="h-3.5 w-3.5" /> Add Module
+                            </>
+                          )}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </motion.div>
+              </>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      {/* Confirmation Dialog for Module Removal */}
+      {confirmingModule && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm dark:bg-black/60">
+          <div className="w-full max-w-sm space-y-5 rounded-[4px] border border-border bg-card p-6 shadow-2xl">
+            <div className="flex items-center gap-2.5 border-b border-border pb-3 text-red-600">
+              <Shield className="h-4 w-4" />
+              <h3 className="text-sm font-bold uppercase tracking-wider">Confirm Module Removal</h3>
+            </div>
+
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              You are about to remove the{" "}
+              <b className="text-foreground">{confirmingModule.name}</b> module from your workspace.
+              All local settings, data, and access logs will be permanently erased.
+            </p>
+
+            <label className="flex cursor-pointer items-start gap-2.5 rounded-[4px] border border-red-100 bg-red-50 p-3 dark:border-red-500/10 dark:bg-red-500/5">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-3.5 w-3.5 cursor-pointer rounded-[2px] border-red-300 text-red-600 focus:ring-red-500"
+                checked={agreeChecked}
+                onChange={(e) => setAgreeChecked(e.target.checked)}
+              />
+              <span className="text-[11px] font-medium leading-normal text-red-700 dark:text-red-400">
+                I understand this action is permanent and all associated workspace data will be deleted.
+              </span>
+            </label>
+
+            <div className="space-y-1.5">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Type <span className="font-semibold text-red-600">CONFIRM</span> to proceed
+              </label>
+              <input
+                type="text"
+                placeholder="Type CONFIRM"
+                className="w-full rounded-[4px] border border-border bg-secondary/30 px-3 py-2 font-mono text-xs tracking-wider text-foreground outline-none transition-all focus:border-red-500"
+                value={confirmText}
+                onChange={(e) => setConfirmText(e.target.value)}
+              />
+            </div>
+
+            <div className="flex gap-3 border-t border-border/50 pt-2">
+              <Button
+                variant="outline"
+                disabled={isRemoving}
+                onClick={() => setConfirmingModule(null)}
+                className="h-9 flex-1 rounded-[4px] text-[11px] font-bold uppercase tracking-wider"
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={confirmText !== "CONFIRM" || !agreeChecked || isRemoving}
+                onClick={confirmRemoval}
+                className="h-9 flex-1 rounded-[4px] text-[11px] font-bold uppercase tracking-wider"
+              >
+                {isRemoving ? (
+                  <>
+                    <Loader2 className="mr-1 h-3 w-3 animate-spin" /> Removing...
+                  </>
+                ) : (
+                  "Remove"
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
