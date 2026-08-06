@@ -1,0 +1,671 @@
+     1→/**
+     2→ * OryxOS Assets Microservice — Port 3015
+     3→ * Independent database for fixed-asset management (assets, categories,
+     4→ * maintenance schedules, locations, activity log).
+     5→ *
+     6→ * ════════════════════════════════════════════════════════════════════════
+     7→ *  POLYGLOT MICROSERVICE CONTRACT
+     8→ * ════════════════════════════════════════════════════════════════════════
+     9→ *  This service is written in Bun + TypeScript, but the architecture is
+    10→ *  explicitly polyglot-friendly. ANY language can host a module microservice
+    11→ *  (Python/Flask, Go, Rust, Java, Ruby, PHP, etc.) as long as it satisfies
+    12→ *  four requirements:
+    13→ *
+    14→ *    1. Listen on a known TCP port (here: 3015)
+    15→ *    2. Read the `x-tenant-id` request header on EVERY request and filter
+    16→ *       all data by that tenantId (multi-tenant isolation)
+    17→ *    3. Respond with `Content-Type: application/json`
+    18→ *    4. Expose `GET /health` → `{ "status": "ok", "service": "<name>",
+    19→ *                                         "port": <port> }`
+    20→ *
+    21→ *  The Next.js API gateway (`src/lib/api-gateway.ts`) forwards requests via
+    22→ *  `proxyRequest("assets", "/api/...")`, which:
+    23→ *    - resolves the session cookie → tenantId
+    24→ *    - injects `x-tenant-id` header
+    25→ *    - returns the upstream JSON verbatim to the browser
+    26→ *
+    27→ *  The frontend never knows what language is behind the gateway.
+    28→ * ════════════════════════════════════════════════════════════════════════
+    29→ *
+    30→ * Architecture: Each module microservice has its own SQLite database.
+    31→ * The Next.js frontend calls this via: fetch('/api/assets/...')
+    32→ */
+    33→
+    34→import { createServer } from "http";
+    35→import { Database } from "bun:sqlite";
+    36→
+    37→const PORT = 3015;
+    38→const DB_PATH = "assets.db";
+    39→
+    40→// ═══════════════════════════════════════════════════════════════
+    41→// Database initialization — separate from main app database
+    42→// ═══════════════════════════════════════════════════════════════
+    43→
+    44→const db = new Database(DB_PATH);
+    45→db.exec("PRAGMA journal_mode = WAL");
+    46→db.exec("PRAGMA foreign_keys = ON");
+    47→
+    48→db.exec(`
+    49→  CREATE TABLE IF NOT EXISTS asset_categories (
+    50→    id TEXT PRIMARY KEY,
+    51→    tenantId TEXT NOT NULL,
+    52→    name TEXT NOT NULL,
+    53→    description TEXT,
+    54→    color TEXT DEFAULT '#0078D4',
+    55→    parentId TEXT,
+    56→    createdAt TEXT DEFAULT (datetime('now'))
+    57→  );
+    58→
+    59→  CREATE TABLE IF NOT EXISTS asset_locations (
+    60→    id TEXT PRIMARY KEY,
+    61→    tenantId TEXT NOT NULL,
+    62→    name TEXT NOT NULL,
+    63→    address TEXT,
+    64→    type TEXT DEFAULT 'building',
+    65→    parentId TEXT,
+    66→    createdAt TEXT DEFAULT (datetime('now'))
+    67→  );
+    68→
+    69→  CREATE TABLE IF NOT EXISTS assets (
+    70→    id TEXT PRIMARY KEY,
+    71→    tenantId TEXT NOT NULL,
+    72→    tag TEXT NOT NULL,
+    73→    name TEXT NOT NULL,
+    74→    category TEXT,
+    75→    serial TEXT,
+    76→    manufacturer TEXT,
+    77→    model TEXT,
+    78→    assignedTo TEXT,
+    79→    location TEXT,
+    80→    department TEXT,
+    81→    branch TEXT,
+    82→    status TEXT DEFAULT 'available',
+    83→    condition TEXT DEFAULT 'good',
+    84→    purchaseDate TEXT,
+    85→    purchaseValue REAL DEFAULT 0,
+    86→    currentValue REAL DEFAULT 0,
+    87→    residualValue REAL DEFAULT 0,
+    88→    depreciationMethod TEXT DEFAULT 'straight-line',
+    89→    usefulLifeYears INTEGER DEFAULT 5,
+    90→    warrantyExpiry TEXT,
+    91→    notes TEXT,
+    92→    createdAt TEXT DEFAULT (datetime('now')),
+    93→    updatedAt TEXT DEFAULT (datetime('now'))
+    94→  );
+    95→
+    96→  CREATE TABLE IF NOT EXISTS asset_maintenance (
+    97→    id TEXT PRIMARY KEY,
+    98→    tenantId TEXT NOT NULL,
+    99→    assetId TEXT NOT NULL,
+   100→    type TEXT DEFAULT 'scheduled',
+   101→    description TEXT,
+   102→    cost REAL DEFAULT 0,
+   103→    startDate TEXT,
+   104→    endDate TEXT,
+   105→    performedBy TEXT,
+   106→    status TEXT DEFAULT 'scheduled',
+   107→    notes TEXT,
+   108→    createdAt TEXT DEFAULT (datetime('now')),
+   109→    FOREIGN KEY (assetId) REFERENCES assets(id) ON DELETE CASCADE
+   110→  );
+   111→
+   112→  CREATE TABLE IF NOT EXISTS asset_activities (
+   113→    id TEXT PRIMARY KEY,
+   114→    tenantId TEXT NOT NULL,
+   115→    assetId TEXT,
+   116→    action TEXT NOT NULL,
+   117→    description TEXT,
+   118→    performedBy TEXT,
+   119→    createdAt TEXT DEFAULT (datetime('now'))
+   120→  );
+   121→
+   122→  CREATE INDEX IF NOT EXISTS idx_assets_tenant ON assets(tenantId);
+   123→  CREATE INDEX IF NOT EXISTS idx_assets_status ON assets(status);
+   124→  CREATE INDEX IF NOT EXISTS idx_assets_category ON assets(category);
+   125→  CREATE INDEX IF NOT EXISTS idx_categories_tenant ON asset_categories(tenantId);
+   126→  CREATE INDEX IF NOT EXISTS idx_locations_tenant ON asset_locations(tenantId);
+   127→  CREATE INDEX IF NOT EXISTS idx_maintenance_tenant ON asset_maintenance(tenantId);
+   128→  CREATE INDEX IF NOT EXISTS idx_maintenance_asset ON asset_maintenance(assetId);
+   129→  CREATE INDEX IF NOT EXISTS idx_activities_asset ON asset_activities(assetId);
+   130→`);
+   131→
+   132→// ═══════════════════════════════════════════════════════════════
+   133→// Helpers
+   134→// ═══════════════════════════════════════════════════════════════
+   135→
+   136→function corsHeaders() {
+   137→  return {
+   138→    "Access-Control-Allow-Origin": "*",
+   139→    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+   140→    "Access-Control-Allow-Headers": "Content-Type, Authorization, Cookie, x-tenant-id, x-oryxos-tenant",
+   141→    "Access-Control-Allow-Credentials": "true",
+   142→  };
+   143→}
+   144→
+   145→function json(data: any, status = 200) {
+   146→  return {
+   147→    status,
+   148→    headers: { "Content-Type": "application/json", ...corsHeaders() },
+   149→    body: JSON.stringify(data),
+   150→  };
+   151→}
+   152→
+   153→function getId(prefix = "ast") {
+   154→  return `${prefix}_${Math.random().toString(36).substring(2, 12)}${Date.now().toString(36)}`;
+   155→}
+   156→
+   157→function parseBody(req: any): Promise<any> {
+   158→  return new Promise((resolve) => {
+   159→    let body = "";
+   160→    req.on("data", (chunk: any) => (body += chunk));
+   161→    req.on("end", () => {
+   162→      try { resolve(JSON.parse(body || "{}")); } catch { resolve({}); }
+   163→    });
+   164→  });
+   165→}
+   166→
+   167→function getTenantId(req: any): string {
+   168→  const tid = req.headers["x-tenant-id"] || req.headers["x-oryxos-tenant"];
+   169→  return tid || "default-tenant";
+   170→}
+   171→
+   172→// ═══════════════════════════════════════════════════════════════
+   173→// Seed data (only when tables are empty)
+   174→// ═══════════════════════════════════════════════════════════════
+   175→
+   176→function iso(daysOffset: number): string {
+   177→  const d = new Date();
+   178→  d.setDate(d.getDate() + daysOffset);
+   179→  return d.toISOString().slice(0, 10);
+   180→}
+   181→
+   182→function seedIfEmpty() {
+   183→  const tid = "default-tenant";
+   184→
+   185→  const catCount = (db.prepare("SELECT COUNT(*) as c FROM asset_categories WHERE tenantId = ?").get(tid) as any).c;
+   186→  if (catCount === 0) {
+   187→    const cats = [
+   188→      { name: "IT Equipment", desc: "Laptops, monitors, phones, peripherals", color: "#0078D4" },
+   189→      { name: "Furniture", desc: "Desks, chairs, cabinets, tables", color: "#107C10" },
+   190→      { name: "Vehicles", desc: "Company cars, vans, forklifts", color: "#D83B01" },
+   191→      { name: "Equipment", desc: "Tools, cameras, machinery", color: "#5C2D91" },
+   192→      { name: "Real Estate", desc: "Buildings, leased spaces", color: "#008575" },
+   193→      { name: "Software Licenses", desc: "Perpetual licenses, capitalised SaaS", color: "#FFB900" },
+   194→    ];
+   195→    const stmt = db.prepare("INSERT INTO asset_categories (id, tenantId, name, description, color) VALUES (?, ?, ?, ?, ?)");
+   196→    cats.forEach((c) => stmt.run(getId("cat"), tid, c.name, c.desc, c.color));
+   197→    console.log(`[assets-service] Seeded ${cats.length} categories`);
+   198→  }
+   199→
+   200→  const locCount = (db.prepare("SELECT COUNT(*) as c FROM asset_locations WHERE tenantId = ?").get(tid) as any).c;
+   201→  if (locCount === 0) {
+   202→    const locs = [
+   203→      { name: "Headquarters", address: "1 West Bay, Doha, Qatar", type: "building" },
+   204→      { name: "HQ - Floor 1", address: "HQ Building, Level 1", type: "floor" },
+   205→      { name: "HQ - Floor 2", address: "HQ Building, Level 2", type: "floor" },
+   206→      { name: "HQ - Floor 3", address: "HQ Building, Level 3", type: "floor" },
+   207→      { name: "Central Warehouse", address: "Industrial Area 12, Doha", type: "warehouse" },
+   208→      { name: "Server Room", address: "HQ Building, Basement", type: "room" },
+   209→      { name: "Garage", address: "HQ Building, Ground", type: "room" },
+   210→    ];
+   211→    const stmt = db.prepare("INSERT INTO asset_locations (id, tenantId, name, address, type) VALUES (?, ?, ?, ?, ?)");
+   212→    locs.forEach((l) => stmt.run(getId("loc"), tid, l.name, l.address, l.type));
+   213→    console.log(`[assets-service] Seeded ${locs.length} locations`);
+   214→  }
+   215→
+   216→  const assetCount = (db.prepare("SELECT COUNT(*) as c FROM assets WHERE tenantId = ?").get(tid) as any).c;
+   217→  if (assetCount === 0) {
+   218→    const assets: Array<any> = [
+   219→      { tag: "AST-001", name: "MacBook Pro 16\"", cat: "IT Equipment", serial: "C02XJ0ABJGH", mfr: "Apple", model: "MBP 16 M2 Max", assignedTo: "Alex Morgan", loc: "HQ - Floor 2", dept: "Engineering", branch: "HQ", status: "assigned", cond: "excellent", pdate: iso(-400), pval: 2800, cval: 1900, rval: 200, dep: "straight-line", life: 4, war: iso(-35), notes: "Primary dev machine. 32GB RAM." },
+   220→      { tag: "AST-002", name: "Dell UltraSharp 32\" 4K", cat: "IT Equipment", serial: "DL-3219-8842", mfr: "Dell", model: "U3219Q", assignedTo: "Priya Patel", loc: "HQ - Floor 1", dept: "Design", branch: "HQ", status: "assigned", cond: "good", pdate: iso(-300), pval: 850, cval: 600, rval: 50, dep: "straight-line", life: 5, war: iso(60), notes: "4K UHD monitor for design work." },
+   221→      { tag: "AST-003", name: "Herman Miller Aeron Chair", cat: "Furniture", serial: "HM-AER-22938", mfr: "Herman Miller", model: "Aeron Size B", assignedTo: "Alex Morgan", loc: "HQ - Floor 2", dept: "Engineering", branch: "HQ", status: "assigned", cond: "excellent", pdate: iso(-700), pval: 1400, cval: 1100, rval: 100, dep: "straight-line", life: 10, war: iso(300), notes: "Graphite frame." },
+   222→      { tag: "AST-004", name: "Toyota Camry 2022", cat: "Vehicles", serial: "JT2BG28K2N0123456", mfr: "Toyota", model: "Camry SE 2022", assignedTo: "Sara Khan", loc: "Garage", dept: "Sales", branch: "HQ", status: "assigned", cond: "good", pdate: iso(-500), pval: 28000, cval: 22000, rval: 4000, dep: "straight-line", life: 8, war: iso(200), notes: "Sales team vehicle." },
+   223→      { tag: "AST-005", name: "Cisco IP Phone 7841", cat: "IT Equipment", serial: "CP-7841-99812", mfr: "Cisco", model: "7841", assignedTo: null, loc: "Central Warehouse", dept: "Operations", branch: "HQ", status: "available", cond: "good", pdate: iso(-150), pval: 180, cval: 150, rval: 10, dep: "straight-line", life: 6, war: iso(220), notes: "VoIP phone, spare unit." },
+   224→      { tag: "AST-006", name: "HP LaserJet Pro M404", cat: "IT Equipment", serial: "HP-M404-77432", mfr: "HP", model: "M404dn", assignedTo: null, loc: "HQ - Floor 1", dept: "Operations", branch: "HQ", status: "maintenance", cond: "fair", pdate: iso(-600), pval: 320, cval: 180, rval: 0, dep: "straight-line", life: 5, war: iso(-100), notes: "Frequent paper jams. Needs fuser." },
+   225→      { tag: "AST-007", name: "Standing Desk Converter", cat: "Furniture", serial: "VAR-22314", mfr: "Varidesk", model: "Pro Plus 36", assignedTo: "Diego Cruz", loc: "HQ - Floor 3", dept: "Marketing", branch: "HQ", status: "assigned", cond: "good", pdate: iso(-200), pval: 350, cval: 280, rval: 30, dep: "straight-line", life: 7, war: iso(160), notes: "Adjustable height." },
+   226→      { tag: "AST-008", name: "Bosch Cordless Drill", cat: "Equipment", serial: "BSH-DS180-44221", mfr: "Bosch", model: "DS180", assignedTo: null, loc: "Central Warehouse", dept: "Facilities", branch: "HQ", status: "available", cond: "excellent", pdate: iso(-120), pval: 220, cval: 190, rval: 20, dep: "straight-line", life: 8, war: iso(240), notes: "18V Li-ion, 2 batteries." },
+   227→      { tag: "AST-009", name: "Logitech MX Master 3S", cat: "IT Equipment", serial: "LOG-MX3S-33491", mfr: "Logitech", model: "MX Master 3S", assignedTo: "Mei Lin", loc: "HQ - Floor 1", dept: "Operations", branch: "HQ", status: "assigned", cond: "excellent", pdate: iso(-60), pval: 100, cval: 95, rval: 5, dep: "straight-line", life: 4, war: iso(300), notes: "Silent clicks." },
+   228→      { tag: "AST-010", name: "Dell PowerEdge R650", cat: "IT Equipment", serial: "DPE-R650-11823", mfr: "Dell", model: "PowerEdge R650", assignedTo: null, loc: "Server Room", dept: "Infrastructure", branch: "HQ", status: "available", cond: "good", pdate: iso(-450), pval: 8500, cval: 6000, rval: 500, dep: "straight-line", life: 6, war: iso(180), notes: "Production DB server. 256GB RAM." },
+   229→      { tag: "AST-011", name: "Conference Table 12-seater", cat: "Furniture", serial: "FUR-TBL-12-001", mfr: "Custom", model: "Oak 12-seater", assignedTo: null, loc: "HQ - Floor 2", dept: "Operations", branch: "HQ", status: "available", cond: "fair", pdate: iso(-800), pval: 4500, cval: 3200, rval: 200, dep: "straight-line", life: 15, war: iso(-200), notes: "Oak top, slight scratch." },
+   230→      { tag: "AST-012", name: "Ford Transit Custom Van", cat: "Vehicles", serial: "WF0VXXTPVGLM12345", mfr: "Ford", model: "Transit Custom", assignedTo: "Tom Reese", loc: "Garage", dept: "Logistics", branch: "HQ", status: "assigned", cond: "good", pdate: iso(-300), pval: 35000, cval: 27000, rval: 5000, dep: "straight-line", life: 10, war: iso(60), notes: "Logistics & deliveries." },
+   231→      { tag: "AST-013", name: "Canon EOS R6 Camera", cat: "Equipment", serial: "CN-EOSR6-88321", mfr: "Canon", model: "EOS R6 + 24-105", assignedTo: "Priya Patel", loc: "HQ - Floor 1", dept: "Marketing", branch: "HQ", status: "assigned", cond: "excellent", pdate: iso(-180), pval: 2500, cval: 2100, rval: 300, dep: "straight-line", life: 6, war: iso(180), notes: "Marketing photoshoots." },
+   232→      { tag: "AST-014", name: "Old Desktop PC (i5-7400)", cat: "IT Equipment", serial: "PC-OLD-001", mfr: "Dell", model: "Optiplex 3050", assignedTo: null, loc: "Central Warehouse", dept: "Operations", branch: "HQ", status: "retired", cond: "poor", pdate: iso(-1800), pval: 800, cval: 50, rval: 0, dep: "straight-line", life: 5, war: iso(-1500), notes: "Decommissioned. Awaiting disposal." },
+   233→      { tag: "AST-015", name: "Steelcase File Cabinet", cat: "Furniture", serial: "STC-CAB-5521", mfr: "Steelcase", model: "4-drawer lateral", assignedTo: null, loc: "HQ - Floor 3", dept: "Operations", branch: "HQ", status: "available", cond: "good", pdate: iso(-900), pval: 480, cval: 380, rval: 30, dep: "straight-line", life: 12, war: iso(-100), notes: "4-drawer lateral, lockable." },
+   234→      { tag: "AST-016", name: "Epson PowerLite Projector", cat: "Equipment", serial: "EPS-PL-22541", mfr: "Epson", model: "PowerLite 1781W", assignedTo: null, loc: "HQ - Floor 2", dept: "Operations", branch: "HQ", status: "maintenance", cond: "fair", pdate: iso(-700), pval: 900, cval: 450, rval: 20, dep: "straight-line", life: 6, war: iso(-50), notes: "Bulb needs replacement." },
+   235→      { tag: "AST-017", name: "iPhone 15 Pro", cat: "IT Equipment", serial: "APL-IP15P-99213", mfr: "Apple", model: "iPhone 15 Pro 256", assignedTo: "Sara Khan", loc: "Remote", dept: "Sales", branch: "Field", status: "assigned", cond: "excellent", pdate: iso(-90), pval: 1100, cval: 950, rval: 100, dep: "straight-line", life: 3, war: iso(275), notes: "Sales team phone." },
+   236→      { tag: "AST-018", name: "Microsoft Sculpt Ergonomic Keyboard", cat: "IT Equipment", serial: "MS-ERG-44712", mfr: "Microsoft", model: "Sculpt Ergonomic", assignedTo: "Tom Reese", loc: "HQ - Floor 3", dept: "Logistics", branch: "HQ", status: "assigned", cond: "good", pdate: iso(-200), pval: 130, cval: 100, rval: 5, dep: "straight-line", life: 5, war: iso(160), notes: "Wireless ergonomic." },
+   237→    ];
+   238→
+   239→    const stmt = db.prepare(`INSERT INTO assets
+   240→      (id, tenantId, tag, name, category, serial, manufacturer, model, assignedTo, location, department, branch, status, condition, purchaseDate, purchaseValue, currentValue, residualValue, depreciationMethod, usefulLifeYears, warrantyExpiry, notes)
+   241→      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+   242→    assets.forEach((a) => {
+   243→      stmt.run(
+   244→        getId("ast"), tid, a.tag, a.name, a.cat, a.serial, a.mfr, a.model,
+   245→        a.assignedTo, a.loc, a.dept, a.branch, a.status, a.cond,
+   246→        a.pdate, a.pval, a.cval, a.rval, a.dep, a.life, a.war, a.notes
+   247→      );
+   248→    });
+   249→    console.log(`[assets-service] Seeded ${assets.length} assets`);
+   250→
+   251→    // Seed activities
+   252→    const actStmt = db.prepare("INSERT INTO asset_activities (id, tenantId, assetId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)");
+   253→    const created = db.prepare("SELECT id, tag, name FROM assets WHERE tenantId = ? ORDER BY createdAt ASC").all(tid) as any[];
+   254→    created.slice(0, 8).forEach((a, i) => {
+   255→      actStmt.run(getId("act"), tid, a.id, "Purchased", `Asset ${a.tag} (${a.name}) added to inventory`, ["Sara Khan", "Mei Lin", "Alex Morgan"][i % 3]);
+   256→    });
+   257→    created.slice(0, 5).forEach((a, i) => {
+   258→      actStmt.run(getId("act"), tid, a.id, "Assigned", `Asset ${a.tag} assigned to ${["Alex Morgan", "Priya Patel", "Tom Reese", "Sara Khan", "Diego Cruz"][i]}`, "Sara Khan");
+   259→    });
+   260→  }
+   261→
+   262→  const maintCount = (db.prepare("SELECT COUNT(*) as c FROM asset_maintenance WHERE tenantId = ?").get(tid) as any).c;
+   263→  if (maintCount === 0) {
+   264→    const ast = db.prepare("SELECT id, tag FROM assets WHERE tenantId = ?").all(tid) as any[];
+   265→    const find = (tag: string) => ast.find((a) => a.tag === tag)?.id;
+   266→    const records: Array<any> = [
+   267→      { atag: "AST-001", type: "repair", desc: "Battery replacement", cost: 199, sdate: iso(-100), edate: iso(-95), who: "Apple Service", status: "completed", notes: "Battery degraded below 80%" },
+   268→      { atag: "AST-004", type: "scheduled", desc: "20k km service", cost: 80, sdate: iso(-200), edate: iso(-200), who: "Toyota Center", status: "completed", notes: "Routine 20k service" },
+   269→      { atag: "AST-004", type: "scheduled", desc: "Tire rotation", cost: 50, sdate: iso(-50), edate: iso(-50), who: "Toyota Center", status: "completed", notes: "Rotated and balanced" },
+   270→      { atag: "AST-006", type: "repair", desc: "Fuser diagnosis", cost: 60, sdate: iso(-5), edate: null, who: "HP Authorized", status: "in-progress", notes: "Awaiting replacement part" },
+   271→      { atag: "AST-010", type: "inspection", desc: "Firmware update", cost: 0, sdate: iso(-90), edate: iso(-90), who: "IT Infrastructure", status: "completed", notes: "iDRAC + BIOS updated" },
+   272→      { atag: "AST-011", type: "cleaning", desc: "Surface refinishing", cost: 250, sdate: iso(-300), edate: iso(-295), who: "Office Maintenance", status: "completed", notes: "Surface refinished" },
+   273→      { atag: "AST-012", type: "repair", desc: "Brake pads replacement", cost: 350, sdate: iso(-30), edate: iso(-30), who: "Ford Service", status: "completed", notes: "Front + rear pads" },
+   274→      { atag: "AST-016", type: "repair", desc: "Bulb diagnosis", cost: 30, sdate: iso(-1), edate: null, who: "Epson Service", status: "scheduled", notes: "Awaiting OEM bulb" },
+   275→      { atag: "AST-002", type: "scheduled", desc: "Color calibration", cost: 0, sdate: iso(7), edate: null, who: "Design Team", status: "scheduled", notes: "Quarterly calibration" },
+   276→    ];
+   277→    const stmt = db.prepare("INSERT INTO asset_maintenance (id, tenantId, assetId, type, description, cost, startDate, endDate, performedBy, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+   278→    records.forEach((r) => {
+   279→      const aid = find(r.atag);
+   280→      if (aid) stmt.run(getId("mnt"), tid, aid, r.type, r.desc, r.cost, r.sdate, r.edate, r.who, r.status, r.notes);
+   281→    });
+   282→    console.log(`[assets-service] Seeded ${records.length} maintenance records`);
+   283→  }
+   284→}
+   285→
+   286→seedIfEmpty();
+   287→
+   288→// ═══════════════════════════════════════════════════════════════
+   289→// API Routes
+   290→// ═══════════════════════════════════════════════════════════════
+   291→
+   292→const server = createServer(async (req, res) => {
+   293→  const url = new URL(req.url || "", `http://localhost:${PORT}`);
+   294→  const path = url.pathname;
+   295→  const method = req.method || "GET";
+   296→  const tid = getTenantId(req);
+   297→
+   298→  // CORS preflight
+   299→  if (method === "OPTIONS") {
+   300→    res.writeHead(204, corsHeaders());
+   301→    res.end();
+   302→    return;
+   303→  }
+   304→
+   305→  // Health check
+   306→  if (path === "/health") {
+   307→    const body = json({ status: "ok", service: "assets", port: PORT, uptime: process.uptime() });
+   308→    res.writeHead(body.status, body.headers);
+   309→    res.end(body.body);
+   310→    return;
+   311→  }
+   312→
+   313→  try {
+   314→    // ── Assets list ─────────────────────────────────────────
+   315→    if (path === "/api/assets" && method === "GET") {
+   316→      const status = url.searchParams.get("status");
+   317→      const category = url.searchParams.get("category");
+   318→      const q = url.searchParams.get("q");
+   319→
+   320→      let query = "SELECT * FROM assets WHERE tenantId = ?";
+   321→      const params: any[] = [tid];
+   322→      if (status) { query += " AND status = ?"; params.push(status); }
+   323→      if (category) { query += " AND category = ?"; params.push(category); }
+   324→      if (q) {
+   325→        query += " AND (tag LIKE ? OR name LIKE ? OR serial LIKE ? OR assignedTo LIKE ?)";
+   326→        const p = `%${q}%`;
+   327→        params.push(p, p, p, p);
+   328→      }
+   329→      query += " ORDER BY createdAt DESC";
+   330→
+   331→      const items = db.prepare(query).all(...params);
+   332→      const body = json({ items });
+   333→      res.writeHead(body.status, body.headers);
+   334→      res.end(body.body);
+   335→      return;
+   336→    }
+   337→
+   338→    if (path === "/api/assets" && method === "POST") {
+   339→      const body = await parseBody(req);
+   340→      const id = getId("ast");
+   341→      const tag = body.tag || `AST-${Date.now().toString().slice(-6)}`;
+   342→      db.prepare(`INSERT INTO assets
+   343→        (id, tenantId, tag, name, category, serial, manufacturer, model, assignedTo, location, department, branch, status, condition, purchaseDate, purchaseValue, currentValue, residualValue, depreciationMethod, usefulLifeYears, warrantyExpiry, notes)
+   344→        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+   345→        .run(
+   346→          id, tid, tag, body.name, body.category || null, body.serial || null,
+   347→          body.manufacturer || null, body.model || null, body.assignedTo || null,
+   348→          body.location || null, body.department || null, body.branch || null,
+   349→          body.status || "available", body.condition || "good",
+   350→          body.purchaseDate || null, Number(body.purchaseValue) || 0,
+   351→          Number(body.currentValue) || 0, Number(body.residualValue) || 0,
+   352→          body.depreciationMethod || "straight-line", Number(body.usefulLifeYears) || 5,
+   353→          body.warrantyExpiry || null, body.notes || null
+   354→        );
+   355→
+   356→      // Log activity
+   357→      db.prepare("INSERT INTO asset_activities (id, tenantId, assetId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   358→        .run(getId("act"), tid, id, "Created", `Asset ${tag} created`, body.performedBy || "system");
+   359→
+   360→      const item = db.prepare("SELECT * FROM assets WHERE id = ?").get(id);
+   361→      const r = json({ item }, 201);
+   362→      res.writeHead(r.status, r.headers);
+   363→      res.end(r.body);
+   364→      return;
+   365→    }
+   366→
+   367→    // ── Single asset ────────────────────────────────────────
+   368→    const assetMatch = path.match(/^\/api\/assets\/([^\/]+)$/);
+   369→    if (assetMatch) {
+   370→      const id = assetMatch[1];
+   371→
+   372→      if (method === "GET") {
+   373→        const item = db.prepare("SELECT * FROM assets WHERE id = ? AND tenantId = ?").get(id, tid);
+   374→        if (!item) {
+   375→          const r = json({ error: "Not found" }, 404);
+   376→          res.writeHead(r.status, r.headers); res.end(r.body); return;
+   377→        }
+   378→        const activities = db.prepare("SELECT * FROM asset_activities WHERE assetId = ? ORDER BY createdAt DESC LIMIT 20").all(id);
+   379→        const maintenance = db.prepare("SELECT * FROM asset_maintenance WHERE assetId = ? ORDER BY startDate DESC").all(id);
+   380→        const r = json({ item, activities, maintenance });
+   381→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   382→      }
+   383→
+   384→      if (method === "PUT") {
+   385→        const body = await parseBody(req);
+   386→        const fields = [
+   387→          "tag", "name", "category", "serial", "manufacturer", "model",
+   388→          "assignedTo", "location", "department", "branch", "status", "condition",
+   389→          "purchaseDate", "purchaseValue", "currentValue", "residualValue",
+   390→          "depreciationMethod", "usefulLifeYears", "warrantyExpiry", "notes",
+   391→        ];
+   392→        const updates: string[] = [];
+   393→        const values: any[] = [];
+   394→        fields.forEach((f) => {
+   395→          if (body[f] !== undefined) {
+   396→            updates.push(`${f} = ?`);
+   397→            values.push(body[f]);
+   398→          }
+   399→        });
+   400→        if (updates.length === 0) {
+   401→          const r = json({ error: "No fields to update" }, 400);
+   402→          res.writeHead(r.status, r.headers); res.end(r.body); return;
+   403→        }
+   404→        updates.push("updatedAt = datetime('now')");
+   405→        values.push(id, tid);
+   406→        db.prepare(`UPDATE assets SET ${updates.join(", ")} WHERE id = ? AND tenantId = ?`).run(...values);
+   407→
+   408→        db.prepare("INSERT INTO asset_activities (id, tenantId, assetId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   409→          .run(getId("act"), tid, id, "Updated", `Asset ${body.tag || id} updated`, body.performedBy || "system");
+   410→
+   411→        const item = db.prepare("SELECT * FROM assets WHERE id = ?").get(id);
+   412→        const r = json({ item });
+   413→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   414→      }
+   415→
+   416→      if (method === "DELETE") {
+   417→        const item: any = db.prepare("SELECT tag FROM assets WHERE id = ? AND tenantId = ?").get(id, tid);
+   418→        db.prepare("DELETE FROM assets WHERE id = ? AND tenantId = ?").run(id, tid);
+   419→        if (item) {
+   420→          db.prepare("INSERT INTO asset_activities (id, tenantId, assetId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   421→            .run(getId("act"), tid, id, "Deleted", `Asset ${item.tag} deleted`, "system");
+   422→        }
+   423→        const r = json({ ok: true });
+   424→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   425→      }
+   426→    }
+   427→
+   428→    // ── Categories ──────────────────────────────────────────
+   429→    if (path === "/api/categories" && method === "GET") {
+   430→      const items = db.prepare(`
+   431→        SELECT c.*, (SELECT COUNT(*) FROM assets a WHERE a.tenantId = c.tenantId AND a.category = c.name) as assetCount
+   432→        FROM asset_categories c
+   433→        WHERE c.tenantId = ?
+   434→        ORDER BY c.name
+   435→      `).all(tid);
+   436→      const r = json({ items });
+   437→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   438→    }
+   439→
+   440→    if (path === "/api/categories" && method === "POST") {
+   441→      const body = await parseBody(req);
+   442→      const id = getId("cat");
+   443→      db.prepare("INSERT INTO asset_categories (id, tenantId, name, description, color, parentId) VALUES (?, ?, ?, ?, ?, ?)")
+   444→        .run(id, tid, body.name, body.description || null, body.color || "#0078D4", body.parentId || null);
+   445→      const item = db.prepare("SELECT * FROM asset_categories WHERE id = ?").get(id);
+   446→      const r = json({ item }, 201);
+   447→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   448→    }
+   449→
+   450→    const catMatch = path.match(/^\/api\/categories\/([^\/]+)$/);
+   451→    if (catMatch) {
+   452→      const id = catMatch[1];
+   453→      if (method === "PUT") {
+   454→        const body = await parseBody(req);
+   455→        const updates: string[] = [];
+   456→        const values: any[] = [];
+   457→        ["name", "description", "color", "parentId"].forEach((f) => {
+   458→          if (body[f] !== undefined) { updates.push(`${f} = ?`); values.push(body[f]); }
+   459→        });
+   460→        if (updates.length === 0) {
+   461→          const r = json({ error: "No fields to update" }, 400);
+   462→          res.writeHead(r.status, r.headers); res.end(r.body); return;
+   463→        }
+   464→        values.push(id, tid);
+   465→        db.prepare(`UPDATE asset_categories SET ${updates.join(", ")} WHERE id = ? AND tenantId = ?`).run(...values);
+   466→        const item = db.prepare("SELECT * FROM asset_categories WHERE id = ?").get(id);
+   467→        const r = json({ item });
+   468→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   469→      }
+   470→      if (method === "DELETE") {
+   471→        db.prepare("DELETE FROM asset_categories WHERE id = ? AND tenantId = ?").run(id, tid);
+   472→        const r = json({ ok: true });
+   473→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   474→      }
+   475→    }
+   476→
+   477→    // ── Locations ───────────────────────────────────────────
+   478→    if (path === "/api/locations" && method === "GET") {
+   479→      const items = db.prepare(`
+   480→        SELECT l.*, (SELECT COUNT(*) FROM assets a WHERE a.tenantId = l.tenantId AND a.location = l.name) as assetCount
+   481→        FROM asset_locations l
+   482→        WHERE l.tenantId = ?
+   483→        ORDER BY l.type, l.name
+   484→      `).all(tid);
+   485→      const r = json({ items });
+   486→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   487→    }
+   488→
+   489→    if (path === "/api/locations" && method === "POST") {
+   490→      const body = await parseBody(req);
+   491→      const id = getId("loc");
+   492→      db.prepare("INSERT INTO asset_locations (id, tenantId, name, address, type, parentId) VALUES (?, ?, ?, ?, ?, ?)")
+   493→        .run(id, tid, body.name, body.address || null, body.type || "building", body.parentId || null);
+   494→      const item = db.prepare("SELECT * FROM asset_locations WHERE id = ?").get(id);
+   495→      const r = json({ item }, 201);
+   496→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   497→    }
+   498→
+   499→    const locMatch = path.match(/^\/api\/locations\/([^\/]+)$/);
+   500→    if (locMatch) {
+   501→      const id = locMatch[1];
+   502→      if (method === "DELETE") {
+   503→        db.prepare("DELETE FROM asset_locations WHERE id = ? AND tenantId = ?").run(id, tid);
+   504→        const r = json({ ok: true });
+   505→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   506→      }
+   507→    }
+   508→
+   509→    // ── Maintenance ─────────────────────────────────────────
+   510→    if (path === "/api/maintenance" && method === "GET") {
+   511→      const items = db.prepare(`
+   512→        SELECT m.*, a.tag as assetTag, a.name as assetName
+   513→        FROM asset_maintenance m
+   514→        LEFT JOIN assets a ON m.assetId = a.id
+   515→        WHERE m.tenantId = ?
+   516→        ORDER BY m.startDate DESC
+   517→      `).all(tid);
+   518→      const r = json({ items });
+   519→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   520→    }
+   521→
+   522→    if (path === "/api/maintenance" && method === "POST") {
+   523→      const body = await parseBody(req);
+   524→      const id = getId("mnt");
+   525→      db.prepare("INSERT INTO asset_maintenance (id, tenantId, assetId, type, description, cost, startDate, endDate, performedBy, status, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+   526→        .run(id, tid, body.assetId, body.type || "scheduled", body.description || null,
+   527→          Number(body.cost) || 0, body.startDate || null, body.endDate || null,
+   528→          body.performedBy || null, body.status || "scheduled", body.notes || null);
+   529→
+   530→      db.prepare("INSERT INTO asset_activities (id, tenantId, assetId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   531→        .run(getId("act"), tid, body.assetId, "Maintenance", `Maintenance scheduled: ${body.description || ""}`, body.performedBy || "system");
+   532→
+   533→      const item = db.prepare(`
+   534→        SELECT m.*, a.tag as assetTag, a.name as assetName
+   535→        FROM asset_maintenance m LEFT JOIN assets a ON m.assetId = a.id
+   536→        WHERE m.id = ?
+   537→      `).get(id);
+   538→      const r = json({ item }, 201);
+   539→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   540→    }
+   541→
+   542→    const mntMatch = path.match(/^\/api\/maintenance\/([^\/]+)$/);
+   543→    if (mntMatch) {
+   544→      const id = mntMatch[1];
+   545→      if (method === "PUT") {
+   546→        const body = await parseBody(req);
+   547→        const updates: string[] = [];
+   548→        const values: any[] = [];
+   549→        ["assetId", "type", "description", "cost", "startDate", "endDate", "performedBy", "status", "notes"].forEach((f) => {
+   550→          if (body[f] !== undefined) { updates.push(`${f} = ?`); values.push(body[f]); }
+   551→        });
+   552→        if (updates.length === 0) {
+   553→          const r = json({ error: "No fields to update" }, 400);
+   554→          res.writeHead(r.status, r.headers); res.end(r.body); return;
+   555→        }
+   556→        values.push(id, tid);
+   557→        db.prepare(`UPDATE asset_maintenance SET ${updates.join(", ")} WHERE id = ? AND tenantId = ?`).run(...values);
+   558→
+   559→        if (body.status === "completed") {
+   560→          const mnt: any = db.prepare("SELECT assetId, description FROM asset_maintenance WHERE id = ?").get(id);
+   561→          if (mnt) {
+   562→            db.prepare("INSERT INTO asset_activities (id, tenantId, assetId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   563→              .run(getId("act"), tid, mnt.assetId, "MaintenanceCompleted", `Maintenance completed: ${mnt.description || ""}`, body.performedBy || "system");
+   564→          }
+   565→        }
+   566→
+   567→        const item = db.prepare(`
+   568→          SELECT m.*, a.tag as assetTag, a.name as assetName
+   569→          FROM asset_maintenance m LEFT JOIN assets a ON m.assetId = a.id
+   570→          WHERE m.id = ?
+   571→        `).get(id);
+   572→        const r = json({ item });
+   573→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   574→      }
+   575→    }
+   576→
+   577→    // ── Dashboard ───────────────────────────────────────────
+   578→    if (path === "/api/dashboard" && method === "GET") {
+   579→      const totalAssets = (db.prepare("SELECT COUNT(*) as c FROM assets WHERE tenantId = ?").get(tid) as any).c;
+   580→      const byStatus = db.prepare("SELECT status, COUNT(*) as count FROM assets WHERE tenantId = ? GROUP BY status").all(tid);
+   581→      const byCategory = db.prepare(`
+   582→        SELECT category as name, COUNT(*) as count, COALESCE(SUM(currentValue), 0) as value
+   583→        FROM assets WHERE tenantId = ? GROUP BY category ORDER BY count DESC
+   584→      `).all(tid);
+   585→      const byCondition = db.prepare("SELECT condition as name, COUNT(*) as count FROM assets WHERE tenantId = ? GROUP BY condition").all(tid);
+   586→      const byLocation = db.prepare(`
+   587→        SELECT COALESCE(location, 'Unassigned') as name, COUNT(*) as count
+   588→        FROM assets WHERE tenantId = ? GROUP BY location ORDER BY count DESC
+   589→      `).all(tid);
+   590→
+   591→      const totals = db.prepare(`
+   592→        SELECT
+   593→          COALESCE(SUM(purchaseValue), 0) as totalPurchase,
+   594→          COALESCE(SUM(currentValue), 0) as totalCurrent,
+   595→          COALESCE(SUM(residualValue), 0) as totalResidual
+   596→        FROM assets WHERE tenantId = ?
+   597→      `).get(tid) as any;
+   598→
+   599→      // Depreciation = purchaseValue - currentValue
+   600→      const depreciationRow = db.prepare(`
+   601→        SELECT COALESCE(SUM(purchaseValue - currentValue), 0) as total
+   602→        FROM assets WHERE tenantId = ?
+   603→      `).get(tid) as any;
+   604→
+   605→      const maintenanceDue = db.prepare(`
+   606→        SELECT COUNT(*) as c FROM asset_maintenance
+   607→        WHERE tenantId = ? AND status IN ('scheduled', 'in-progress')
+   608→      `).get(tid) as any;
+   609→
+   610→      const maintenanceCost = db.prepare(`
+   611→        SELECT COALESCE(SUM(cost), 0) as total FROM asset_maintenance
+   612→        WHERE tenantId = ? AND status = 'completed'
+   613→      `).get(tid) as any;
+   614→
+   615→      const upcomingMaintenance = db.prepare(`
+   616→        SELECT m.*, a.tag as assetTag, a.name as assetName
+   617→        FROM asset_maintenance m LEFT JOIN assets a ON m.assetId = a.id
+   618→        WHERE m.tenantId = ? AND m.status IN ('scheduled', 'in-progress')
+   619→        ORDER BY m.startDate ASC LIMIT 5
+   620→      `).all(tid);
+   621→
+   622→      const recentActivities = db.prepare(`
+   623→        SELECT act.*, a.tag as assetTag
+   624→        FROM asset_activities act
+   625→        LEFT JOIN assets a ON act.assetId = a.id
+   626→        WHERE act.tenantId = ?
+   627→        ORDER BY act.createdAt DESC LIMIT 8
+   628→      `).all(tid);
+   629→
+   630→      const totalCategories = (db.prepare("SELECT COUNT(*) as c FROM asset_categories WHERE tenantId = ?").get(tid) as any).c;
+   631→      const totalLocations = (db.prepare("SELECT COUNT(*) as c FROM asset_locations WHERE tenantId = ?").get(tid) as any).c;
+   632→
+   633→      const r = json({
+   634→        totalAssets,
+   635→        totalCategories,
+   636→        totalLocations,
+   637→        byStatus,
+   638→        byCategory,
+   639→        byCondition,
+   640→        byLocation,
+   641→        totalPurchase: totals?.totalPurchase || 0,
+   642→        totalCurrent: totals?.totalCurrent || 0,
+   643→        totalResidual: totals?.totalResidual || 0,
+   644→        totalDepreciation: depreciationRow?.total || 0,
+   645→        maintenanceDue: maintenanceDue?.c || 0,
+   646→        maintenanceCost: maintenanceCost?.total || 0,
+   647→        upcomingMaintenance,
+   648→        recentActivities,
+   649→      });
+   650→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   651→    }
+   652→
+   653→    // 404
+   654→    const r = json({ error: "Not found", path }, 404);
+   655→    res.writeHead(r.status, r.headers); res.end(r.body);
+   656→  } catch (err: any) {
+   657→    console.error("[assets-service] Error:", err);
+   658→    const r = json({ error: err.message }, 500);
+   659→    res.writeHead(r.status, r.headers);
+   660→    res.end(r.body);
+   661→  }
+   662→});
+   663→
+   664→server.listen(PORT, () => {
+   665→  console.log(`[assets-service] OryxOS Assets microservice running on port ${PORT}`);
+   666→  console.log(`[assets-service] Database: ${DB_PATH}`);
+   667→});
+   668→
+   669→process.on("SIGTERM", () => { server.close(); db.close(); process.exit(0); });
+   670→process.on("SIGINT", () => { server.close(); db.close(); process.exit(0); });
+   671→

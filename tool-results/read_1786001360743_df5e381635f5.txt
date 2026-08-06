@@ -1,0 +1,947 @@
+     1→'use client'
+     2→
+     3→import { useState, useEffect, useCallback } from 'react'
+     4→import { motion, AnimatePresence } from 'framer-motion'
+     5→import {
+     6→  UsersRound, Plus, Search, Mail, Phone, Pencil, Trash2,
+     7→  Building2, DollarSign, UserCheck, UserX, MapPin
+     8→} from 'lucide-react'
+     9→import { Button } from '@/components/ui/button'
+    10→import { Input } from '@/components/ui/input'
+    11→import { Label } from '@/components/ui/label'
+    12→import { Badge } from '@/components/ui/badge'
+    13→import {
+    14→  Dialog, DialogContent, DialogHeader, DialogTitle,
+    15→  DialogDescription, DialogFooter, DialogClose
+    16→} from '@/components/ui/dialog'
+    17→
+    18→/* ═══════════════════════════════════════════════════════════════
+    19→   Types
+    20→   ═══════════════════════════════════════════════════════════════ */
+    21→
+    22→interface Employee {
+    23→  id: string
+    24→  firstName: string
+    25→  lastName: string
+    26→  email: string
+    27→  phone?: string | null
+    28→  department?: string | null
+    29→  jobTitle?: string | null
+    30→  status: string
+    31→  salary: number
+    32→  hireDate?: string | null
+    33→  avatarUrl?: string | null
+    34→  createdAt: string
+    35→  updatedAt: string
+    36→}
+    37→
+    38→interface Department {
+    39→  id: string
+    40→  name: string
+    41→  description?: string | null
+    42→  head?: string | null
+    43→  budget: number
+    44→  createdAt: string
+    45→  updatedAt: string
+    46→}
+    47→
+    48→type TabType = 'employees' | 'departments'
+    49→
+    50→/* ═══════════════════════════════════════════════════════════════
+    51→   Constants
+    52→   ═══════════════════════════════════════════════════════════════ */
+    53→
+    54→const STATUS_STYLES: Record<string, string> = {
+    55→  active: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+    56→  on_leave: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+    57→  remote: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20',
+    58→}
+    59→
+    60→const STATUS_LABELS: Record<string, string> = {
+    61→  active: 'Active',
+    62→  on_leave: 'On Leave',
+    63→  remote: 'Remote',
+    64→}
+    65→
+    66→const DEPT_COLORS: Record<string, string> = {
+    67→  Engineering: '#f59e0b',
+    68→  Design: '#ec4899',
+    69→  Marketing: '#8b5cf6',
+    70→  Operations: '#10b981',
+    71→  'Human Resources': '#06b6d4',
+    72→  Analytics: '#f97316',
+    73→}
+    74→
+    75→function getDeptColor(dept: string | null | undefined): string {
+    76→  if (!dept) return '#6b7280'
+    77→  return DEPT_COLORS[dept] || '#6b7280'
+    78→}
+    79→
+    80→function getInitials(firstName: string, lastName: string): string {
+    81→  return (firstName[0] || '') + (lastName[0] || '')
+    82→}
+    83→
+    84→/* ═══════════════════════════════════════════════════════════════
+    85→   Animation variants
+    86→   ═══════════════════════════════════════════════════════════════ */
+    87→
+    88→const cardVariants = {
+    89→  hidden: { opacity: 0, y: 12 },
+    90→  visible: (i: number) => ({
+    91→    opacity: 1,
+    92→    y: 0,
+    93→    transition: { delay: i * 0.04, duration: 0.3, ease: 'easeOut' as const },
+    94→  }),
+    95→  exit: { opacity: 0, y: -8, transition: { duration: 0.15 } },
+    96→}
+    97→
+    98→/* ═══════════════════════════════════════════════════════════════
+    99→   Empty Employee Form
+   100→   ═══════════════════════════════════════════════════════════════ */
+   101→
+   102→function emptyEmployeeForm(): Record<string, string> {
+   103→  return {
+   104→    firstName: '',
+   105→    lastName: '',
+   106→    email: '',
+   107→    phone: '',
+   108→    department: '',
+   109→    jobTitle: '',
+   110→    status: 'active',
+   111→    salary: '',
+   112→    hireDate: '',
+   113→  }
+   114→}
+   115→
+   116→function emptyDepartmentForm(): Record<string, string> {
+   117→  return {
+   118→    name: '',
+   119→    description: '',
+   120→    head: '',
+   121→    budget: '',
+   122→  }
+   123→}
+   124→
+   125→/* ═══════════════════════════════════════════════════════════════
+   126→   HRMModule Component
+   127→   ═══════════════════════════════════════════════════════════════ */
+   128→
+   129→export function HRMModule() {
+   130→  // ── State ────────────────────────────────────────────────────
+   131→  const [activeTab, setActiveTab] = useState<TabType>('employees')
+   132→  const [employees, setEmployees] = useState<Employee[]>([])
+   133→  const [departments, setDepartments] = useState<Department[]>([])
+   134→  const [loading, setLoading] = useState(true)
+   135→  const [error, setError] = useState<string | null>(null)
+   136→
+   137→  // Search & filter
+   138→  const [searchQuery, setSearchQuery] = useState('')
+   139→  const [filterDept, setFilterDept] = useState('')
+   140→  const [filterStatus, setFilterStatus] = useState('')
+   141→
+   142→  // Dialogs
+   143→  const [empDialogOpen, setEmpDialogOpen] = useState(false)
+   144→  const [empEditMode, setEmpEditMode] = useState(false)
+   145→  const [editingEmpId, setEditingEmpId] = useState<string | null>(null)
+   146→  const [empForm, setEmpForm] = useState(emptyEmployeeForm())
+   147→  const [empSubmitting, setEmpSubmitting] = useState(false)
+   148→
+   149→  const [deptDialogOpen, setDeptDialogOpen] = useState(false)
+   150→  const [deptEditMode, setDeptEditMode] = useState(false)
+   151→  const [editingDeptId, setEditingDeptId] = useState<string | null>(null)
+   152→  const [deptForm, setDeptForm] = useState(emptyDepartmentForm())
+   153→  const [deptSubmitting, setDeptSubmitting] = useState(false)
+   154→
+   155→  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+   156→  const [deleteTarget, setDeleteTarget] = useState<{ type: 'employee' | 'department'; id: string; name: string } | null>(null)
+   157→  const [deleting, setDeleting] = useState(false)
+   158→
+   159→  // ── Data fetching ────────────────────────────────────────────
+   160→  useEffect(() => {
+   161→    let cancelled = false
+   162→    const load = async () => {
+   163→      try {
+   164→        const params = new URLSearchParams()
+   165→        if (searchQuery) params.set('search', searchQuery)
+   166→        if (filterDept) params.set('department', filterDept)
+   167→        if (filterStatus) params.set('status', filterStatus)
+   168→
+   169→        const [empRes, deptRes] = await Promise.all([
+   170→          fetch(`/api/cpanel/employees?${params.toString()}`),
+   171→          fetch('/api/cpanel/departments'),
+   172→        ])
+   173→        const empJson = await empRes.json()
+   174→        const deptJson = await deptRes.json()
+   175→
+   176→        if (!cancelled) {
+   177→          if (empJson.success) {
+   178→            setEmployees(empJson.data)
+   179→            setError(null)
+   180→          } else {
+   181→            setError(empJson.error || 'Failed to fetch employees')
+   182→          }
+   183→          if (deptJson.success) setDepartments(deptJson.data)
+   184→        }
+   185→      } catch {
+   186→        if (!cancelled) setError('Failed to fetch data')
+   187→      } finally {
+   188→        if (!cancelled) setLoading(false)
+   189→      }
+   190→    }
+   191→    load()
+   192→    return () => { cancelled = true }
+   193→  }, [searchQuery, filterDept, filterStatus])
+   194→
+   195→  const refetchData = useCallback(async () => {
+   196→    try {
+   197→      const params = new URLSearchParams()
+   198→      if (searchQuery) params.set('search', searchQuery)
+   199→      if (filterDept) params.set('department', filterDept)
+   200→      if (filterStatus) params.set('status', filterStatus)
+   201→
+   202→      const [empRes, deptRes] = await Promise.all([
+   203→        fetch(`/api/cpanel/employees?${params.toString()}`),
+   204→        fetch('/api/cpanel/departments'),
+   205→      ])
+   206→      const empJson = await empRes.json()
+   207→      const deptJson = await deptRes.json()
+   208→
+   209→      if (empJson.success) {
+   210→        setEmployees(empJson.data)
+   211→        setError(null)
+   212→      } else {
+   213→        setError(empJson.error || 'Failed to fetch employees')
+   214→      }
+   215→      if (deptJson.success) setDepartments(deptJson.data)
+   216→    } catch {
+   217→      setError('Failed to fetch data')
+   218→    }
+   219→  }, [searchQuery, filterDept, filterStatus])
+   220→
+   221→  // ── Employee CRUD ────────────────────────────────────────────
+   222→  function openAddEmployee() {
+   223→    setEmpEditMode(false)
+   224→    setEditingEmpId(null)
+   225→    setEmpForm(emptyEmployeeForm())
+   226→    setEmpDialogOpen(true)
+   227→  }
+   228→
+   229→  function openEditEmployee(emp: Employee) {
+   230→    setEmpEditMode(true)
+   231→    setEditingEmpId(emp.id)
+   232→    setEmpForm({
+   233→      firstName: emp.firstName,
+   234→      lastName: emp.lastName,
+   235→      email: emp.email,
+   236→      phone: emp.phone || '',
+   237→      department: emp.department || '',
+   238→      jobTitle: emp.jobTitle || '',
+   239→      status: emp.status,
+   240→      salary: emp.salary.toString(),
+   241→      hireDate: emp.hireDate ? emp.hireDate.split('T')[0] : '',
+   242→    })
+   243→    setEmpDialogOpen(true)
+   244→  }
+   245→
+   246→  async function handleEmployeeSubmit() {
+   247→    setEmpSubmitting(true)
+   248→    try {
+   249→      const payload: Record<string, unknown> = {
+   250→        firstName: empForm.firstName,
+   251→        lastName: empForm.lastName,
+   252→        email: empForm.email,
+   253→        phone: empForm.phone || null,
+   254→        department: empForm.department || null,
+   255→        jobTitle: empForm.jobTitle || null,
+   256→        status: empForm.status,
+   257→        salary: parseFloat(empForm.salary) || 0,
+   258→        hireDate: empForm.hireDate || null,
+   259→      }
+   260→
+   261→      let res: Response
+   262→      if (empEditMode && editingEmpId) {
+   263→        payload.id = editingEmpId
+   264→        res = await fetch('/api/cpanel/employees', {
+   265→          method: 'PUT',
+   266→          headers: { 'Content-Type': 'application/json' },
+   267→          body: JSON.stringify(payload),
+   268→        })
+   269→      } else {
+   270→        res = await fetch('/api/cpanel/employees', {
+   271→          method: 'POST',
+   272→          headers: { 'Content-Type': 'application/json' },
+   273→          body: JSON.stringify(payload),
+   274→        })
+   275→      }
+   276→
+   277→      const json = await res.json()
+   278→      if (json.success) {
+   279→        setEmpDialogOpen(false)
+   280→        refetchData()
+   281→      } else {
+   282→        setError(json.error || 'Operation failed')
+   283→      }
+   284→    } catch {
+   285→      setError('Operation failed')
+   286→    } finally {
+   287→      setEmpSubmitting(false)
+   288→    }
+   289→  }
+   290→
+   291→  // ── Department CRUD ──────────────────────────────────────────
+   292→  function openAddDepartment() {
+   293→    setDeptEditMode(false)
+   294→    setEditingDeptId(null)
+   295→    setDeptForm(emptyDepartmentForm())
+   296→    setDeptDialogOpen(true)
+   297→  }
+   298→
+   299→  function openEditDepartment(dept: Department) {
+   300→    setDeptEditMode(true)
+   301→    setEditingDeptId(dept.id)
+   302→    setDeptForm({
+   303→      name: dept.name,
+   304→      description: dept.description || '',
+   305→      head: dept.head || '',
+   306→      budget: dept.budget.toString(),
+   307→    })
+   308→    setDeptDialogOpen(true)
+   309→  }
+   310→
+   311→  async function handleDepartmentSubmit() {
+   312→    setDeptSubmitting(true)
+   313→    try {
+   314→      const payload: Record<string, unknown> = {
+   315→        name: deptForm.name,
+   316→        description: deptForm.description || null,
+   317→        head: deptForm.head || null,
+   318→        budget: parseFloat(deptForm.budget) || 0,
+   319→      }
+   320→
+   321→      let res: Response
+   322→      if (deptEditMode && editingDeptId) {
+   323→        payload.id = editingDeptId
+   324→        res = await fetch('/api/cpanel/departments', {
+   325→          method: 'PUT',
+   326→          headers: { 'Content-Type': 'application/json' },
+   327→          body: JSON.stringify(payload),
+   328→        })
+   329→      } else {
+   330→        res = await fetch('/api/cpanel/departments', {
+   331→          method: 'POST',
+   332→          headers: { 'Content-Type': 'application/json' },
+   333→          body: JSON.stringify(payload),
+   334→        })
+   335→      }
+   336→
+   337→      const json = await res.json()
+   338→      if (json.success) {
+   339→        setDeptDialogOpen(false)
+   340→        refetchData()
+   341→      } else {
+   342→        setError(json.error || 'Operation failed')
+   343→      }
+   344→    } catch {
+   345→      setError('Operation failed')
+   346→    } finally {
+   347→      setDeptSubmitting(false)
+   348→    }
+   349→  }
+   350→
+   351→  // ── Delete ───────────────────────────────────────────────────
+   352→  function openDeleteConfirm(type: 'employee' | 'department', id: string, name: string) {
+   353→    setDeleteTarget({ type, id, name })
+   354→    setDeleteDialogOpen(true)
+   355→  }
+   356→
+   357→  async function handleDelete() {
+   358→    if (!deleteTarget) return
+   359→    setDeleting(true)
+   360→    try {
+   361→      const endpoint = deleteTarget.type === 'employee' ? '/api/cpanel/employees' : '/api/cpanel/departments'
+   362→      const res = await fetch(endpoint, {
+   363→        method: 'DELETE',
+   364→        headers: { 'Content-Type': 'application/json' },
+   365→        body: JSON.stringify({ id: deleteTarget.id }),
+   366→      })
+   367→      const json = await res.json()
+   368→      if (json.success) {
+   369→        setDeleteDialogOpen(false)
+   370→        setDeleteTarget(null)
+   371→        refetchData()
+   372→      } else {
+   373→        setError(json.error || 'Delete failed')
+   374→      }
+   375→    } catch {
+   376→      setError('Delete failed')
+   377→    } finally {
+   378→      setDeleting(false)
+   379→    }
+   380→  }
+   381→
+   382→  // ── Computed values ──────────────────────────────────────────
+   383→  const totalEmployees = employees.length
+   384→  const activeCount = employees.filter((e) => e.status === 'active').length
+   385→  const onLeaveCount = employees.filter((e) => e.status === 'on_leave').length
+   386→  const remoteCount = employees.filter((e) => e.status === 'remote').length
+   387→
+   388→  function getDeptEmployeeCount(deptName: string): number {
+   389→    return employees.filter((e) => e.department === deptName).length
+   390→  }
+   391→
+   392→  // ── Render ───────────────────────────────────────────────────
+   393→  return (
+   394→    <div className="space-y-6 module-hrm">
+   395→      {/* Header */}
+   396→      <div className="flex items-center justify-between flex-wrap gap-3">
+   397→        <div className="flex items-center gap-3">
+   398→          <div className="p-2 rounded-[4px]" style={{ background: 'var(--module-accent-light)' }}>
+   399→            <UsersRound className="size-5" style={{ color: 'var(--module-accent)' }} />
+   400→          </div>
+   401→          <div>
+   402→            <h2 className="text-2xl font-bold tracking-tight">HRM</h2>
+   403→            <p className="text-sm text-muted-foreground">Human Resource Management</p>
+   404→          </div>
+   405→        </div>
+   406→        <Button
+   407→          className="btn-cta"
+   408→          onClick={activeTab === 'employees' ? openAddEmployee : openAddDepartment}
+   409→        >
+   410→          <Plus className="size-4 mr-1" />
+   411→          {activeTab === 'employees' ? 'Add Employee' : 'Add Department'}
+   412→        </Button>
+   413→      </div>
+   414→
+   415→      {/* Sub-tab navigation */}
+   416→      <div className="flex gap-1 p-1 rounded-lg bg-secondary/50 w-fit">
+   417→        {(['employees', 'departments'] as TabType[]).map((tab) => (
+   418→          <button
+   419→            key={tab}
+   420→            onClick={() => setActiveTab(tab)}
+   421→            className={`px-4 py-1.5 text-sm font-medium rounded-md transition-all ${
+   422→              activeTab === tab
+   423→                ? 'bg-background shadow-sm'
+   424→                : 'text-muted-foreground hover:text-foreground'
+   425→            }`}
+   426→          >
+   427→            {tab === 'employees' ? 'Employees' : 'Departments'}
+   428→          </button>
+   429→        ))}
+   430→      </div>
+   431→
+   432→      {/* Stats */}
+   433→      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+   434→        <div className="glass-card p-4 flex items-center gap-3">
+   435→          <div className="p-2 rounded-[4px]" style={{ background: 'var(--module-accent-light)' }}>
+   436→            <UsersRound className="size-4" style={{ color: 'var(--module-accent)' }} />
+   437→          </div>
+   438→          <div>
+   439→            <p className="text-xs text-muted-foreground">Total</p>
+   440→            <p className="text-lg font-bold">{totalEmployees}</p>
+   441→          </div>
+   442→        </div>
+   443→        <div className="glass-card p-4 flex items-center gap-3">
+   444→          <div className="p-2 rounded-[4px] bg-emerald-500/10">
+   445→            <UserCheck className="size-4 text-emerald-600 dark:text-emerald-400" />
+   446→          </div>
+   447→          <div>
+   448→            <p className="text-xs text-muted-foreground">Active</p>
+   449→            <p className="text-lg font-bold">{activeCount}</p>
+   450→          </div>
+   451→        </div>
+   452→        <div className="glass-card p-4 flex items-center gap-3">
+   453→          <div className="p-2 rounded-[4px] bg-amber-500/10">
+   454→            <UserX className="size-4 text-amber-600 dark:text-amber-400" />
+   455→          </div>
+   456→          <div>
+   457→            <p className="text-xs text-muted-foreground">On Leave</p>
+   458→            <p className="text-lg font-bold">{onLeaveCount}</p>
+   459→          </div>
+   460→        </div>
+   461→        <div className="glass-card p-4 flex items-center gap-3">
+   462→          <div className="p-2 rounded-[4px] bg-sky-500/10">
+   463→            <MapPin className="size-4 text-sky-600 dark:text-sky-400" />
+   464→          </div>
+   465→          <div>
+   466→            <p className="text-xs text-muted-foreground">Remote</p>
+   467→            <p className="text-lg font-bold">{remoteCount}</p>
+   468→          </div>
+   469→        </div>
+   470→      </div>
+   471→
+   472→      {/* Search & Filter bar */}
+   473→      <div className="glass-card p-4 flex flex-wrap items-center gap-3">
+   474→        <div className="relative flex-1 min-w-[200px] max-w-sm">
+   475→          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+   476→          <Input
+   477→            placeholder={activeTab === 'employees' ? 'Search by name or email...' : 'Search departments...'}
+   478→            className="pl-9 h-9 bg-secondary/50 rounded-[4px]"
+   479→            value={searchQuery}
+   480→            onChange={(e) => setSearchQuery(e.target.value)}
+   481→          />
+   482→        </div>
+   483→        {activeTab === 'employees' && (
+   484→          <>
+   485→            <select
+   486→              className="h-9 rounded-[4px] border border-input bg-secondary/50 px-3 text-sm text-foreground outline-none focus:border-ring"
+   487→              value={filterDept}
+   488→              onChange={(e) => setFilterDept(e.target.value)}
+   489→            >
+   490→              <option value="">All Departments</option>
+   491→              {departments.map((d) => (
+   492→                <option key={d.id} value={d.name}>{d.name}</option>
+   493→              ))}
+   494→            </select>
+   495→            <select
+   496→              className="h-9 rounded-[4px] border border-input bg-secondary/50 px-3 text-sm text-foreground outline-none focus:border-ring"
+   497→              value={filterStatus}
+   498→              onChange={(e) => setFilterStatus(e.target.value)}
+   499→            >
+   500→              <option value="">All Status</option>
+   501→              <option value="active">Active</option>
+   502→              <option value="on_leave">On Leave</option>
+   503→              <option value="remote">Remote</option>
+   504→            </select>
+   505→          </>
+   506→        )}
+   507→        <span className="text-sm text-muted-foreground ml-auto">
+   508→          {activeTab === 'employees' ? `${employees.length} employees` : `${departments.length} departments`}
+   509→        </span>
+   510→      </div>
+   511→
+   512→      {/* Error message */}
+   513→      {error && (
+   514→        <div className="glass-card p-4 border border-destructive/30 text-destructive text-sm">
+   515→          {error}
+   516→          <button className="ml-2 underline" onClick={() => setError(null)}>Dismiss</button>
+   517→        </div>
+   518→      )}
+   519→
+   520→      {/* Loading */}
+   521→      {loading && (
+   522→        <div className="flex items-center justify-center py-12">
+   523→          <div className="size-8 border-2 border-muted-foreground/30 border-t-[var(--module-accent)] rounded-full animate-spin" />
+   524→        </div>
+   525→      )}
+   526→
+   527→      {/* Content */}
+   528→      {!loading && activeTab === 'employees' && (
+   529→        <>
+   530→          {employees.length === 0 ? (
+   531→            <div className="glass-card p-12 text-center text-muted-foreground">
+   532→              <UsersRound className="size-12 mx-auto mb-3 opacity-30" />
+   533→              <p className="text-lg font-medium">No employees found</p>
+   534→              <p className="text-sm mt-1">Add your first employee to get started.</p>
+   535→              <Button className="btn-cta mt-4" onClick={openAddEmployee}>
+   536→                <Plus className="size-4 mr-1" /> Add Employee
+   537→              </Button>
+   538→            </div>
+   539→          ) : (
+   540→            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+   541→              <AnimatePresence mode="popLayout">
+   542→                {employees.map((emp, i) => (
+   543→                  <motion.div
+   544→                    key={emp.id}
+   545→                    custom={i}
+   546→                    variants={cardVariants}
+   547→                    initial="hidden"
+   548→                    animate="visible"
+   549→                    exit="exit"
+   550→                    layout
+   551→                    className="glass-card p-4 group relative hover:ring-1 hover:ring-[var(--module-accent)]/30 transition-all"
+   552→                  >
+   553→                    {/* Hover actions */}
+   554→                    <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+   555→                      <button
+   556→                        onClick={() => openEditEmployee(emp)}
+   557→                        className="p-1.5 rounded-md bg-background/80 hover:bg-accent transition-colors"
+   558→                        title="Edit"
+   559→                      >
+   560→                        <Pencil className="size-3.5 text-muted-foreground" />
+   561→                      </button>
+   562→                      <button
+   563→                        onClick={() => openDeleteConfirm('employee', emp.id, `${emp.firstName} ${emp.lastName}`)}
+   564→                        className="p-1.5 rounded-md bg-background/80 hover:bg-destructive/10 transition-colors"
+   565→                        title="Delete"
+   566→                      >
+   567→                        <Trash2 className="size-3.5 text-destructive" />
+   568→                      </button>
+   569→                    </div>
+   570→
+   571→                    <div className="flex items-start gap-3">
+   572→                      {/* Avatar */}
+   573→                      <div
+   574→                        className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-white shrink-0"
+   575→                        style={{ background: getDeptColor(emp.department) }}
+   576→                      >
+   577→                        {getInitials(emp.firstName, emp.lastName)}
+   578→                      </div>
+   579→
+   580→                      <div className="flex-1 min-w-0">
+   581→                        <p className="font-semibold truncate">
+   582→                          {emp.firstName} {emp.lastName}
+   583→                        </p>
+   584→                        {emp.jobTitle && (
+   585→                          <p className="text-xs text-muted-foreground truncate">{emp.jobTitle}</p>
+   586→                        )}
+   587→                        <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+   588→                          {emp.department && (
+   589→                            <Badge variant="secondary" className="text-[10px] px-2 py-0">
+   590→                              {emp.department}
+   591→                            </Badge>
+   592→                          )}
+   593→                          <Badge
+   594→                            variant="outline"
+   595→                            className={`text-[10px] px-2 py-0 ${STATUS_STYLES[emp.status] || ''}`}
+   596→                          >
+   597→                            {STATUS_LABELS[emp.status] || emp.status}
+   598→                          </Badge>
+   599→                        </div>
+   600→                      </div>
+   601→                    </div>
+   602→
+   603→                    {/* Contact info */}
+   604→                    <div className="mt-3 pt-3 border-t border-border/50 flex flex-col gap-1.5">
+   605→                      {emp.email && (
+   606→                        <div className="flex items-center gap-2 text-xs text-muted-foreground truncate">
+   607→                          <Mail className="size-3 shrink-0" />
+   608→                          <span className="truncate">{emp.email}</span>
+   609→                        </div>
+   610→                      )}
+   611→                      {emp.phone && (
+   612→                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+   613→                          <Phone className="size-3 shrink-0" />
+   614→                          <span>{emp.phone}</span>
+   615→                        </div>
+   616→                      )}
+   617→                    </div>
+   618→                  </motion.div>
+   619→                ))}
+   620→              </AnimatePresence>
+   621→            </div>
+   622→          )}
+   623→        </>
+   624→      )}
+   625→
+   626→      {!loading && activeTab === 'departments' && (
+   627→        <>
+   628→          {departments.length === 0 ? (
+   629→            <div className="glass-card p-12 text-center text-muted-foreground">
+   630→              <Building2 className="size-12 mx-auto mb-3 opacity-30" />
+   631→              <p className="text-lg font-medium">No departments found</p>
+   632→              <p className="text-sm mt-1">Add your first department to get started.</p>
+   633→              <Button className="btn-cta mt-4" onClick={openAddDepartment}>
+   634→                <Plus className="size-4 mr-1" /> Add Department
+   635→              </Button>
+   636→            </div>
+   637→          ) : (
+   638→            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+   639→              <AnimatePresence mode="popLayout">
+   640→                {departments.map((dept, i) => (
+   641→                  <motion.div
+   642→                    key={dept.id}
+   643→                    custom={i}
+   644→                    variants={cardVariants}
+   645→                    initial="hidden"
+   646→                    animate="visible"
+   647→                    exit="exit"
+   648→                    layout
+   649→                    className="glass-card p-4 group relative hover:ring-1 hover:ring-[var(--module-accent)]/30 transition-all"
+   650→                  >
+   651→                    {/* Hover actions */}
+   652→                    <div className="absolute top-3 right-3 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+   653→                      <button
+   654→                        onClick={() => openEditDepartment(dept)}
+   655→                        className="p-1.5 rounded-md bg-background/80 hover:bg-accent transition-colors"
+   656→                        title="Edit"
+   657→                      >
+   658→                        <Pencil className="size-3.5 text-muted-foreground" />
+   659→                      </button>
+   660→                      <button
+   661→                        onClick={() => openDeleteConfirm('department', dept.id, dept.name)}
+   662→                        className="p-1.5 rounded-md bg-background/80 hover:bg-destructive/10 transition-colors"
+   663→                        title="Delete"
+   664→                      >
+   665→                        <Trash2 className="size-3.5 text-destructive" />
+   666→                      </button>
+   667→                    </div>
+   668→
+   669→                    <div className="flex items-start gap-3">
+   670→                      <div
+   671→                        className="w-11 h-11 rounded-lg flex items-center justify-center text-sm font-bold text-white shrink-0"
+   672→                        style={{ background: getDeptColor(dept.name) }}
+   673→                      >
+   674→                        <Building2 className="size-5" />
+   675→                      </div>
+   676→
+   677→                      <div className="flex-1 min-w-0">
+   678→                        <p className="font-semibold truncate">{dept.name}</p>
+   679→                        {dept.head && (
+   680→                          <p className="text-xs text-muted-foreground truncate">
+   681→                            Head: {dept.head}
+   682→                          </p>
+   683→                        )}
+   684→                      </div>
+   685→                    </div>
+   686→
+   687→                    {dept.description && (
+   688→                      <p className="mt-2 text-xs text-muted-foreground line-clamp-2">
+   689→                        {dept.description}
+   690→                      </p>
+   691→                    )}
+   692→
+   693→                    <div className="mt-3 pt-3 border-t border-border/50 flex items-center gap-4">
+   694→                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+   695→                        <UsersRound className="size-3" />
+   696→                        <span>{getDeptEmployeeCount(dept.name)} employees</span>
+   697→                      </div>
+   698→                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+   699→                        <DollarSign className="size-3" />
+   700→                        <span>${dept.budget.toLocaleString()}</span>
+   701→                      </div>
+   702→                    </div>
+   703→                  </motion.div>
+   704→                ))}
+   705→              </AnimatePresence>
+   706→            </div>
+   707→          )}
+   708→        </>
+   709→      )}
+   710→
+   711→      {/* ═══════════════════════════════════════════════════════════
+   712→          Employee Dialog
+   713→          ═══════════════════════════════════════════════════════════ */}
+   714→      <Dialog open={empDialogOpen} onOpenChange={setEmpDialogOpen}>
+   715→        <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+   716→          <DialogHeader>
+   717→            <DialogTitle>{empEditMode ? 'Edit Employee' : 'Add Employee'}</DialogTitle>
+   718→            <DialogDescription>
+   719→              {empEditMode ? 'Update employee information.' : 'Fill in the details to add a new employee.'}
+   720→            </DialogDescription>
+   721→          </DialogHeader>
+   722→
+   723→          <div className="grid gap-4 py-2">
+   724→            <div className="grid grid-cols-2 gap-3">
+   725→              <div className="space-y-1.5">
+   726→                <Label htmlFor="emp-firstName">First Name *</Label>
+   727→                <Input
+   728→                  id="emp-firstName"
+   729→                  value={empForm.firstName}
+   730→                  onChange={(e) => setEmpForm({ ...empForm, firstName: e.target.value })}
+   731→                  placeholder="John"
+   732→                />
+   733→              </div>
+   734→              <div className="space-y-1.5">
+   735→                <Label htmlFor="emp-lastName">Last Name *</Label>
+   736→                <Input
+   737→                  id="emp-lastName"
+   738→                  value={empForm.lastName}
+   739→                  onChange={(e) => setEmpForm({ ...empForm, lastName: e.target.value })}
+   740→                  placeholder="Doe"
+   741→                />
+   742→              </div>
+   743→            </div>
+   744→
+   745→            <div className="space-y-1.5">
+   746→              <Label htmlFor="emp-email">Email *</Label>
+   747→              <Input
+   748→                id="emp-email"
+   749→                type="email"
+   750→                value={empForm.email}
+   751→                onChange={(e) => setEmpForm({ ...empForm, email: e.target.value })}
+   752→                placeholder="john@company.com"
+   753→              />
+   754→            </div>
+   755→
+   756→            <div className="grid grid-cols-2 gap-3">
+   757→              <div className="space-y-1.5">
+   758→                <Label htmlFor="emp-phone">Phone</Label>
+   759→                <Input
+   760→                  id="emp-phone"
+   761→                  value={empForm.phone}
+   762→                  onChange={(e) => setEmpForm({ ...empForm, phone: e.target.value })}
+   763→                  placeholder="+1 555-0100"
+   764→                />
+   765→              </div>
+   766→              <div className="space-y-1.5">
+   767→                <Label htmlFor="emp-jobTitle">Job Title</Label>
+   768→                <Input
+   769→                  id="emp-jobTitle"
+   770→                  value={empForm.jobTitle}
+   771→                  onChange={(e) => setEmpForm({ ...empForm, jobTitle: e.target.value })}
+   772→                  placeholder="Software Engineer"
+   773→                />
+   774→              </div>
+   775→            </div>
+   776→
+   777→            <div className="grid grid-cols-2 gap-3">
+   778→              <div className="space-y-1.5">
+   779→                <Label htmlFor="emp-department">Department</Label>
+   780→                <select
+   781→                  id="emp-department"
+   782→                  className="flex h-9 w-full rounded-[4px] border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+   783→                  value={empForm.department}
+   784→                  onChange={(e) => setEmpForm({ ...empForm, department: e.target.value })}
+   785→                >
+   786→                  <option value="">Select department</option>
+   787→                  {departments.map((d) => (
+   788→                    <option key={d.id} value={d.name}>{d.name}</option>
+   789→                  ))}
+   790→                </select>
+   791→              </div>
+   792→              <div className="space-y-1.5">
+   793→                <Label htmlFor="emp-status">Status</Label>
+   794→                <select
+   795→                  id="emp-status"
+   796→                  className="flex h-9 w-full rounded-[4px] border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors outline-none focus:border-ring focus:ring-2 focus:ring-ring/20"
+   797→                  value={empForm.status}
+   798→                  onChange={(e) => setEmpForm({ ...empForm, status: e.target.value })}
+   799→                >
+   800→                  <option value="active">Active</option>
+   801→                  <option value="on_leave">On Leave</option>
+   802→                  <option value="remote">Remote</option>
+   803→                </select>
+   804→              </div>
+   805→            </div>
+   806→
+   807→            <div className="grid grid-cols-2 gap-3">
+   808→              <div className="space-y-1.5">
+   809→                <Label htmlFor="emp-salary">Salary</Label>
+   810→                <Input
+   811→                  id="emp-salary"
+   812→                  type="number"
+   813→                  value={empForm.salary}
+   814→                  onChange={(e) => setEmpForm({ ...empForm, salary: e.target.value })}
+   815→                  placeholder="75000"
+   816→                />
+   817→              </div>
+   818→              <div className="space-y-1.5">
+   819→                <Label htmlFor="emp-hireDate">Hire Date</Label>
+   820→                <Input
+   821→                  id="emp-hireDate"
+   822→                  type="date"
+   823→                  value={empForm.hireDate}
+   824→                  onChange={(e) => setEmpForm({ ...empForm, hireDate: e.target.value })}
+   825→                />
+   826→              </div>
+   827→            </div>
+   828→          </div>
+   829→
+   830→          <DialogFooter>
+   831→            <DialogClose asChild>
+   832→              <Button variant="outline" disabled={empSubmitting}>Cancel</Button>
+   833→            </DialogClose>
+   834→            <Button
+   835→              className="btn-cta"
+   836→              onClick={handleEmployeeSubmit}
+   837→              disabled={empSubmitting || !empForm.firstName || !empForm.lastName || !empForm.email}
+   838→            >
+   839→              {empSubmitting ? 'Saving...' : empEditMode ? 'Update Employee' : 'Add Employee'}
+   840→            </Button>
+   841→          </DialogFooter>
+   842→        </DialogContent>
+   843→      </Dialog>
+   844→
+   845→      {/* ═══════════════════════════════════════════════════════════
+   846→          Department Dialog
+   847→          ═══════════════════════════════════════════════════════════ */}
+   848→      <Dialog open={deptDialogOpen} onOpenChange={setDeptDialogOpen}>
+   849→        <DialogContent className="sm:max-w-md">
+   850→          <DialogHeader>
+   851→            <DialogTitle>{deptEditMode ? 'Edit Department' : 'Add Department'}</DialogTitle>
+   852→            <DialogDescription>
+   853→              {deptEditMode ? 'Update department information.' : 'Create a new department.'}
+   854→            </DialogDescription>
+   855→          </DialogHeader>
+   856→
+   857→          <div className="grid gap-4 py-2">
+   858→            <div className="space-y-1.5">
+   859→              <Label htmlFor="dept-name">Department Name *</Label>
+   860→              <Input
+   861→                id="dept-name"
+   862→                value={deptForm.name}
+   863→                onChange={(e) => setDeptForm({ ...deptForm, name: e.target.value })}
+   864→                placeholder="Engineering"
+   865→              />
+   866→            </div>
+   867→
+   868→            <div className="space-y-1.5">
+   869→              <Label htmlFor="dept-description">Description</Label>
+   870→              <textarea
+   871→                id="dept-description"
+   872→                className="flex min-h-[70px] w-full rounded-[4px] border border-input bg-transparent px-3 py-2 text-sm shadow-sm transition-colors outline-none focus:border-ring focus:ring-2 focus:ring-ring/20 resize-none"
+   873→                value={deptForm.description}
+   874→                onChange={(e) => setDeptForm({ ...deptForm, description: e.target.value })}
+   875→                placeholder="Department description..."
+   876→              />
+   877→            </div>
+   878→
+   879→            <div className="grid grid-cols-2 gap-3">
+   880→              <div className="space-y-1.5">
+   881→                <Label htmlFor="dept-head">Department Head</Label>
+   882→                <Input
+   883→                  id="dept-head"
+   884→                  value={deptForm.head}
+   885→                  onChange={(e) => setDeptForm({ ...deptForm, head: e.target.value })}
+   886→                  placeholder="Jane Smith"
+   887→                />
+   888→              </div>
+   889→              <div className="space-y-1.5">
+   890→                <Label htmlFor="dept-budget">Budget</Label>
+   891→                <Input
+   892→                  id="dept-budget"
+   893→                  type="number"
+   894→                  value={deptForm.budget}
+   895→                  onChange={(e) => setDeptForm({ ...deptForm, budget: e.target.value })}
+   896→                  placeholder="500000"
+   897→                />
+   898→              </div>
+   899→            </div>
+   900→          </div>
+   901→
+   902→          <DialogFooter>
+   903→            <DialogClose asChild>
+   904→              <Button variant="outline" disabled={deptSubmitting}>Cancel</Button>
+   905→            </DialogClose>
+   906→            <Button
+   907→              className="btn-cta"
+   908→              onClick={handleDepartmentSubmit}
+   909→              disabled={deptSubmitting || !deptForm.name}
+   910→            >
+   911→              {deptSubmitting ? 'Saving...' : deptEditMode ? 'Update Department' : 'Add Department'}
+   912→            </Button>
+   913→          </DialogFooter>
+   914→        </DialogContent>
+   915→      </Dialog>
+   916→
+   917→      {/* ═══════════════════════════════════════════════════════════
+   918→          Delete Confirmation Dialog
+   919→          ═══════════════════════════════════════════════════════════ */}
+   920→      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+   921→        <DialogContent className="sm:max-w-sm">
+   922→          <DialogHeader>
+   923→            <DialogTitle>Confirm Delete</DialogTitle>
+   924→            <DialogDescription>
+   925→              Are you sure you want to delete{' '}
+   926→              <span className="font-semibold text-foreground">{deleteTarget?.name}</span>?
+   927→              This action cannot be undone.
+   928→            </DialogDescription>
+   929→          </DialogHeader>
+   930→          <DialogFooter>
+   931→            <DialogClose asChild>
+   932→              <Button variant="outline" disabled={deleting}>Cancel</Button>
+   933→            </DialogClose>
+   934→            <Button
+   935→              variant="destructive"
+   936→              onClick={handleDelete}
+   937→              disabled={deleting}
+   938→            >
+   939→              {deleting ? 'Deleting...' : 'Delete'}
+   940→            </Button>
+   941→          </DialogFooter>
+   942→        </DialogContent>
+   943→      </Dialog>
+   944→    </div>
+   945→  )
+   946→}
+   947→

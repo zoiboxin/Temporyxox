@@ -1,0 +1,1149 @@
+     1→     1→"use client";
+     2→     2→
+     3→     3→import { useState, useMemo, useCallback, useEffect } from "react";
+     4→     4→import { motion, AnimatePresence } from "framer-motion";
+     5→     5→import {
+     6→     6→  CheckSquare,
+     7→     7→  Plus,
+     8→     8→  Search,
+     9→     9→  LayoutGrid,
+    10→    10→  List as ListIcon,
+    11→    11→  Calendar,
+    12→    12→  Flag,
+    13→    13→  User,
+    14→    14→  MoreHorizontal,
+    15→    15→  Pencil,
+    16→    16→  Trash2,
+    17→    17→  Copy,
+    18→    18→  X,
+    19→    19→  Clock,
+    20→    20→  CheckCircle2,
+    21→    21→  AlertCircle,
+    22→    22→  CircleDashed,
+    23→    23→  Loader2,
+    24→    24→  Filter,
+    25→    25→  ArrowDownUp,
+    26→    26→  Tag,
+    27→    27→  Users as UsersIcon,
+    28→    28→  TrendingUp,
+    29→    29→} from "lucide-react";
+    30→    30→import { Button } from "@/components/ui/button";
+    31→    31→import { Input } from "@/components/ui/input";
+    32→    32→import { Textarea } from "@/components/ui/textarea";
+    33→    33→import { Label } from "@/components/ui/label";
+    34→    34→import { Badge } from "@/components/ui/badge";
+    35→    35→import {
+    36→    36→  Card,
+    37→    37→  CardContent,
+    38→    38→  CardHeader,
+    39→    39→  CardTitle,
+    40→    40→} from "@/components/ui/card";
+    41→    41→import {
+    42→    42→  Dialog,
+    43→    43→  DialogContent,
+    44→    44→  DialogHeader,
+    45→    45→  DialogTitle,
+    46→    46→  DialogFooter,
+    47→    47→} from "@/components/ui/dialog";
+    48→    48→import {
+    49→    49→  Select,
+    50→    50→  SelectContent,
+    51→    51→  SelectItem,
+    52→    52→  SelectTrigger,
+    53→    53→  SelectValue,
+    54→    54→} from "@/components/ui/select";
+    55→    55→import {
+    56→    56→  Table,
+    57→    57→  TableBody,
+    58→    58→  TableCell,
+    59→    59→  TableHead,
+    60→    60→  TableHeader,
+    61→    61→  TableRow,
+    62→    62→} from "@/components/ui/table";
+    63→    63→import {
+    64→    64→  Avatar,
+    65→    65→  AvatarFallback,
+    66→    66→} from "@/components/ui/avatar";
+    67→    67→import {
+    68→    68→  DropdownMenu,
+    69→    69→  DropdownMenuContent,
+    70→    70→  DropdownMenuItem,
+    71→    71→  DropdownMenuSeparator,
+    72→    72→  DropdownMenuTrigger,
+    73→    73→} from "@/components/ui/dropdown-menu";
+    74→    74→import { ScrollArea } from "@/components/ui/scroll-area";
+    75→    75→import { toast } from "sonner";
+    76→    76→
+    77→    77→/* ─────────────────────────────────────────────────────────────
+    78→    78→   Types & Constants
+    79→    79→   ───────────────────────────────────────────────────────────── */
+    80→    80→
+    81→    81→type TaskStatus = "todo" | "in-progress" | "review" | "done";
+    82→    82→type TaskPriority = "low" | "medium" | "high" | "urgent";
+    83→    83→
+    84→    84→interface Task {
+    85→    85→  id: string;
+    86→    86→  title: string;
+    87→    87→  description: string;
+    88→    88→  status: TaskStatus;
+    89→    89→  priority: TaskPriority;
+    90→    90→  assigneeId: string;
+    91→    91→  dueDate: string; // ISO date
+    92→    92→  tags: string[];
+    93→    93→  createdAt: string;
+    94→    94→}
+    95→    95→
+    96→    96→interface Assignee {
+    97→    97→  id: string;
+    98→    98→  name: string;
+    99→    99→  initials: string;
+   100→   100→  color: string;
+   101→   101→}
+   102→   102→
+   103→   103→const STATUSES: { id: TaskStatus; label: string; color: string; bg: string; icon: React.ElementType }[] = [
+   104→   104→  { id: "todo", label: "To Do", color: "#605E5C", bg: "#F3F2F1", icon: CircleDashed },
+   105→   105→  { id: "in-progress", label: "In Progress", color: "#0078D4", bg: "#DEECF9", icon: Loader2 },
+   106→   106→  { id: "review", label: "Review", color: "#FFB900", bg: "#FFF4CE", icon: AlertCircle },
+   107→   107→  { id: "done", label: "Done", color: "#107C10", bg: "#DFF6DD", icon: CheckCircle2 },
+   108→   108→];
+   109→   109→
+   110→   110→const PRIORITIES: { id: TaskPriority; label: string; color: string }[] = [
+   111→   111→  { id: "low", label: "Low", color: "#107C10" },
+   112→   112→  { id: "medium", label: "Medium", color: "#FFB900" },
+   113→   113→  { id: "high", label: "High", color: "#D83B01" },
+   114→   114→  { id: "urgent", label: "Urgent", color: "#A4262C" },
+   115→   115→];
+   116→   116→
+   117→   117→const ASSIGNEES: Assignee[] = [
+   118→   118→  { id: "u1", name: "Alex Morgan", initials: "AM", color: "#0078D4" },
+   119→   119→  { id: "u2", name: "Priya Patel", initials: "PP", color: "#5C2D91" },
+   120→   120→  { id: "u3", name: "Diego Cruz", initials: "DC", color: "#107C10" },
+   121→   121→  { id: "u4", name: "Sara Khan", initials: "SK", color: "#D83B01" },
+   122→   122→  { id: "u5", name: "Mei Lin", initials: "ML", color: "#008575" },
+   123→   123→  { id: "u6", name: "Tom Reese", initials: "TR", color: "#6264A7" },
+   124→   124→  { id: "u7", name: "Unassigned", initials: "—", color: "#605E5C" },
+   125→   125→];
+   126→   126→
+   127→   127→const AVAILABLE_TAGS = [
+   128→   128→  "frontend", "backend", "design", "bug", "feature", "urgent",
+   129→   129→  "research", "devops", "docs", "marketing", "ui", "api", "qa",
+   130→   130→];
+   131→   131→
+   132→   132→/* ─────────────────────────────────────────────────────────────
+   133→   133→   Mock Data
+   134→   134→   ───────────────────────────────────────────────────────────── */
+   135→   135→
+   136→   136→const today = new Date();
+   137→   137→const iso = (offset: number) => {
+   138→   138→  const d = new Date(today);
+   139→   139→  d.setDate(d.getDate() + offset);
+   140→   140→  return d.toISOString().slice(0, 10);
+   141→   141→};
+   142→   142→
+   143→   143→const INITIAL_TASKS: Task[] = [
+   144→   144→  { id: "t1", title: "Refactor authentication middleware", description: "Migrate session handling to use JWT with refresh tokens and update tests for the new flow.", status: "in-progress", priority: "high", assigneeId: "u1", dueDate: iso(2), tags: ["backend", "api"], createdAt: iso(-5) },
+   145→   145→  { id: "t2", title: "Design new pricing page hero", description: "Create 3 hero concepts for the pricing page A/B test. Include mobile breakpoints.", status: "review", priority: "medium", assigneeId: "u2", dueDate: iso(1), tags: ["design", "ui", "marketing"], createdAt: iso(-4) },
+   146→   146→  { id: "t3", title: "Fix kanban drag latency on Safari", description: "Investigate the 200ms lag when dragging cards on Safari 17. Use Pointer events.", status: "todo", priority: "urgent", assigneeId: "u3", dueDate: iso(-1), tags: ["frontend", "bug"], createdAt: iso(-3) },
+   147→   147→  { id: "t4", title: "Q4 OKR planning doc", description: "Draft the Q4 OKRs document based on leadership sync notes. Submit by EOW.", status: "todo", priority: "medium", assigneeId: "u5", dueDate: iso(7), tags: ["docs", "research"], createdAt: iso(-2) },
+   148→   148→  { id: "t5", title: "Upgrade Postgres to v16", description: "Schedule maintenance window, take snapshot, upgrade, verify all migrations.", status: "done", priority: "high", assigneeId: "u4", dueDate: iso(-3), tags: ["devops", "backend"], createdAt: iso(-10) },
+   149→   149→  { id: "t6", title: "Customer onboarding email sequence", description: "Write 5-part onboarding email sequence for trial users. Lifecycle team will review.", status: "in-progress", priority: "low", assigneeId: "u5", dueDate: iso(5), tags: ["marketing", "docs"], createdAt: iso(-2) },
+   150→   150→  { id: "t7", title: "Audit accessibility on dashboard", description: "Run axe + Lighthouse on all dashboard routes. Log critical issues for fix sprint.", status: "review", priority: "high", assigneeId: "u6", dueDate: iso(3), tags: ["frontend", "qa", "ui"], createdAt: iso(-6) },
+   151→   151→  { id: "t8", title: "Deprecate v1 API endpoints", description: "Send deprecation notice, update docs, sunset v1 endpoints in 30 days.", status: "todo", priority: "medium", assigneeId: "u1", dueDate: iso(14), tags: ["backend", "api", "docs"], createdAt: iso(-1) },
+   152→   152→  { id: "t9", title: "Mobile app push notifications", description: "Implement FCM integration for iOS + Android. Add opt-in settings screen.", status: "in-progress", priority: "high", assigneeId: "u3", dueDate: iso(4), tags: ["frontend", "feature"], createdAt: iso(-7) },
+   153→   153→  { id: "t10", title: "Stripe webhook retry policy", description: "Add exponential backoff + DLQ for failed webhook processing. Monitor 7 days.", status: "done", priority: "urgent", assigneeId: "u4", dueDate: iso(-2), tags: ["backend", "feature"], createdAt: iso(-9) },
+   154→   154→  { id: "t11", title: "Update brand color tokens", description: "Replace legacy brand colors with new Office 365 palette across Figma + codebase.", status: "done", priority: "low", assigneeId: "u2", dueDate: iso(-5), tags: ["design", "ui"], createdAt: iso(-8) },
+   155→   155→  { id: "t12", title: "Investigate slow query on reports page", description: "Reports API taking 4s on average. Profile queries and add missing indexes.", status: "todo", priority: "high", assigneeId: "u6", dueDate: iso(2), tags: ["backend", "bug", "devops"], createdAt: iso(-1) },
+   156→   156→  { id: "t13", title: "User research: power user workflows", description: "Conduct 5 user interviews with power users. Synthesize insights deck.", status: "review", priority: "medium", assigneeId: "u5", dueDate: iso(6), tags: ["research", "docs"], createdAt: iso(-4) },
+   157→   157→  { id: "t14", title: "Set up CI/CD for new microservice", description: "Configure GitHub Actions for the new notification service. Add staging deploy.", status: "in-progress", priority: "medium", assigneeId: "u4", dueDate: iso(3), tags: ["devops", "feature"], createdAt: iso(-3) },
+   158→   158→  { id: "t15", title: "Clean up orphan S3 objects", description: "Identify + delete orphan objects older than 90 days. Dry-run before delete.", status: "todo", priority: "low", assigneeId: "u3", dueDate: iso(10), tags: ["devops", "research"], createdAt: iso(0) },
+   159→   159→];
+   160→   160→
+   161→   161→/* ─────────────────────────────────────────────────────────────
+   162→   162→   Helpers
+   163→   163→   ───────────────────────────────────────────────────────────── */
+   164→   164→
+   165→   165→const fmtDate = (iso: string) => {
+   166→   166→  if (!iso) return "—";
+   167→   167→  const d = new Date(iso);
+   168→   168→  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+   169→   169→};
+   170→   170→
+   171→   171→const isOverdue = (task: Task) => {
+   172→   172→  if (task.status === "done") return false;
+   173→   173→  const d = new Date(task.dueDate);
+   174→   174→  const todayMid = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+   175→   175→  return d < todayMid;
+   176→   176→};
+   177→   177→
+   178→   178→const isCompletedThisWeek = (task: Task) => {
+   179→   179→  if (task.status !== "done") return false;
+   180→   180→  const d = new Date(task.dueDate);
+   181→   181→  const diff = (today.getTime() - d.getTime()) / (1000 * 60 * 60 * 24);
+   182→   182→  return diff >= -7 && diff <= 0;
+   183→   183→};
+   184→   184→
+   185→   185→const getAssignee = (id: string) => ASSIGNEES.find((a) => a.id === id) || ASSIGNEES[6];
+   186→   186→const getStatus = (id: TaskStatus) => STATUSES.find((s) => s.id === id)!;
+   187→   187→const getPriority = (id: TaskPriority) => PRIORITIES.find((p) => p.id === id)!;
+   188→   188→
+   189→   189→/* ─────────────────────────────────────────────────────────────
+   190→   190→   Summary Cards
+   191→   191→   ───────────────────────────────────────────────────────────── */
+   192→   192→
+   193→   193→function SummaryCards({ tasks }: { tasks: Task[] }) {
+   194→   194→  const total = tasks.length;
+   195→   195→  const inProgress = tasks.filter((t) => t.status === "in-progress").length;
+   196→   196→  const overdue = tasks.filter(isOverdue).length;
+   197→   197→  const completed = tasks.filter(isCompletedThisWeek).length;
+   198→   198→
+   199→   199→  const cards = [
+   200→   200→    { label: "Total Tasks", value: total, icon: CheckSquare, color: "#0078D4", bg: "#DEECF9" },
+   201→   201→    { label: "In Progress", value: inProgress, icon: Loader2, color: "#FFB900", bg: "#FFF4CE" },
+   202→   202→    { label: "Overdue", value: overdue, icon: AlertCircle, color: "#A4262C", bg: "#FDE7E9" },
+   203→   203→    { label: "Completed This Week", value: completed, icon: CheckCircle2, color: "#107C10", bg: "#DFF6DD" },
+   204→   204→  ];
+   205→   205→
+   206→   206→  return (
+   207→   207→    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+   208→   208→      {cards.map((c) => (
+   209→   209→        <Card key={c.label} className="rounded-[4px] border border-[#EDEBE9] shadow-none">
+   210→   210→          <CardContent className="p-4 flex items-center gap-3">
+   211→   211→            <div
+   212→   212→              className="h-10 w-10 rounded-[4px] flex items-center justify-center shrink-0"
+   213→   213→              style={{ backgroundColor: c.bg }}
+   214→   214→            >
+   215→   215→              <c.icon className="h-5 w-5" style={{ color: c.color }} />
+   216→   216→            </div>
+   217→   217→            <div className="min-w-0">
+   218→   218→              <p className="text-[11px] uppercase tracking-tight text-[#605E5C] font-semibold truncate">
+   219→   219→                {c.label}
+   220→   220→              </p>
+   221→   221→              <p className="text-2xl font-bold text-[#323130] leading-tight">{c.value}</p>
+   222→   222→            </div>
+   223→   223→          </CardContent>
+   224→   224→        </Card>
+   225→   225→      ))}
+   226→   226→    </div>
+   227→   227→  );
+   228→   228→}
+   229→   229→
+   230→   230→/* ─────────────────────────────────────────────────────────────
+   231→   231→   Task Card (Kanban)
+   232→   232→   ───────────────────────────────────────────────────────────── */
+   233→   233→
+   234→   234→interface TaskCardProps {
+   235→   235→  task: Task;
+   236→   236→  onEdit: (t: Task) => void;
+   237→   237→  onDelete: (id: string) => void;
+   238→   238→  onDuplicate: (t: Task) => void;
+   239→   239→  onDragStart: (id: string) => void;
+   240→   240→  onDragEnd: () => void;
+   241→   241→  isDragging: boolean;
+   242→   242→}
+   243→   243→
+   244→   244→function TaskCard({ task, onEdit, onDelete, onDuplicate, onDragStart, onDragEnd, isDragging }: TaskCardProps) {
+   245→   245→  const a = getAssignee(task.assigneeId);
+   246→   246→  const p = getPriority(task.priority);
+   247→   247→  const overdue = isOverdue(task);
+   248→   248→
+   249→   249→  return (
+   250→   250→    <motion.div
+   251→   251→      layout
+   252→   252→      layoutId={`task-${task.id}`}
+   253→   253→      initial={{ opacity: 0, y: 8 }}
+   254→   254→      animate={{ opacity: isDragging ? 0.4 : 1, y: 0 }}
+   255→   255→      exit={{ opacity: 0, scale: 0.95 }}
+   256→   256→      transition={{ duration: 0.18 }}
+   257→   257→      draggable
+   258→   258→      onDragStart={() => onDragStart(task.id)}
+   259→   259→      onDragEnd={onDragEnd}
+   260→   260→      className="group bg-white dark:bg-[#252423] border border-[#EDEBE9] dark:border-[#323130] rounded-[4px] p-3 shadow-sm hover:shadow-md hover:border-[#0078D4]/40 cursor-grab active:cursor-grabbing transition-all"
+   261→   261→    >
+   262→   262→      <div className="flex items-start justify-between gap-2 mb-2">
+   263→   263→        <div className="flex items-center gap-2 min-w-0">
+   264→   264→          <span
+   265→   265→            className="h-2 w-2 rounded-full shrink-0"
+   266→   266→            style={{ backgroundColor: p.color }}
+   267→   267→            title={`${p.label} priority`}
+   268→   268→          />
+   269→   269→          <h4 className="text-sm font-semibold text-[#323130] dark:text-[#f3f2f1] truncate">
+   270→   270→            {task.title}
+   271→   271→          </h4>
+   272→   272→        </div>
+   273→   273→        <DropdownMenu>
+   274→   274→          <DropdownMenuTrigger asChild>
+   275→   275→            <Button
+   276→   276→              variant="ghost"
+   277→   277→              size="icon"
+   278→   278→              className="h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+   279→   279→            >
+   280→   280→              <MoreHorizontal className="h-4 w-4" />
+   281→   281→            </Button>
+   282→   282→          </DropdownMenuTrigger>
+   283→   283→          <DropdownMenuContent align="end" className="rounded-[4px]">
+   284→   284→            <DropdownMenuItem onClick={() => onEdit(task)}>
+   285→   285→              <Pencil className="h-4 w-4 mr-2" /> Edit
+   286→   286→            </DropdownMenuItem>
+   287→   287→            <DropdownMenuItem onClick={() => onDuplicate(task)}>
+   288→   288→              <Copy className="h-4 w-4 mr-2" /> Duplicate
+   289→   289→            </DropdownMenuItem>
+   290→   290→            <DropdownMenuSeparator />
+   291→   291→            <DropdownMenuItem
+   292→   292→              onClick={() => onDelete(task.id)}
+   293→   293→              className="text-[#A4262C] focus:text-[#A4262C]"
+   294→   294→            >
+   295→   295→              <Trash2 className="h-4 w-4 mr-2" /> Delete
+   296→   296→            </DropdownMenuItem>
+   297→   297→          </DropdownMenuContent>
+   298→   298→        </DropdownMenu>
+   299→   299→      </div>
+   300→   300→
+   301→   301→      <p className="text-xs text-[#605E5C] dark:text-[#C8C6C4] line-clamp-2 mb-3">
+   302→   302→        {task.description}
+   303→   303→      </p>
+   304→   304→
+   305→   305→      {task.tags.length > 0 && (
+   306→   306→        <div className="flex flex-wrap gap-1 mb-3">
+   307→   307→          {task.tags.slice(0, 3).map((t) => (
+   308→   308→            <Badge
+   309→   309→              key={t}
+   310→   310→              variant="secondary"
+   311→   311→              className="text-[10px] uppercase tracking-tight font-semibold rounded-[4px] bg-[#F3F2F1] dark:bg-[#323130] text-[#605E5C] dark:text-[#C8C6C4] px-1.5 py-0"
+   312→   312→            >
+   313→   313→              {t}
+   314→   314→            </Badge>
+   315→   315→          ))}
+   316→   316→          {task.tags.length > 3 && (
+   317→   317→            <span className="text-[10px] text-[#605E5C] self-center">+{task.tags.length - 3}</span>
+   318→   318→          )}
+   319→   319→        </div>
+   320→   320→      )}
+   321→   321→
+   322→   322→      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EDEBE9] dark:border-[#323130]">
+   323→   323→        <div className="flex items-center gap-1.5">
+   324→   324→          <Avatar className="h-6 w-6 rounded-[4px]" style={{ backgroundColor: a.color }}>
+   325→   325→            <AvatarFallback
+   326→   326→              className="text-[10px] font-bold text-white rounded-[4px]"
+   327→   327→              style={{ backgroundColor: a.color }}
+   328→   328→            >
+   329→   329→              {a.initials}
+   330→   330→            </AvatarFallback>
+   331→   331→          </Avatar>
+   332→   332→          <span className="text-[11px] text-[#605E5C] dark:text-[#C8C6C4] truncate max-w-[80px]">
+   333→   333→            {a.name}
+   334→   334→          </span>
+   335→   335→        </div>
+   336→   336→        <div
+   337→   337→          className={`flex items-center gap-1 text-[11px] font-medium ${
+   338→   338→            overdue ? "text-[#A4262C]" : "text-[#605E5C] dark:text-[#C8C6C4]"
+   339→   339→          }`}
+   340→   340→        >
+   341→   341→          <Calendar className="h-3 w-3" />
+   342→   342→          <span>{fmtDate(task.dueDate)}</span>
+   343→   343→        </div>
+   344→   344→      </div>
+   345→   345→    </motion.div>
+   346→   346→  );
+   347→   347→}
+   348→   348→
+   349→   349→/* ─────────────────────────────────────────────────────────────
+   350→   350→   Kanban Board
+   351→   351→   ───────────────────────────────────────────────────────────── */
+   352→   352→
+   353→   353→interface KanbanBoardProps {
+   354→   354→  tasks: Task[];
+   355→   355→  onEdit: (t: Task) => void;
+   356→   356→  onDelete: (id: string) => void;
+   357→   357→  onDuplicate: (t: Task) => void;
+   358→   358→  onMove: (id: string, status: TaskStatus) => void;
+   359→   359→}
+   360→   360→
+   361→   361→function KanbanBoard({ tasks, onEdit, onDelete, onDuplicate, onMove }: KanbanBoardProps) {
+   362→   362→  const [draggingId, setDraggingId] = useState<string | null>(null);
+   363→   363→  const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
+   364→   364→
+   365→   365→  const handleDragStart = useCallback((id: string) => setDraggingId(id), []);
+   366→   366→  const handleDragEnd = useCallback(() => {
+   367→   367→    setDraggingId(null);
+   368→   368→    setDragOverCol(null);
+   369→   369→  }, []);
+   370→   370→
+   371→   371→  const handleDrop = (status: TaskStatus) => {
+   372→   372→    if (draggingId) {
+   373→   373→      const task = tasks.find((t) => t.id === draggingId);
+   374→   374→      if (task && task.status !== status) {
+   375→   375→        onMove(draggingId, status);
+   376→   376→        toast.success(`Moved to "${getStatus(status).label}"`);
+   377→   377→      }
+   378→   378→    }
+   379→   379→    setDraggingId(null);
+   380→   380→    setDragOverCol(null);
+   381→   381→  };
+   382→   382→
+   383→   383→  return (
+   384→   384→    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 h-full">
+   385→   385→      {STATUSES.map((col) => {
+   386→   386→        const colTasks = tasks.filter((t) => t.status === col.id);
+   387→   387→        const isOver = dragOverCol === col.id;
+   388→   388→        return (
+   389→   389→          <div
+   390→   390→            key={col.id}
+   391→   391→            onDragOver={(e) => {
+   392→   392→              e.preventDefault();
+   393→   393→              if (dragOverCol !== col.id) setDragOverCol(col.id);
+   394→   394→            }}
+   395→   395→            onDragLeave={(e) => {
+   396→   396→              if (e.currentTarget === e.target) setDragOverCol(null);
+   397→   397→            }}
+   398→   398→            onDrop={() => handleDrop(col.id)}
+   399→   399→            className={`flex flex-col rounded-[4px] border transition-colors ${
+   400→   400→              isOver
+   401→   401→                ? "border-[#0078D4] bg-[#EFF6FC] dark:bg-[#0078D4]/5"
+   402→   402→                : "border-[#EDEBE9] dark:border-[#323130] bg-[#FAF9F8] dark:bg-[#201F1E]"
+   403→   403→            }`}
+   404→   404→          >
+   405→   405→            <div className="flex items-center justify-between px-3 py-2.5 border-b border-[#EDEBE9] dark:border-[#323130]">
+   406→   406→              <div className="flex items-center gap-2">
+   407→   407→                <col.icon className="h-4 w-4" style={{ color: col.color }} />
+   408→   408→                <span
+   409→   409→                  className="text-[11px] uppercase tracking-tight font-bold"
+   410→   410→                  style={{ color: col.color }}
+   411→   411→                >
+   412→   412→                  {col.label}
+   413→   413→                </span>
+   414→   414→              </div>
+   415→   415→              <Badge
+   416→   416→                variant="secondary"
+   417→   417→                className="rounded-[4px] text-[10px] font-bold px-1.5 py-0"
+   418→   418→                style={{ backgroundColor: col.bg, color: col.color }}
+   419→   419→              >
+   420→   420→                {colTasks.length}
+   421→   421→              </Badge>
+   422→   422→            </div>
+   423→   423→            <ScrollArea className="flex-1 min-h-0 max-h-[calc(100vh-320px)]">
+   424→   424→              <div className="p-2 space-y-2 min-h-[60px]">
+   425→   425→                <AnimatePresence>
+   426→   426→                  {colTasks.map((t) => (
+   427→   427→                    <TaskCard
+   428→   428→                      key={t.id}
+   429→   429→                      task={t}
+   430→   430→                      onEdit={onEdit}
+   431→   431→                      onDelete={onDelete}
+   432→   432→                      onDuplicate={onDuplicate}
+   433→   433→                      onDragStart={handleDragStart}
+   434→   434→                      onDragEnd={handleDragEnd}
+   435→   435→                      isDragging={draggingId === t.id}
+   436→   436→                    />
+   437→   437→                  ))}
+   438→   438→                </AnimatePresence>
+   439→   439→                {colTasks.length === 0 && (
+   440→   440→                  <div className="text-center py-8 text-xs text-[#605E5C] italic">
+   441→   441→                    Drop tasks here
+   442→   442→                  </div>
+   443→   443→                )}
+   444→   444→              </div>
+   445→   445→            </ScrollArea>
+   446→   446→          </div>
+   447→   447→        );
+   448→   448→      })}
+   449→   449→    </div>
+   450→   450→  );
+   451→   451→}
+   452→   452→
+   453→   453→/* ─────────────────────────────────────────────────────────────
+   454→   454→   List View
+   455→   455→   ───────────────────────────────────────────────────────────── */
+   456→   456→
+   457→   457→type SortField = "title" | "assignee" | "priority" | "status" | "dueDate";
+   458→   458→type SortDir = "asc" | "desc";
+   459→   459→
+   460→   460→function SortHeader({
+   461→   461→  field,
+   462→   462→  label,
+   463→   463→  sortField,
+   464→   464→  sortDir,
+   465→   465→  onToggle,
+   466→   466→}: {
+   467→   467→  field: SortField;
+   468→   468→  label: string;
+   469→   469→  sortField: SortField;
+   470→   470→  sortDir: SortDir;
+   471→   471→  onToggle: (f: SortField) => void;
+   472→   472→}) {
+   473→   473→  return (
+   474→   474→    <button
+   475→   475→      onClick={() => onToggle(field)}
+   476→   476→      className="inline-flex items-center gap-1 text-[11px] uppercase tracking-tight font-bold text-[#605E5C] hover:text-[#323130] transition-colors"
+   477→   477→    >
+   478→   478→      {label}
+   479→   479→      <ArrowDownUp className={`h-3 w-3 ${sortField === field ? "opacity-100 text-[#0078D4]" : "opacity-40"}`} />
+   480→   480→    </button>
+   481→   481→  );
+   482→   482→}
+   483→   483→
+   484→   484→interface ListViewProps {
+   485→   485→  tasks: Task[];
+   486→   486→  onEdit: (t: Task) => void;
+   487→   487→  onDelete: (id: string) => void;
+   488→   488→}
+   489→   489→
+   490→   490→function ListView({ tasks, onEdit, onDelete }: ListViewProps) {
+   491→   491→  const [sortField, setSortField] = useState<SortField>("dueDate");
+   492→   492→  const [sortDir, setSortDir] = useState<SortDir>("asc");
+   493→   493→
+   494→   494→  const toggleSort = (field: SortField) => {
+   495→   495→    if (sortField === field) {
+   496→   496→      setSortDir(sortDir === "asc" ? "desc" : "asc");
+   497→   497→    } else {
+   498→   498→      setSortField(field);
+   499→   499→      setSortDir("asc");
+   500→   500→    }
+   501→   501→  };
+   502→   502→
+   503→   503→  const sorted = [...tasks].sort((a, b) => {
+   504→   504→    let cmp = 0;
+   505→   505→    switch (sortField) {
+   506→   506→      case "title": cmp = a.title.localeCompare(b.title); break;
+   507→   507→      case "assignee": cmp = getAssignee(a.assigneeId).name.localeCompare(getAssignee(b.assigneeId).name); break;
+   508→   508→      case "priority": {
+   509→   509→        const order: Record<TaskPriority, number> = { low: 0, medium: 1, high: 2, urgent: 3 };
+   510→   510→        cmp = order[a.priority] - order[b.priority];
+   511→   511→        break;
+   512→   512→      }
+   513→   513→      case "status": {
+   514→   514→        const order: Record<TaskStatus, number> = { todo: 0, "in-progress": 1, review: 2, done: 3 };
+   515→   515→        cmp = order[a.status] - order[b.status];
+   516→   516→        break;
+   517→   517→      }
+   518→   518→      case "dueDate": cmp = a.dueDate.localeCompare(b.dueDate); break;
+   519→   519→    }
+   520→   520→    return sortDir === "asc" ? cmp : -cmp;
+   521→   521→  });
+   522→   522→
+   523→   523→  return (
+   524→   524→    <div className="rounded-[4px] border border-[#EDEBE9] dark:border-[#323130] bg-white dark:bg-[#252423] overflow-hidden">
+   525→   525→      <Table>
+   526→   526→        <TableHeader>
+   527→   527→          <TableRow className="bg-[#FAF9F8] dark:bg-[#201F1E] hover:bg-[#FAF9F8] dark:hover:bg-[#201F1E]">
+   528→   528→            <TableHead className="h-9"><SortHeader field="title" label="Task" sortField={sortField} sortDir={sortDir} onToggle={toggleSort} /></TableHead>
+   529→   529→            <TableHead className="h-9 hidden md:table-cell"><SortHeader field="assignee" label="Assignee" sortField={sortField} sortDir={sortDir} onToggle={toggleSort} /></TableHead>
+   530→   530→            <TableHead className="h-9"><SortHeader field="priority" label="Priority" sortField={sortField} sortDir={sortDir} onToggle={toggleSort} /></TableHead>
+   531→   531→            <TableHead className="h-9"><SortHeader field="status" label="Status" sortField={sortField} sortDir={sortDir} onToggle={toggleSort} /></TableHead>
+   532→   532→            <TableHead className="h-9 hidden lg:table-cell">Tags</TableHead>
+   533→   533→            <TableHead className="h-9"><SortHeader field="dueDate" label="Due" sortField={sortField} sortDir={sortDir} onToggle={toggleSort} /></TableHead>
+   534→   534→            <TableHead className="h-9 w-10"></TableHead>
+   535→   535→          </TableRow>
+   536→   536→        </TableHeader>
+   537→   537→        <TableBody>
+   538→   538→          {sorted.map((t) => {
+   539→   539→            const a = getAssignee(t.assigneeId);
+   540→   540→            const p = getPriority(t.priority);
+   541→   541→            const s = getStatus(t.status);
+   542→   542→            const overdue = isOverdue(t);
+   543→   543→            return (
+   544→   544→              <TableRow
+   545→   545→                key={t.id}
+   546→   546→                className="cursor-pointer hover:bg-[#FAF9F8] dark:hover:bg-[#201F1E] border-[#EDEBE9] dark:border-[#323130]"
+   547→   547→                onClick={() => onEdit(t)}
+   548→   548→              >
+   549→   549→                <TableCell className="py-2.5 max-w-[280px]">
+   550→   550→                  <div className="flex items-center gap-2 min-w-0">
+   551→   551→                    <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
+   552→   552→                    <span className="text-sm font-medium text-[#323130] dark:text-[#f3f2f1] truncate">
+   553→   553→                      {t.title}
+   554→   554→                    </span>
+   555→   555→                  </div>
+   556→   556→                </TableCell>
+   557→   557→                <TableCell className="hidden md:table-cell">
+   558→   558→                  <div className="flex items-center gap-2">
+   559→   559→                    <Avatar className="h-6 w-6 rounded-[4px]">
+   560→   560→                      <AvatarFallback
+   561→   561→                        className="text-[10px] font-bold text-white rounded-[4px]"
+   562→   562→                        style={{ backgroundColor: a.color }}
+   563→   563→                      >
+   564→   564→                        {a.initials}
+   565→   565→                      </AvatarFallback>
+   566→   566→                    </Avatar>
+   567→   567→                    <span className="text-xs text-[#605E5C] dark:text-[#C8C6C4] truncate">
+   568→   568→                      {a.name}
+   569→   569→                    </span>
+   570→   570→                  </div>
+   571→   571→                </TableCell>
+   572→   572→                <TableCell>
+   573→   573→                  <span
+   574→   574→                    className="text-[11px] font-semibold uppercase tracking-tight px-2 py-0.5 rounded-[4px]"
+   575→   575→                    style={{ backgroundColor: `${p.color}20`, color: p.color }}
+   576→   576→                  >
+   577→   577→                    {p.label}
+   578→   578→                  </span>
+   579→   579→                </TableCell>
+   580→   580→                <TableCell>
+   581→   581→                  <span
+   582→   582→                    className="text-[11px] font-semibold uppercase tracking-tight px-2 py-0.5 rounded-[4px] inline-flex items-center gap-1"
+   583→   583→                    style={{ backgroundColor: s.bg, color: s.color }}
+   584→   584→                  >
+   585→   585→                    <s.icon className="h-3 w-3" />
+   586→   586→                    {s.label}
+   587→   587→                  </span>
+   588→   588→                </TableCell>
+   589→   589→                <TableCell className="hidden lg:table-cell">
+   590→   590→                  <div className="flex flex-wrap gap-1">
+   591→   591→                    {t.tags.slice(0, 2).map((tag) => (
+   592→   592→                      <Badge
+   593→   593→                        key={tag}
+   594→   594→                        variant="secondary"
+   595→   595→                        className="text-[10px] uppercase font-semibold rounded-[4px] bg-[#F3F2F1] dark:bg-[#323130] text-[#605E5C] dark:text-[#C8C6C4] px-1.5 py-0"
+   596→   596→                      >
+   597→   597→                        {tag}
+   598→   598→                      </Badge>
+   599→   599→                    ))}
+   600→   600→                    {t.tags.length > 2 && (
+   601→   601→                      <span className="text-[10px] text-[#605E5C]">+{t.tags.length - 2}</span>
+   602→   602→                    )}
+   603→   603→                  </div>
+   604→   604→                </TableCell>
+   605→   605→                <TableCell>
+   606→   606→                  <span
+   607→   607→                    className={`text-xs font-medium ${
+   608→   608→                      overdue ? "text-[#A4262C]" : "text-[#605E5C] dark:text-[#C8C6C4]"
+   609→   609→                    }`}
+   610→   610→                  >
+   611→   611→                    {fmtDate(t.dueDate)}
+   612→   612→                  </span>
+   613→   613→                </TableCell>
+   614→   614→                <TableCell className="text-right">
+   615→   615→                  <Button
+   616→   616→                    variant="ghost"
+   617→   617→                    size="icon"
+   618→   618→                    className="h-7 w-7"
+   619→   619→                    onClick={(e) => {
+   620→   620→                      e.stopPropagation();
+   621→   621→                      onDelete(t.id);
+   622→   622→                    }}
+   623→   623→                  >
+   624→   624→                    <Trash2 className="h-3.5 w-3.5 text-[#A4262C]" />
+   625→   625→                  </Button>
+   626→   626→                </TableCell>
+   627→   627→              </TableRow>
+   628→   628→            );
+   629→   629→          })}
+   630→   630→          {sorted.length === 0 && (
+   631→   631→            <TableRow>
+   632→   632→              <TableCell colSpan={7} className="text-center text-sm text-[#605E5C] py-10">
+   633→   633→                No tasks match the current filters.
+   634→   634→              </TableCell>
+   635→   635→            </TableRow>
+   636→   636→          )}
+   637→   637→        </TableBody>
+   638→   638→      </Table>
+   639→   639→    </div>
+   640→   640→  );
+   641→   641→}
+   642→   642→
+   643→   643→/* ─────────────────────────────────────────────────────────────
+   644→   644→   Task Editor Dialog
+   645→   645→   ───────────────────────────────────────────────────────────── */
+   646→   646→
+   647→   647→interface TaskDialogProps {
+   648→   648→  open: boolean;
+   649→   649→  onOpenChange: (open: boolean) => void;
+   650→   650→  task: Task | null;
+   651→   651→  onSave: (data: Omit<Task, "id" | "createdAt"> & { id?: string }) => void;
+   652→   652→}
+   653→   653→
+   654→   654→function TaskDialog({ open, onOpenChange, task, onSave }: TaskDialogProps) {
+   655→   655→  const [title, setTitle] = useState("");
+   656→   656→  const [description, setDescription] = useState("");
+   657→   657→  const [status, setStatus] = useState<TaskStatus>("todo");
+   658→   658→  const [priority, setPriority] = useState<TaskPriority>("medium");
+   659→   659→  const [assigneeId, setAssigneeId] = useState("u7");
+   660→   660→  const [dueDate, setDueDate] = useState("");
+   661→   661→  const [tags, setTags] = useState<string[]>([]);
+   662→   662→  const [tagInput, setTagInput] = useState("");
+   663→   663→
+   664→   664→  // Sync form when dialog opens / task changes
+   665→   665→  useEffect(() => {
+   666→   666→    if (open) {
+   667→   667→      setTitle(task?.title || "");
+   668→   668→      setDescription(task?.description || "");
+   669→   669→      setStatus(task?.status || "todo");
+   670→   670→      setPriority(task?.priority || "medium");
+   671→   671→      setAssigneeId(task?.assigneeId || "u7");
+   672→   672→      setDueDate(task?.dueDate || iso(7));
+   673→   673→      setTags(task?.tags || []);
+   674→   674→      setTagInput("");
+   675→   675→    }
+   676→   676→  }, [open, task]);
+   677→   677→
+   678→   678→  const addTag = (tag: string) => {
+   679→   679→    const t = tag.trim().toLowerCase();
+   680→   680→    if (t && !tags.includes(t)) {
+   681→   681→      setTags([...tags, t]);
+   682→   682→    }
+   683→   683→    setTagInput("");
+   684→   684→  };
+   685→   685→
+   686→   686→  const removeTag = (tag: string) => setTags(tags.filter((t) => t !== tag));
+   687→   687→
+   688→   688→  const handleSave = () => {
+   689→   689→    if (!title.trim()) {
+   690→   690→      toast.error("Task title is required");
+   691→   691→      return;
+   692→   692→    }
+   693→   693→    onSave({
+   694→   694→      id: task?.id,
+   695→   695→      title: title.trim(),
+   696→   696→      description: description.trim(),
+   697→   697→      status,
+   698→   698→      priority,
+   699→   699→      assigneeId,
+   700→   700→      dueDate,
+   701→   701→      tags,
+   702→   702→    });
+   703→   703→    onOpenChange(false);
+   704→   704→  };
+   705→   705→
+   706→   706→  return (
+   707→   707→    <Dialog open={open} onOpenChange={onOpenChange}>
+   708→   708→      <DialogContent className="max-w-2xl rounded-[4px] p-0 gap-0">
+   709→   709→        <DialogHeader className="px-5 py-4 border-b border-[#EDEBE9]">
+   710→   710→          <DialogTitle className="text-base font-semibold text-[#323130] flex items-center gap-2">
+   711→   711→            <CheckSquare className="h-4 w-4 text-[#107C10]" />
+   712→   712→            {task ? "Edit Task" : "New Task"}
+   713→   713→          </DialogTitle>
+   714→   714→        </DialogHeader>
+   715→   715→
+   716→   716→        <div className="px-5 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+   717→   717→          <div>
+   718→   718→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   719→   719→              Title <span className="text-[#A4262C]">*</span>
+   720→   720→            </Label>
+   721→   721→            <Input
+   722→   722→              value={title}
+   723→   723→              onChange={(e) => setTitle(e.target.value)}
+   724→   724→              placeholder="What needs to be done?"
+   725→   725→              className="mt-1 rounded-[4px]"
+   726→   726→              autoFocus
+   727→   727→            />
+   728→   728→          </div>
+   729→   729→
+   730→   730→          <div>
+   731→   731→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   732→   732→              Description
+   733→   733→            </Label>
+   734→   734→            <Textarea
+   735→   735→              value={description}
+   736→   736→              onChange={(e) => setDescription(e.target.value)}
+   737→   737→              placeholder="Add details, acceptance criteria, links..."
+   738→   738→              rows={3}
+   739→   739→              className="mt-1 rounded-[4px] resize-none"
+   740→   740→            />
+   741→   741→          </div>
+   742→   742→
+   743→   743→          <div className="grid grid-cols-2 gap-3">
+   744→   744→            <div>
+   745→   745→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   746→   746→                Status
+   747→   747→              </Label>
+   748→   748→              <Select value={status} onValueChange={(v) => setStatus(v as TaskStatus)}>
+   749→   749→                <SelectTrigger className="mt-1 rounded-[4px]">
+   750→   750→                  <SelectValue />
+   751→   751→                </SelectTrigger>
+   752→   752→                <SelectContent className="rounded-[4px]">
+   753→   753→                  {STATUSES.map((s) => (
+   754→   754→                    <SelectItem key={s.id} value={s.id}>
+   755→   755→                      <span className="flex items-center gap-2">
+   756→   756→                        <s.icon className="h-3.5 w-3.5" style={{ color: s.color }} />
+   757→   757→                        {s.label}
+   758→   758→                      </span>
+   759→   759→                    </SelectItem>
+   760→   760→                  ))}
+   761→   761→                </SelectContent>
+   762→   762→              </Select>
+   763→   763→            </div>
+   764→   764→            <div>
+   765→   765→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   766→   766→                Priority
+   767→   767→              </Label>
+   768→   768→              <Select value={priority} onValueChange={(v) => setPriority(v as TaskPriority)}>
+   769→   769→                <SelectTrigger className="mt-1 rounded-[4px]">
+   770→   770→                  <SelectValue />
+   771→   771→                </SelectTrigger>
+   772→   772→                <SelectContent className="rounded-[4px]">
+   773→   773→                  {PRIORITIES.map((p) => (
+   774→   774→                    <SelectItem key={p.id} value={p.id}>
+   775→   775→                      <span className="flex items-center gap-2">
+   776→   776→                        <Flag className="h-3.5 w-3.5" style={{ color: p.color }} />
+   777→   777→                        {p.label}
+   778→   778→                      </span>
+   779→   779→                    </SelectItem>
+   780→   780→                  ))}
+   781→   781→                </SelectContent>
+   782→   782→              </Select>
+   783→   783→            </div>
+   784→   784→          </div>
+   785→   785→
+   786→   786→          <div className="grid grid-cols-2 gap-3">
+   787→   787→            <div>
+   788→   788→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   789→   789→                Assignee
+   790→   790→              </Label>
+   791→   791→              <Select value={assigneeId} onValueChange={setAssigneeId}>
+   792→   792→                <SelectTrigger className="mt-1 rounded-[4px]">
+   793→   793→                  <SelectValue />
+   794→   794→                </SelectTrigger>
+   795→   795→                <SelectContent className="rounded-[4px]">
+   796→   796→                  {ASSIGNEES.map((a) => (
+   797→   797→                    <SelectItem key={a.id} value={a.id}>
+   798→   798→                      <span className="flex items-center gap-2">
+   799→   799→                        <span
+   800→   800→                          className="h-4 w-4 rounded-[2px] text-[8px] font-bold text-white flex items-center justify-center"
+   801→   801→                          style={{ backgroundColor: a.color }}
+   802→   802→                        >
+   803→   803→                          {a.initials}
+   804→   804→                        </span>
+   805→   805→                        {a.name}
+   806→   806→                      </span>
+   807→   807→                    </SelectItem>
+   808→   808→                  ))}
+   809→   809→                </SelectContent>
+   810→   810→              </Select>
+   811→   811→            </div>
+   812→   812→            <div>
+   813→   813→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   814→   814→                Due Date
+   815→   815→              </Label>
+   816→   816→              <Input
+   817→   817→                type="date"
+   818→   818→                value={dueDate}
+   819→   819→                onChange={(e) => setDueDate(e.target.value)}
+   820→   820→                className="mt-1 rounded-[4px]"
+   821→   821→              />
+   822→   822→            </div>
+   823→   823→          </div>
+   824→   824→
+   825→   825→          <div>
+   826→   826→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   827→   827→              Tags
+   828→   828→            </Label>
+   829→   829→            <div className="flex gap-2 mt-1">
+   830→   830→              <Input
+   831→   831→                value={tagInput}
+   832→   832→                onChange={(e) => setTagInput(e.target.value)}
+   833→   833→                onKeyDown={(e) => {
+   834→   834→                  if (e.key === "Enter") {
+   835→   835→                    e.preventDefault();
+   836→   836→                    addTag(tagInput);
+   837→   837→                  }
+   838→   838→                }}
+   839→   839→                placeholder="Type a tag and press Enter"
+   840→   840→                className="rounded-[4px]"
+   841→   841→              />
+   842→   842→              <Button
+   843→   843→                variant="secondary"
+   844→   844→                onClick={() => addTag(tagInput)}
+   845→   845→                className="rounded-[4px] shrink-0"
+   846→   846→              >
+   847→   847→                Add
+   848→   848→              </Button>
+   849→   849→            </div>
+   850→   850→            {tags.length > 0 && (
+   851→   851→              <div className="flex flex-wrap gap-1.5 mt-2">
+   852→   852→                {tags.map((tag) => (
+   853→   853→                  <Badge
+   854→   854→                    key={tag}
+   855→   855→                    variant="secondary"
+   856→   856→                    className="rounded-[4px] text-[11px] uppercase font-semibold bg-[#F3F2F1] dark:bg-[#323130] text-[#605E5C] dark:text-[#C8C6C4] px-2 py-0.5 gap-1"
+   857→   857→                  >
+   858→   858→                    {tag}
+   859→   859→                    <button
+   860→   860→                      onClick={() => removeTag(tag)}
+   861→   861→                      className="hover:text-[#A4262C]"
+   862→   862→                    >
+   863→   863→                      <X className="h-3 w-3" />
+   864→   864→                    </button>
+   865→   865→                  </Badge>
+   866→   866→                ))}
+   867→   867→              </div>
+   868→   868→            )}
+   869→   869→            <div className="flex flex-wrap gap-1 mt-2">
+   870→   870→              {AVAILABLE_TAGS.filter((t) => !tags.includes(t)).slice(0, 8).map((tag) => (
+   871→   871→                <button
+   872→   872→                  key={tag}
+   873→   873→                  onClick={() => addTag(tag)}
+   874→   874→                  className="text-[10px] uppercase font-semibold text-[#605E5C] hover:text-[#0078D4] hover:underline"
+   875→   875→                >
+   876→   876→                  + {tag}
+   877→   877→                </button>
+   878→   878→              ))}
+   879→   879→            </div>
+   880→   880→          </div>
+   881→   881→        </div>
+   882→   882→
+   883→   883→        <DialogFooter className="px-5 py-3 border-t border-[#EDEBE9] bg-[#FAF9F8] dark:bg-[#201F1E]">
+   884→   884→          <Button
+   885→   885→            variant="ghost"
+   886→   886→            onClick={() => onOpenChange(false)}
+   887→   887→            className="rounded-[4px]"
+   888→   888→          >
+   889→   889→            Cancel
+   890→   890→          </Button>
+   891→   891→          <Button
+   892→   892→            onClick={handleSave}
+   893→   893→            className="rounded-[4px] bg-[#107C10] hover:bg-[#0b5a0b] text-white"
+   894→   894→          >
+   895→   895→            {task ? "Save Changes" : "Create Task"}
+   896→   896→          </Button>
+   897→   897→        </DialogFooter>
+   898→   898→      </DialogContent>
+   899→   899→    </Dialog>
+   900→   900→  );
+   901→   901→}
+   902→   902→
+   903→   903→/* ─────────────────────────────────────────────────────────────
+   904→   904→   Main Tasks Module
+   905→   905→   ───────────────────────────────────────────────────────────── */
+   906→   906→
+   907→   907→export function TasksModule() {
+   908→   908→  const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS);
+   909→   909→  const [view, setView] = useState<"kanban" | "list">("kanban");
+   910→   910→  const [search, setSearch] = useState("");
+   911→   911→  const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
+   912→   912→  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "all">("all");
+   913→   913→  const [dialogOpen, setDialogOpen] = useState(false);
+   914→   914→  const [editingTask, setEditingTask] = useState<Task | null>(null);
+   915→   915→
+   916→   916→  // Filtered tasks
+   917→   917→  const filteredTasks = useMemo(() => {
+   918→   918→    return tasks.filter((t) => {
+   919→   919→      const matchesSearch =
+   920→   920→        !search ||
+   921→   921→        t.title.toLowerCase().includes(search.toLowerCase()) ||
+   922→   922→        t.description.toLowerCase().includes(search.toLowerCase()) ||
+   923→   923→        t.tags.some((tag) => tag.toLowerCase().includes(search.toLowerCase()));
+   924→   924→      const matchesStatus = statusFilter === "all" || t.status === statusFilter;
+   925→   925→      const matchesPriority = priorityFilter === "all" || t.priority === priorityFilter;
+   926→   926→      return matchesSearch && matchesStatus && matchesPriority;
+   927→   927→    });
+   928→   928→  }, [tasks, search, statusFilter, priorityFilter]);
+   929→   929→
+   930→   930→  const handleSave = (data: Omit<Task, "id" | "createdAt"> & { id?: string }) => {
+   931→   931→    if (data.id) {
+   932→   932→      setTasks((prev) =>
+   933→   933→        prev.map((t) => (t.id === data.id ? { ...t, ...data, id: data.id! } : t))
+   934→   934→      );
+   935→   935→      toast.success("Task updated");
+   936→   936→    } else {
+   937→   937→      const newTask: Task = {
+   938→   938→        ...data,
+   939→   939→        id: `t${Date.now()}`,
+   940→   940→        createdAt: new Date().toISOString().slice(0, 10),
+   941→   941→      };
+   942→   942→      setTasks((prev) => [newTask, ...prev]);
+   943→   943→      toast.success("Task created");
+   944→   944→    }
+   945→   945→  };
+   946→   946→
+   947→   947→  const handleDelete = (id: string) => {
+   948→   948→    setTasks((prev) => prev.filter((t) => t.id !== id));
+   949→   949→    toast.success("Task deleted");
+   950→   950→  };
+   951→   951→
+   952→   952→  const handleDuplicate = (t: Task) => {
+   953→   953→    const copy: Task = {
+   954→   954→      ...t,
+   955→   955→      id: `t${Date.now()}`,
+   956→   956→      title: `${t.title} (copy)`,
+   957→   957→      status: "todo",
+   958→   958→      createdAt: new Date().toISOString().slice(0, 10),
+   959→   959→    };
+   960→   960→    setTasks((prev) => [copy, ...prev]);
+   961→   961→    toast.success("Task duplicated");
+   962→   962→  };
+   963→   963→
+   964→   964→  const handleMove = (id: string, status: TaskStatus) => {
+   965→   965→    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, status } : t)));
+   966→   966→  };
+   967→   967→
+   968→   968→  const openNew = () => {
+   969→   969→    setEditingTask(null);
+   970→   970→    setDialogOpen(true);
+   971→   971→  };
+   972→   972→
+   973→   973→  const openEdit = (t: Task) => {
+   974→   974→    setEditingTask(t);
+   975→   975→    setDialogOpen(true);
+   976→   976→  };
+   977→   977→
+   978→   978→  // Listen for the toolbar primary action
+   979→   979→  useEffect(() => {
+   980→   980→    if (typeof window === "undefined") return;
+   981→   981→    const handler = (e: Event) => {
+   982→   982→      const ce = e as CustomEvent;
+   983→   983→      if (ce.detail?.module === "tasks" && ce.detail?.action === "primary") {
+   984→   984→        openNew();
+   985→   985→      }
+   986→   986→    };
+   987→   987→    window.addEventListener("oryxos:toolbar-action", handler);
+   988→   988→    return () => window.removeEventListener("oryxos:toolbar-action", handler);
+   989→   989→  }, []);
+   990→   990→
+   991→   991→  return (
+   992→   992→    <div className="flex flex-col h-full">
+   993→   993→      {/* Header */}
+   994→   994→      <div className="px-6 pt-5 pb-3 border-b border-[#EDEBE9] dark:border-[#323130] bg-white dark:bg-[#252423]">
+   995→   995→        <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
+   996→   996→          <div className="flex items-center gap-2">
+   997→   997→            <div className="h-9 w-9 rounded-[4px] bg-[#107C10] flex items-center justify-center">
+   998→   998→              <CheckSquare className="h-5 w-5 text-white" />
+   999→   999→            </div>
+  1000→  1000→            <div>
+  1001→  1001→              <h1 className="text-lg font-bold text-[#323130] dark:text-[#f3f2f1] leading-tight">
+  1002→  1002→                Tasks
+  1003→  1003→              </h1>
+  1004→  1004→              <p className="text-xs text-[#605E5C] dark:text-[#C8C6C4]">
+  1005→  1005→                Manage personal and team to-dos
+  1006→  1006→              </p>
+  1007→  1007→            </div>
+  1008→  1008→          </div>
+  1009→  1009→          <div className="flex items-center gap-2">
+  1010→  1010→            <div className="inline-flex rounded-[4px] border border-[#EDEBE9] dark:border-[#323130] overflow-hidden">
+  1011→  1011→              <Button
+  1012→  1012→                variant={view === "kanban" ? "default" : "ghost"}
+  1013→  1013→                size="sm"
+  1014→  1014→                onClick={() => setView("kanban")}
+  1015→  1015→                className={`rounded-none ${
+  1016→  1016→                  view === "kanban"
+  1017→  1017→                    ? "bg-[#107C10] hover:bg-[#0b5a0b] text-white"
+  1018→  1018→                    : "text-[#605E5C]"
+  1019→  1019→                }`}
+  1020→  1020→              >
+  1021→  1021→                <LayoutGrid className="h-4 w-4 mr-1.5" />
+  1022→  1022→                Board
+  1023→  1023→              </Button>
+  1024→  1024→              <Button
+  1025→  1025→                variant={view === "list" ? "default" : "ghost"}
+  1026→  1026→                size="sm"
+  1027→  1027→                onClick={() => setView("list")}
+  1028→  1028→                className={`rounded-none ${
+  1029→  1029→                  view === "list"
+  1030→  1030→                    ? "bg-[#107C10] hover:bg-[#0b5a0b] text-white"
+  1031→  1031→                    : "text-[#605E5C]"
+  1032→  1032→                }`}
+  1033→  1033→              >
+  1034→  1034→                <ListIcon className="h-4 w-4 mr-1.5" />
+  1035→  1035→                List
+  1036→  1036→              </Button>
+  1037→  1037→            </div>
+  1038→  1038→            <Button
+  1039→  1039→              onClick={openNew}
+  1040→  1040→              className="rounded-[4px] bg-[#107C10] hover:bg-[#0b5a0b] text-white"
+  1041→  1041→              size="sm"
+  1042→  1042→            >
+  1043→  1043→              <Plus className="h-4 w-4 mr-1.5" />
+  1044→  1044→              New Task
+  1045→  1045→            </Button>
+  1046→  1046→          </div>
+  1047→  1047→        </div>
+  1048→  1048→
+  1049→  1049→        {/* Filter bar */}
+  1050→  1050→        <div className="flex items-center gap-2 flex-wrap">
+  1051→  1051→          <div className="relative flex-1 min-w-[180px] max-w-xs">
+  1052→  1052→            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#605E5C]" />
+  1053→  1053→            <Input
+  1054→  1054→              value={search}
+  1055→  1055→              onChange={(e) => setSearch(e.target.value)}
+  1056→  1056→              placeholder="Search tasks..."
+  1057→  1057→              className="pl-8 rounded-[4px] h-8 text-sm"
+  1058→  1058→            />
+  1059→  1059→          </div>
+  1060→  1060→          <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as any)}>
+  1061→  1061→            <SelectTrigger className="w-[140px] h-8 rounded-[4px] text-xs">
+  1062→  1062→              <Filter className="h-3 w-3 mr-1" />
+  1063→  1063→              <SelectValue />
+  1064→  1064→            </SelectTrigger>
+  1065→  1065→            <SelectContent className="rounded-[4px]">
+  1066→  1066→              <SelectItem value="all">All Statuses</SelectItem>
+  1067→  1067→              {STATUSES.map((s) => (
+  1068→  1068→                <SelectItem key={s.id} value={s.id}>
+  1069→  1069→                  {s.label}
+  1070→  1070→                </SelectItem>
+  1071→  1071→              ))}
+  1072→  1072→            </SelectContent>
+  1073→  1073→          </Select>
+  1074→  1074→          <Select value={priorityFilter} onValueChange={(v) => setPriorityFilter(v as any)}>
+  1075→  1075→            <SelectTrigger className="w-[140px] h-8 rounded-[4px] text-xs">
+  1076→  1076→              <Flag className="h-3 w-3 mr-1" />
+  1077→  1077→              <SelectValue />
+  1078→  1078→            </SelectTrigger>
+  1079→  1079→            <SelectContent className="rounded-[4px]">
+  1080→  1080→              <SelectItem value="all">All Priorities</SelectItem>
+  1081→  1081→              {PRIORITIES.map((p) => (
+  1082→  1082→                <SelectItem key={p.id} value={p.id}>
+  1083→  1083→                  {p.label}
+  1084→  1084→                </SelectItem>
+  1085→  1085→              ))}
+  1086→  1086→            </SelectContent>
+  1087→  1087→          </Select>
+  1088→  1088→          {(search || statusFilter !== "all" || priorityFilter !== "all") && (
+  1089→  1089→            <Button
+  1090→  1090→              variant="ghost"
+  1091→  1091→              size="sm"
+  1092→  1092→              className="h-8 rounded-[4px] text-xs"
+  1093→  1093→              onClick={() => {
+  1094→  1094→                setSearch("");
+  1095→  1095→                setStatusFilter("all");
+  1096→  1096→                setPriorityFilter("all");
+  1097→  1097→              }}
+  1098→  1098→            >
+  1099→  1099→              <X className="h-3 w-3 mr-1" />
+  1100→  1100→              Clear
+  1101→  1101→            </Button>
+  1102→  1102→          )}
+  1103→  1103→        </div>
+  1104→  1104→      </div>
+  1105→  1105→
+  1106→  1106→      {/* Body */}
+  1107→  1107→      <div className="flex-1 overflow-hidden flex flex-col p-4 gap-4">
+  1108→  1108→        <SummaryCards tasks={tasks} />
+  1109→  1109→
+  1110→  1110→        <div className="flex-1 min-h-0">
+  1111→  1111→          <AnimatePresence mode="wait">
+  1112→  1112→            <motion.div
+  1113→  1113→              key={view}
+  1114→  1114→              initial={{ opacity: 0, y: 6 }}
+  1115→  1115→              animate={{ opacity: 1, y: 0 }}
+  1116→  1116→              exit={{ opacity: 0, y: -6 }}
+  1117→  1117→              transition={{ duration: 0.15 }}
+  1118→  1118→              className="h-full"
+  1119→  1119→            >
+  1120→  1120→              {view === "kanban" ? (
+  1121→  1121→                <KanbanBoard
+  1122→  1122→                  tasks={filteredTasks}
+  1123→  1123→                  onEdit={openEdit}
+  1124→  1124→                  onDelete={handleDelete}
+  1125→  1125→                  onDuplicate={handleDuplicate}
+  1126→  1126→                  onMove={handleMove}
+  1127→  1127→                />
+  1128→  1128→              ) : (
+  1129→  1129→                <ListView
+  1130→  1130→                  tasks={filteredTasks}
+  1131→  1131→                  onEdit={openEdit}
+  1132→  1132→                  onDelete={handleDelete}
+  1133→  1133→                />
+  1134→  1134→              )}
+  1135→  1135→            </motion.div>
+  1136→  1136→          </AnimatePresence>
+  1137→  1137→        </div>
+  1138→  1138→      </div>
+  1139→  1139→
+  1140→  1140→      <TaskDialog
+  1141→  1141→        open={dialogOpen}
+  1142→  1142→        onOpenChange={setDialogOpen}
+  1143→  1143→        task={editingTask}
+  1144→  1144→        onSave={handleSave}
+  1145→  1145→      />
+  1146→  1146→    </div>
+  1147→  1147→  );
+  1148→  1148→}
+  1149→  1149→

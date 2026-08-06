@@ -1,0 +1,562 @@
+   300→  const store = useQuickDropStore()
+   301→  const [newContent, setNewContent] = useState('')
+   302→  const [newTitle, setNewTitle] = useState('')
+   303→  const [newType, setNewType] = useState<QuickDropItemType>('text')
+   304→  const [selectedLanguage, setSelectedLanguage] = useState('javascript')
+   305→  const [selectedColor, setSelectedColor] = useState<string | null>(null)
+   306→
+   307→  // Edit dialog state
+   308→  const [editItem, setEditItem] = useState<QuickDropItem | null>(null)
+   309→  const [editContent, setEditContent] = useState('')
+   310→  const [editTitle, setEditTitle] = useState('')
+   311→  const [editType, setEditType] = useState<QuickDropItemType>('text')
+   312→  const [editLang, setEditLang] = useState('javascript')
+   313→  const [editColor, setEditColor] = useState<string | null>(null)
+   314→
+   315→  // Settings panel
+   316→  const [qdSettingsOpen, setQdSettingsOpen] = useState(false)
+   317→  const [qdSettings, setQdSettingsState] = useState({ maxItems: 50, retentionDays: 30, syncAcrossDevices: false, showQuickPasteIcon: true, showQuickDropIcon: true, autoExpireUnpinned: true, showNotifications: true })
+   318→
+   319→  useEffect(() => {
+   320→    try { const s = localStorage.getItem('oryxos_quickdrop_settings'); if (s) setQdSettingsState(JSON.parse(s)) } catch {}
+   321→  }, [])
+   322→
+   323→  const saveQdSetting = (updates: Partial<typeof qdSettings>) => {
+   324→    const updated = { ...qdSettings, ...updates }
+   325→    setQdSettingsState(updated)
+   326→    try { localStorage.setItem('oryxos_quickdrop_settings', JSON.stringify(updated)) } catch {}
+   327→  }
+   328→
+   329→  // Load items
+   330→  useEffect(() => {
+   331→    store.loadItems()
+   332→  }, [])
+   333→
+   334→  const handleAdd = () => {
+   335→    if (!newContent.trim()) return
+   336→    const autoType = detectType(newContent)
+   337→    const activeType = newType === 'text' ? autoType : newType
+   338→
+   339→    const metadata: Record<string, any> = {}
+   340→    if (activeType === 'link') {
+   341→      try {
+   342→        const url = new URL(newContent.trim())
+   343→        metadata.domain = url.hostname.replace('www.', '')
+   344→        metadata.favicon = `https://www.google.com/s2/favicons?sz=64&domain=${url.hostname}`
+   345→      } catch {
+   346→        // Safe fallback
+   347→      }
+   348→    }
+   349→
+   350→    store.addItem({
+   351→      type: activeType,
+   352→      title: newTitle.trim() || null,
+   353→      content: newContent,
+   354→      language: activeType === 'code' ? selectedLanguage : null,
+   355→      color: selectedColor,
+   356→      metadata: JSON.stringify(metadata),
+   357→    })
+   358→
+   359→    // Reset input
+   360→    setNewContent('')
+   361→    setNewTitle('')
+   362→    setSelectedColor(null)
+   363→    store.setAddDialogOpen(false)
+   364→  }
+   365→
+   366→  const handleSaveEdit = () => {
+   367→    if (!editItem || !editContent.trim()) return
+   368→
+   369→    const metadata = parseMetadata(editItem.metadata)
+   370→    if (editType === 'link') {
+   371→      try {
+   372→        const url = new URL(editContent.trim())
+   373→        metadata.domain = url.hostname.replace('www.', '')
+   374→        metadata.favicon = `https://www.google.com/s2/favicons?sz=64&domain=${url.hostname}`
+   375→      } catch {}
+   376→    }
+   377→
+   378→    store.updateItem(editItem.id, {
+   379→      title: editTitle.trim() || null,
+   380→      content: editContent,
+   381→      type: editType,
+   382→      language: editType === 'code' ? editLang : null,
+   383→      color: editColor,
+   384→      metadata,
+   385→    })
+   386→
+   387→    setEditItem(null)
+   388→  }
+   389→
+   390→  const openEditDialog = (item: QuickDropItem) => {
+   391→    setEditItem(item)
+   392→    setEditContent(item.content)
+   393→    setEditTitle(item.title || '')
+   394→    setEditType(item.type)
+   395→    setEditLang(item.language || 'javascript')
+   396→    setEditColor(item.color)
+   397→  }
+   398→
+   399→  const handleSeed = () => {
+   400→    store.seedItems()
+   401→  }
+   402→
+   403→  const items = store.filteredItems()
+   404→  const pinnedItems = items.filter((i) => i.pinned)
+   405→  const unpinnedItems = items.filter((i) => !i.pinned)
+   406→  const counts = store.typeCounts()
+   407→
+   408→  const colors = [
+   409→    { label: 'None', value: null, class: 'bg-slate-200 dark:bg-slate-700' },
+   410→    { label: 'Green', value: '#10b981', class: 'bg-[#10b981]' },
+   411→    { label: 'Blue', value: '#3b82f6', class: 'bg-[#3b82f6]' },
+   412→    { label: 'Amber', value: '#f59e0b', class: 'bg-[#f59e0b]' },
+   413→    { label: 'Indigo', value: '#6366f1', class: 'bg-[#6366f1]' },
+   414→    { label: 'Rose', value: '#f43f5e', class: 'bg-[#f43f5e]' },
+   415→  ]
+   416→
+   417→  /* ── Universal Toolbar Event Listeners ─────────────────── */
+   418→  useEffect(() => {
+   419→    function handleSearch(e: Event) {
+   420→      const detail = (e as CustomEvent).detail
+   421→      if (typeof detail === 'string') store.setSearchQuery(detail)
+   422→    }
+   423→    function handleFilter(e: Event) {
+   424→      const detail = (e as CustomEvent).detail
+   425→      if (typeof detail === 'string') store.setFilterType(detail as any)
+   426→    }
+   427→    function handleAction(e: Event) {
+   428→      const detail = (e as CustomEvent).detail
+   429→      if (detail === 'new-clip') store.setAddDialogOpen(true)
+   430→      if (detail === 'settings') setQdSettingsOpen(true)
+   431→    }
+   432→    window.addEventListener('toolbar-search', handleSearch)
+   433→    window.addEventListener('toolbar-filter', handleFilter)
+   434→    window.addEventListener('toolbar-action', handleAction)
+   435→    return () => {
+   436→      window.removeEventListener('toolbar-search', handleSearch)
+   437→      window.removeEventListener('toolbar-filter', handleFilter)
+   438→      window.removeEventListener('toolbar-action', handleAction)
+   439→    }
+   440→  }, [store])
+   441→
+   442→  return (
+   443→    <div className="space-y-6">
+   444→      {/* Main Content Grid */}
+   445→      {store.isLoading ? (
+   446→        <div className="flex flex-col items-center justify-center py-20 gap-3">
+   447→          <Loader2 className="animate-spin text-emerald-500 w-8 h-8" />
+   448→          <p className="text-sm text-muted-foreground font-medium">Synching with database...</p>
+   449→        </div>
+   450→      ) : items.length === 0 ? (
+   451→        <div className="flex flex-col items-center justify-center py-16 text-center bg-card border border-dashed rounded-[4px] p-6">
+   452→          <div className="p-4 rounded-full bg-emerald-500/5 text-emerald-500 mb-4 border border-emerald-500/10">
+   453→            <Zap size={32} />
+   454→          </div>
+   455→          <h3 className="text-base font-bold text-foreground">Nothing in clipboard</h3>
+   456→          <p className="text-xs text-muted-foreground max-w-sm mt-1">
+   457→            {store.searchQuery || store.filterType !== 'all'
+   458→              ? 'No items match your active search filter settings.'
+   459→              : 'Add clipboard notes, code snippets, or links to organize your day. Floating side panel works globally.'}
+   460→          </p>
+   461→          {(store.searchQuery || store.filterType !== 'all') ? (
+   462→            <Button
+   463→              onClick={() => { store.setSearchQuery(''); store.setFilterType('all') }}
+   464→              variant="outline"
+   465→              size="sm"
+   466→              className="mt-4"
+   467→            >
+   468→              Clear Filters
+   469→            </Button>
+   470→          ) : (
+   471→            <div className="flex items-center gap-3 mt-4">
+   472→              <Button onClick={handleSeed} variant="outline" size="sm">
+   473→                Seed Samples
+   474→              </Button>
+   475→              <Button onClick={() => store.setAddDialogOpen(true)} size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white">
+   476→                Create First Item
+   477→              </Button>
+   478→            </div>
+   479→          )}
+   480→        </div>
+   481→      ) : (
+   482→        <div className="space-y-6">
+   483→          {/* Pinned Items */}
+   484→          {pinnedItems.length > 0 && (
+   485→            <div className="space-y-3">
+   486→              <div className="flex items-center gap-2 border-b border-border/50 pb-2">
+   487→                <Pin size={14} className="text-amber-500" />
+   488→                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
+   489→                  Pinned Collections ({pinnedItems.length})
+   490→                </h3>
+   491→              </div>
+   492→              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+   493→                <AnimatePresence mode="popLayout">
+   494→                  {pinnedItems.map((item) => (
+   495→                    <ItemCard key={item.id} item={item} onEdit={openEditDialog} />
+   496→                  ))}
+   497→                </AnimatePresence>
+   498→              </div>
+   499→            </div>
+   500→          )}
+   501→
+   502→          {/* Unpinned Items */}
+   503→          {unpinnedItems.length > 0 && (
+   504→            <div className="space-y-3">
+   505→              <div className="flex items-center justify-between border-b border-border/50 pb-2">
+   506→                <div className="flex items-center gap-2">
+   507→                  <Clock size={14} className="text-muted-foreground" />
+   508→                  <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
+   509→                    Recent Clipboard History ({unpinnedItems.length})
+   510→                  </h3>
+   511→                </div>
+   512→                <div className="flex items-center gap-2">
+   513→                  <span className="text-[10px] text-muted-foreground">FIFO max: {unpinnedItems.length}/10 unpinned</span>
+   514→                  <button
+   515→                    onClick={() => store.clearUnpinned()}
+   516→                    className="text-[10px] font-semibold text-red-500 hover:underline flex items-center gap-1"
+   517→                  >
+   518→                    <Trash size={10} /> Clear Unpinned
+   519→                  </button>
+   520→                </div>
+   521→              </div>
+   522→              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+   523→                <AnimatePresence mode="popLayout">
+   524→                  {unpinnedItems.map((item) => (
+   525→                    <ItemCard key={item.id} item={item} onEdit={openEditDialog} />
+   526→                  ))}
+   527→                </AnimatePresence>
+   528→              </div>
+   529→            </div>
+   530→          )}
+   531→        </div>
+   532→      )}
+   533→
+   534→      {/* Add Clipboard Item — Right Side Panel */}
+   535→      <Sheet open={store.addDialogOpen} onOpenChange={store.setAddDialogOpen}>
+   536→        <SheetContent className="sm:max-w-md overflow-y-auto p-0">
+   537→          <SheetHeader className="px-6 py-4 border-b border-border">
+   538→            <SheetTitle className="flex items-center gap-2">
+   539→              <Plus className="size-4 text-emerald-500" /> New Clipboard Item
+   540→            </SheetTitle>
+   541→            <SheetDescription>Paste content, drop a file, or type a new clipboard card.</SheetDescription>
+   542→          </SheetHeader>
+   543→
+   544→          <div className="px-6 py-5 space-y-5">
+   545→            {/* Drop / Paste Zone */}
+   546→            <div>
+   547→              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-3">Quick Paste / Drop</p>
+   548→              <div
+   549→                className="rounded-[4px] border-2 border-dashed border-border bg-muted/20 p-6 text-center hover:border-emerald-500/50 hover:bg-emerald-500/5 transition-colors cursor-pointer"
+   550→                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('border-emerald-500', 'bg-emerald-500/10') }}
+   551→                onDragLeave={(e) => { e.currentTarget.classList.remove('border-emerald-500', 'bg-emerald-500/10') }}
+   552→                onDrop={(e) => {
+   553→                  e.preventDefault()
+   554→                  e.stopPropagation()
+   555→                  e.currentTarget.classList.remove('border-emerald-500', 'bg-emerald-500/10')
+   556→
+   557→                  // Handle dropped files
+   558→                  const files = Array.from(e.dataTransfer.files)
+   559→                  if (files.length > 0) {
+   560→                    const file = files[0]
+   561→                    const isImage = file.type.startsWith('image/')
+   562→                    setNewType(isImage ? 'image' : 'file')
+   563→                    setNewTitle(file.name)
+   564→                    setNewContent(file.name)
+   565→                    return
+   566→                  }
+   567→
+   568→                  // Handle dropped text / URLs
+   569→                  const text = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text/uri-list')
+   570→                  if (text) {
+   571→                    setNewContent(text)
+   572→                    if (/^https?:\/\//i.test(text.trim())) setNewType('link')
+   573→                    else setNewType('text')
+   574→                  }
+   575→                }}
+   576→                onPaste={(e) => {
+   577→                  e.preventDefault()
+   578→
+   579→                  // Handle pasted files / images
+   580→                  const items = Array.from(e.clipboardData.items)
+   581→                  const fileItem = items.find(i => i.kind === 'file')
+   582→                  if (fileItem) {
+   583→                    const file = fileItem.getAsFile()
+   584→                    if (file) {
+   585→                      const isImage = file.type.startsWith('image/')
+   586→                      setNewType(isImage ? 'image' : 'file')
+   587→                      setNewTitle(file.name || (isImage ? 'Pasted Image' : 'Pasted File'))
+   588→                      setNewContent(file.name || (isImage ? 'Pasted Image' : 'Pasted File'))
+   589→                      return
+   590→                    }
+   591→                  }
+   592→
+   593→                  // Handle pasted text
+   594→                  const text = e.clipboardData.getData('text/plain')
+   595→                  if (text) {
+   596→                    setNewContent(text)
+   597→                    if (/^https?:\/\//i.test(text.trim())) setNewType('link')
+   598→                    else if (/[{}();]/.test(text) && /=>|function |const |import |export /.test(text)) setNewType('code')
+   599→                    else setNewType('text')
+   600→                  }
+   601→                }}
+   602→                tabIndex={0}
+   603→                onClick={(e) => e.currentTarget.focus()}
+   604→              >
+   605→                <Paperclip className="size-6 text-muted-foreground/40 mx-auto mb-2" />
+   606→                <p className="text-xs font-medium text-muted-foreground">Drop file here or paste content</p>
+   607→                <p className="text-[10px] text-muted-foreground/60 mt-1">Ctrl+V · drag files · drop URLs</p>
+   608→              </div>
+   609→            </div>
+   610→
+   611→            {/* Type Selector */}
+   612→            <div>
+   613→              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-3">Item Type</p>
+   614→              <div className="flex items-center gap-1 bg-muted p-1 rounded-[4px]">
+   615→                {['text', 'code', 'note', 'link'].map((t) => (
+   616→                  <button
+   617→                    key={t}
+   618→                    onClick={() => setNewType(t as QuickDropItemType)}
+   619→                    className={`flex-1 py-1.5 text-xs font-medium rounded-[4px] transition-colors capitalize ${
+   620→                      newType === t ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground'
+   621→                    }`}
+   622→                  >
+   623→                    {t}
+   624→                  </button>
+   625→                ))}
+   626→              </div>
+   627→            </div>
+   628→
+   629→            {/* Content */}
+   630→            <div>
+   631→              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-3">Content</p>
+   632→              <div className="space-y-3">
+   633→                <div className="space-y-1.5">
+   634→                  <Label className="text-xs">Title / Memo (Optional)</Label>
+   635→                  <Input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="Quick label for this item" className="h-9 rounded-[4px]" />
+   636→                </div>
+   637→                <div className="space-y-1.5">
+   638→                  <Label className="text-xs">Content *</Label>
+   639→                  <Textarea
+   640→                    value={newContent}
+   641→                    onChange={(e) => setNewContent(e.target.value)}
+   642→                    placeholder={newType === 'code' ? 'Paste your code snippet here...' : newType === 'link' ? 'Paste URL (e.g., https://...)' : 'Enter clipboard text...'}
+   643→                    rows={5}
+   644→                    className="font-mono text-sm rounded-[4px]"
+   645→                  />
+   646→                </div>
+   647→                {newType === 'code' && (
+   648→                  <div className="space-y-1.5">
+   649→                    <Label className="text-xs">Language</Label>
+   650→                    <select value={selectedLanguage} onChange={(e) => setSelectedLanguage(e.target.value)} className="w-full h-9 px-3 text-sm border border-border rounded-[4px] bg-background">
+   651→                      <option value="javascript">JavaScript</option>
+   652→                      <option value="typescript">TypeScript</option>
+   653→                      <option value="python">Python</option>
+   654→                      <option value="html">HTML</option>
+   655→                      <option value="css">CSS</option>
+   656→                      <option value="json">JSON</option>
+   657→                      <option value="sql">SQL</option>
+   658→                      <option value="bash">Shell / Bash</option>
+   659→                    </select>
+   660→                  </div>
+   661→                )}
+   662→              </div>
+   663→            </div>
+   664→
+   665→            {/* Color */}
+   666→            <div>
+   667→              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-3">Color Label</p>
+   668→              <div className="flex items-center gap-2">
+   669→                {colors.map((c) => (
+   670→                  <button
+   671→                    key={c.value || 'none'}
+   672→                    type="button"
+   673→                    onClick={() => setSelectedColor(c.value)}
+   674→                    className={`w-6 h-6 rounded-full border flex items-center justify-center transition-transform ${c.class} ${
+   675→                      selectedColor === c.value ? 'scale-110 border-foreground ring-2 ring-emerald-500/20' : 'border-transparent'
+   676→                    }`}
+   677→                  >
+   678→                    {selectedColor === c.value && <Check size={11} className="text-white" />}
+   679→                  </button>
+   680→                ))}
+   681→              </div>
+   682→            </div>
+   683→          </div>
+   684→
+   685→          <SheetFooter className="px-6 py-4 border-t border-border flex gap-2">
+   686→            <Button variant="outline" className="rounded-[4px] flex-1" onClick={() => store.setAddDialogOpen(false)}>Cancel</Button>
+   687→            <Button className="rounded-[4px] flex-1 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={handleAdd} disabled={!newContent.trim()}>Add Card</Button>
+   688→          </SheetFooter>
+   689→        </SheetContent>
+   690→      </Sheet>
+   691→
+   692→      {/* Edit Dialog */}
+   693→      <Dialog open={!!editItem} onOpenChange={(open) => !open && setEditItem(null)}>
+   694→        <DialogContent className="sm:max-w-lg">
+   695→          <DialogHeader>
+   696→            <DialogTitle className="flex items-center gap-2 text-foreground">
+   697→              <FileText className="text-emerald-500 w-5 h-5" /> Edit Clipboard Item
+   698→            </DialogTitle>
+   699→          </DialogHeader>
+   700→
+   701→          <div className="space-y-4 py-3">
+   702→            <div className="flex items-center gap-1 bg-muted p-1 rounded-[4px]">
+   703→              {['text', 'code', 'note', 'link'].map((t) => (
+   704→                <button
+   705→                  key={t}
+   706→                  onClick={() => setEditType(t as QuickDropItemType)}
+   707→                  className={`flex-1 py-1.5 text-xs font-semibold rounded-[4px] transition-colors capitalize ${
+   708→                    editType === t ? 'bg-background shadow-sm text-foreground' : 'text-muted-foreground'
+   709→                  }`}
+   710→                >
+   711→                  {t}
+   712→                </button>
+   713→              ))}
+   714→            </div>
+   715→
+   716→            <div className="space-y-2">
+   717→              <Input
+   718→                placeholder="Title / Memo (Optional)"
+   719→                value={editTitle}
+   720→                onChange={(e) => setEditTitle(e.target.value)}
+   721→                className="bg-muted/40 border-border"
+   722→              />
+   723→            </div>
+   724→
+   725→            <div className="space-y-2">
+   726→              <Textarea
+   727→                placeholder="Content..."
+   728→                value={editContent}
+   729→                onChange={(e) => setEditContent(e.target.value)}
+   730→                rows={5}
+   731→                className="font-mono text-sm resize-none bg-muted/40 border-border"
+   732→              />
+   733→            </div>
+   734→
+   735→            {editType === 'code' && (
+   736→              <div className="space-y-2">
+   737→                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">Language</label>
+   738→                <select
+   739→                  value={editLang}
+   740→                  onChange={(e) => setEditLang(e.target.value)}
+   741→                  className="w-full h-9 rounded-[4px] border border-border bg-background px-3 text-xs"
+   742→                >
+   743→                  <option value="javascript">JavaScript</option>
+   744→                  <option value="typescript">TypeScript</option>
+   745→                  <option value="python">Python</option>
+   746→                  <option value="html">HTML</option>
+   747→                  <option value="css">CSS</option>
+   748→                  <option value="json">JSON</option>
+   749→                  <option value="sql">SQL</option>
+   750→                  <option value="bash">Shell / Bash</option>
+   751→                </select>
+   752→              </div>
+   753→            )}
+   754→
+   755→            <div className="space-y-2">
+   756→              <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider block">Color Category Label</label>
+   757→              <div className="flex items-center gap-2">
+   758→                {colors.map((c) => (
+   759→                  <button
+   760→                    key={c.value || 'none'}
+   761→                    type="button"
+   762→                    onClick={() => setEditColor(c.value)}
+   763→                    className={`w-6 h-6 rounded-full border flex items-center justify-center transition-transform ${c.class} ${
+   764→                      editColor === c.value ? 'scale-110 border-foreground ring-2 ring-emerald-500/20' : 'border-transparent'
+   765→                    }`}
+   766→                  >
+   767→                    {editColor === c.value && <Check size={11} className="text-white" />}
+   768→                  </button>
+   769→                ))}
+   770→              </div>
+   771→            </div>
+   772→          </div>
+   773→
+   774→          <DialogFooter>
+   775→            <Button variant="ghost" onClick={() => setEditItem(null)}>
+   776→              Cancel
+   777→            </Button>
+   778→            <Button
+   779→              onClick={handleSaveEdit}
+   780→              disabled={!editContent.trim()}
+   781→              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+   782→            >
+   783→              Save Changes
+   784→            </Button>
+   785→          </DialogFooter>
+   786→        </DialogContent>
+   787→      </Dialog>
+   788→      {/* Settings Sheet */}
+   789→      <Sheet open={qdSettingsOpen} onOpenChange={setQdSettingsOpen}>
+   790→        <SheetContent className="sm:max-w-sm overflow-y-auto p-0">
+   791→          <SheetHeader className="px-6 py-4 border-b border-border">
+   792→            <SheetTitle className="flex items-center gap-2">
+   793→              <Settings2 className="size-4 text-emerald-600" />
+   794→              QuickDrop Settings
+   795→            </SheetTitle>
+   796→            <SheetDescription>Configure storage limits, sync, and display options.</SheetDescription>
+   797→          </SheetHeader>
+   798→          <div className="px-6 py-5 space-y-5">
+   799→            <div className="space-y-3">
+   800→              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Storage</p>
+   801→              <div className="space-y-1.5">
+   802→                <Label className="text-xs">Max Items</Label>
+   803→                <select value={qdSettings.maxItems} onChange={e => saveQdSetting({ maxItems: parseInt(e.target.value) })} className="w-full h-9 px-3 text-sm border border-border rounded-[4px] bg-background">
+   804→                  <option value="10">10 items</option>
+   805→                  <option value="25">25 items</option>
+   806→                  <option value="50">50 items</option>
+   807→                  <option value="100">100 items</option>
+   808→                  <option value="200">200 items</option>
+   809→                </select>
+   810→              </div>
+   811→              <div className="space-y-1.5">
+   812→                <Label className="text-xs">Retention Period</Label>
+   813→                <select value={qdSettings.retentionDays} onChange={e => saveQdSetting({ retentionDays: parseInt(e.target.value) })} className="w-full h-9 px-3 text-sm border border-border rounded-[4px] bg-background">
+   814→                  <option value="7">7 days</option>
+   815→                  <option value="14">14 days</option>
+   816→                  <option value="30">30 days</option>
+   817→                  <option value="60">60 days</option>
+   818→                  <option value="90">90 days</option>
+   819→                  <option value="0">Never expire</option>
+   820→                </select>
+   821→              </div>
+   822→            </div>
+   823→            <div className="space-y-3">
+   824→              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Sync & Session</p>
+   825→              <label className="flex items-center justify-between cursor-pointer py-1">
+   826→                <div><p className="text-xs font-medium">Sync across devices</p><p className="text-[10px] text-muted-foreground">Available when you log in elsewhere</p></div>
+   827→                <input type="checkbox" checked={qdSettings.syncAcrossDevices} onChange={e => saveQdSetting({ syncAcrossDevices: e.target.checked })} className="rounded-[2px]" />
+   828→              </label>
+   829→              <label className="flex items-center justify-between cursor-pointer py-1">
+   830→                <div><p className="text-xs font-medium">Auto-expire unpinned</p><p className="text-[10px] text-muted-foreground">Remove old items per retention</p></div>
+   831→                <input type="checkbox" checked={qdSettings.autoExpireUnpinned} onChange={e => saveQdSetting({ autoExpireUnpinned: e.target.checked })} className="rounded-[2px]" />
+   832→              </label>
+   833→            </div>
+   834→            <div className="space-y-3">
+   835→              <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Interface</p>
+   836→              <label className="flex items-center justify-between cursor-pointer py-1">
+   837→                <div><p className="text-xs font-medium">Show QuickDrop icon</p><p className="text-[10px] text-muted-foreground">Floating button bottom-right</p></div>
+   838→                <input type="checkbox" checked={qdSettings.showQuickDropIcon} onChange={e => saveQdSetting({ showQuickDropIcon: e.target.checked })} className="rounded-[2px]" />
+   839→              </label>
+   840→              <label className="flex items-center justify-between cursor-pointer py-1">
+   841→                <div><p className="text-xs font-medium">Show Quick Paste icon</p><p className="text-[10px] text-muted-foreground">Clipboard paste shortcut</p></div>
+   842→                <input type="checkbox" checked={qdSettings.showQuickPasteIcon} onChange={e => saveQdSetting({ showQuickPasteIcon: e.target.checked })} className="rounded-[2px]" />
+   843→              </label>
+   844→              <label className="flex items-center justify-between cursor-pointer py-1">
+   845→                <div><p className="text-xs font-medium">Show notifications</p><p className="text-[10px] text-muted-foreground">Toast on paste/copy</p></div>
+   846→                <input type="checkbox" checked={qdSettings.showNotifications} onChange={e => saveQdSetting({ showNotifications: e.target.checked })} className="rounded-[2px]" />
+   847→              </label>
+   848→            </div>
+   849→          </div>
+   850→          <SheetFooter className="px-6 py-4 border-t border-border">
+   851→            <Button variant="outline" className="rounded-[4px] flex-1" onClick={() => setQdSettingsOpen(false)}>Close</Button>
+   852→          </SheetFooter>
+   853→        </SheetContent>
+   854→      </Sheet>
+   855→    </div>
+   856→  )
+   857→}
+   858→
+   859→export default QuickDropModule
+
+[showing lines 300-859 of 860; use offset=860 with limit to continue reading]

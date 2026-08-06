@@ -1,0 +1,602 @@
+   300→   300→   Company Card
+   301→   301→   ───────────────────────────────────────────────────────────── */
+   302→   302→
+   303→   303→interface CompanyCardProps {
+   304→   304→  company: Company;
+   305→   305→  onEdit: (c: Company) => void;
+   306→   306→  onDelete: (id: string) => void;
+   307→   307→  onClick: (c: Company) => void;
+   308→   308→}
+   309→   309→
+   310→   310→function CompanyCard({ company, onEdit, onDelete, onClick }: CompanyCardProps) {
+   311→   311→  return (
+   312→   312→    <Card className="rounded-[4px] border border-[#EDEBE9] shadow-none hover:shadow-md hover:border-[#0078D4]/40 transition-all group">
+   313→   313→      <CardContent className="p-4">
+   314→   314→        <div className="flex items-start gap-3 mb-3">
+   315→   315→          <div
+   316→   316→            className="h-12 w-12 rounded-[4px] flex items-center justify-center shrink-0 text-white font-bold text-base"
+   317→   317→            style={{ backgroundColor: colorForName(company.name) }}
+   318→   318→          >
+   319→   319→            {initialsOf(company.name)}
+   320→   320→          </div>
+   321→   321→          <div className="min-w-0 flex-1">
+   322→   322→            <h3 className="text-sm font-bold text-[#323130] truncate cursor-pointer hover:text-[#0078D4]"
+   323→   323→                onClick={() => onClick(company)}>
+   324→   324→              {company.name}
+   325→   325→            </h3>
+   326→   326→            <p className="text-xs text-[#605E5C] flex items-center gap-1 mt-0.5">
+   327→   327→              <Briefcase className="h-3 w-3" />
+   328→   328→              {company.industry}
+   329→   329→            </p>
+   330→   330→          </div>
+   331→   331→          <DropdownMenu>
+   332→   332→            <DropdownMenuTrigger asChild>
+   333→   333→              <Button
+   334→   334→                variant="ghost"
+   335→   335→                size="icon"
+   336→   336→                className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+   337→   337→              >
+   338→   338→                <MoreHorizontal className="h-4 w-4" />
+   339→   339→              </Button>
+   340→   340→            </DropdownMenuTrigger>
+   341→   341→            <DropdownMenuContent align="end" className="rounded-[4px]">
+   342→   342→              <DropdownMenuItem onClick={() => onClick(company)}>
+   343→   343→                <ExternalLink className="h-4 w-4 mr-2" /> View Details
+   344→   344→              </DropdownMenuItem>
+   345→   345→              <DropdownMenuItem onClick={() => onEdit(company)}>
+   346→   346→                <Pencil className="h-4 w-4 mr-2" /> Edit
+   347→   347→              </DropdownMenuItem>
+   348→   348→              <DropdownMenuSeparator />
+   349→   349→              <DropdownMenuItem
+   350→   350→                onClick={() => onDelete(company.id)}
+   351→   351→                className="text-[#A4262C] focus:text-[#A4262C]"
+   352→   352→              >
+   353→   353→                <Trash2 className="h-4 w-4 mr-2" /> Delete
+   354→   354→              </DropdownMenuItem>
+   355→   355→            </DropdownMenuContent>
+   356→   356→          </DropdownMenu>
+   357→   357→        </div>
+   358→   358→
+   359→   359→        <div className="space-y-1.5 text-xs text-[#605E5C]">
+   360→   360→          <div className="flex items-center gap-2 truncate">
+   361→   361→            <Mail className="h-3 w-3 shrink-0" />
+   362→   362→            <span className="truncate">{company.email}</span>
+   363→   363→          </div>
+   364→   364→          <div className="flex items-center gap-2 truncate">
+   365→   365→            <Phone className="h-3 w-3 shrink-0" />
+   366→   366→            <span>{company.phone}</span>
+   367→   367→          </div>
+   368→   368→          <div className="flex items-center gap-2 truncate">
+   369→   369→            <Globe className="h-3 w-3 shrink-0" />
+   370→   370→            <span className="truncate text-[#0078D4]">{company.website}</span>
+   371→   371→          </div>
+   372→   372→          <div className="flex items-start gap-2">
+   373→   373→            <MapPin className="h-3 w-3 shrink-0 mt-0.5" />
+   374→   374→            <span className="line-clamp-1">{company.address}</span>
+   375→   375→          </div>
+   376→   376→        </div>
+   377→   377→
+   378→   378→        <Separator className="my-3 bg-[#EDEBE9]" />
+   379→   379→
+   380→   380→        <div className="flex items-center justify-between gap-2">
+   381→   381→          <div className="flex flex-wrap gap-1">
+   382→   382→            {company.tags.slice(0, 2).map((t) => (
+   383→   383→              <Badge
+   384→   384→                key={t}
+   385→   385→                variant="secondary"
+   386→   386→                className="text-[10px] uppercase tracking-tight font-semibold rounded-[4px] bg-[#F3F2F1] text-[#605E5C] px-1.5 py-0"
+   387→   387→              >
+   388→   388→                {t}
+   389→   389→              </Badge>
+   390→   390→            ))}
+   391→   391→            {company.tags.length > 2 && (
+   392→   392→              <span className="text-[10px] text-[#605E5C] self-center">+{company.tags.length - 2}</span>
+   393→   393→            )}
+   394→   394→          </div>
+   395→   395→          <div className="flex items-center gap-1 text-[11px] text-[#605E5C]">
+   396→   396→            <UsersIcon className="h-3 w-3" />
+   397→   397→            <span className="font-semibold">{company.contactCount}</span>
+   398→   398→          </div>
+   399→   399→        </div>
+   400→   400→      </CardContent>
+   401→   401→    </Card>
+   402→   402→  );
+   403→   403→}
+   404→   404→
+   405→   405→/* ─────────────────────────────────────────────────────────────
+   406→   406→   Persons Table
+   407→   407→   ───────────────────────────────────────────────────────────── */
+   408→   408→
+   409→   409→interface PersonsTableProps {
+   410→   410→  persons: Person[];
+   411→   411→  companies: Company[];
+   412→   412→  onEdit: (p: Person) => void;
+   413→   413→  onDelete: (id: string) => void;
+   414→   414→  onClick: (p: Person) => void;
+   415→   415→}
+   416→   416→
+   417→   417→function PersonsTable({ persons, companies, onEdit, onDelete, onClick }: PersonsTableProps) {
+   418→   418→  return (
+   419→   419→    <Card className="rounded-[4px] border border-[#EDEBE9] shadow-none overflow-hidden">
+   420→   420→      <ScrollArea className="max-h-[60vh]">
+   421→   421→        <Table>
+   422→   422→          <TableHeader>
+   423→   423→            <TableRow className="bg-[#FAF9F8] hover:bg-[#FAF9F8]">
+   424→   424→              <TableHead className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">Name</TableHead>
+   425→   425→              <TableHead className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">Email</TableHead>
+   426→   426→              <TableHead className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">Phone</TableHead>
+   427→   427→              <TableHead className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">Company</TableHead>
+   428→   428→              <TableHead className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">Position</TableHead>
+   429→   429→              <TableHead className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">Tags</TableHead>
+   430→   430→              <TableHead className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">Last Contacted</TableHead>
+   431→   431→              <TableHead className="w-10"></TableHead>
+   432→   432→            </TableRow>
+   433→   433→          </TableHeader>
+   434→   434→          <TableBody>
+   435→   435→            {persons.map((p) => {
+   436→   436→              const company = getCompany(companies, p.companyId);
+   437→   437→              const color = colorForName(p.name);
+   438→   438→              return (
+   439→   439→                <TableRow
+   440→   440→                  key={p.id}
+   441→   441→                  className="cursor-pointer hover:bg-[#FAF9F8]"
+   442→   442→                  onClick={() => onClick(p)}
+   443→   443→                >
+   444→   444→                  <TableCell>
+   445→   445→                    <div className="flex items-center gap-2">
+   446→   446→                      <Avatar className="h-7 w-7 rounded-[4px]" style={{ backgroundColor: color }}>
+   447→   447→                        <AvatarFallback
+   448→   448→                          className="text-[10px] font-bold text-white rounded-[4px]"
+   449→   449→                          style={{ backgroundColor: color }}
+   450→   450→                        >
+   451→   451→                          {initialsOf(p.name)}
+   452→   452→                        </AvatarFallback>
+   453→   453→                      </Avatar>
+   454→   454→                      <span className="text-sm font-medium text-[#323130]">{p.name}</span>
+   455→   455→                    </div>
+   456→   456→                  </TableCell>
+   457→   457→                  <TableCell className="text-xs text-[#0078D4]">{p.email}</TableCell>
+   458→   458→                  <TableCell className="text-xs text-[#605E5C]">{p.phone}</TableCell>
+   459→   459→                  <TableCell className="text-xs text-[#323130]">{company?.name || "—"}</TableCell>
+   460→   460→                  <TableCell className="text-xs text-[#605E5C]">{p.position}</TableCell>
+   461→   461→                  <TableCell>
+   462→   462→                    <div className="flex flex-wrap gap-1">
+   463→   463→                      {p.tags.slice(0, 2).map((t) => (
+   464→   464→                        <Badge
+   465→   465→                          key={t}
+   466→   466→                          variant="secondary"
+   467→   467→                          className="text-[10px] uppercase tracking-tight font-semibold rounded-[4px] bg-[#F3F2F1] text-[#605E5C] px-1.5 py-0"
+   468→   468→                        >
+   469→   469→                          {t}
+   470→   470→                        </Badge>
+   471→   471→                      ))}
+   472→   472→                    </div>
+   473→   473→                  </TableCell>
+   474→   474→                  <TableCell className="text-xs text-[#605E5C]">{fmtDate(p.lastContacted)}</TableCell>
+   475→   475→                  <TableCell onClick={(e) => e.stopPropagation()}>
+   476→   476→                    <DropdownMenu>
+   477→   477→                      <DropdownMenuTrigger asChild>
+   478→   478→                        <Button variant="ghost" size="icon" className="h-7 w-7">
+   479→   479→                          <MoreHorizontal className="h-4 w-4" />
+   480→   480→                        </Button>
+   481→   481→                      </DropdownMenuTrigger>
+   482→   482→                      <DropdownMenuContent align="end" className="rounded-[4px]">
+   483→   483→                        <DropdownMenuItem onClick={() => onClick(p)}>
+   484→   484→                          <ExternalLink className="h-4 w-4 mr-2" /> View Details
+   485→   485→                        </DropdownMenuItem>
+   486→   486→                        <DropdownMenuItem onClick={() => onEdit(p)}>
+   487→   487→                          <Pencil className="h-4 w-4 mr-2" /> Edit
+   488→   488→                        </DropdownMenuItem>
+   489→   489→                        <DropdownMenuSeparator />
+   490→   490→                        <DropdownMenuItem
+   491→   491→                          onClick={() => onDelete(p.id)}
+   492→   492→                          className="text-[#A4262C] focus:text-[#A4262C]"
+   493→   493→                        >
+   494→   494→                          <Trash2 className="h-4 w-4 mr-2" /> Delete
+   495→   495→                        </DropdownMenuItem>
+   496→   496→                      </DropdownMenuContent>
+   497→   497→                    </DropdownMenu>
+   498→   498→                  </TableCell>
+   499→   499→                </TableRow>
+   500→   500→              );
+   501→   501→            })}
+   502→   502→          </TableBody>
+   503→   503→        </Table>
+   504→   504→        {persons.length === 0 && (
+   505→   505→          <div className="py-12 text-center text-sm text-[#605E5C]">No contacts found.</div>
+   506→   506→        )}
+   507→   507→      </ScrollArea>
+   508→   508→    </Card>
+   509→   509→  );
+   510→   510→}
+   511→   511→
+   512→   512→/* ─────────────────────────────────────────────────────────────
+   513→   513→   Contact Detail Panel (right side drawer)
+   514→   514→   ───────────────────────────────────────────────────────────── */
+   515→   515→
+   516→   516→interface DetailPanelProps {
+   517→   517→  open: boolean;
+   518→   518→  onOpenChange: (v: boolean) => void;
+   519→   519→  person: Person | null;
+   520→   520→  company: Company | null;
+   521→   521→  companies: Company[];
+   522→   522→}
+   523→   523→
+   524→   524→function ContactDetailPanel({ open, onOpenChange, person, company, companies }: DetailPanelProps) {
+   525→   525→  if (!person) return null;
+   526→   526→  const color = colorForName(person.name);
+   527→   527→
+   528→   528→  return (
+   529→   529→    <Dialog open={open} onOpenChange={onOpenChange}>
+   530→   530→      <DialogContent className="max-w-2xl rounded-[4px] p-0 gap-0 max-h-[90vh]">
+   531→   531→        <DialogHeader className="px-5 py-4 border-b border-[#EDEBE9] flex-row items-center justify-between space-y-0">
+   532→   532→          <DialogTitle className="text-base font-semibold text-[#323130] flex items-center gap-2">
+   533→   533→            <ContactIcon className="h-4 w-4 text-[#0078D4]" />
+   534→   534→            Contact Details
+   535→   535→          </DialogTitle>
+   536→   536→          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => onOpenChange(false)}>
+   537→   537→            <X className="h-4 w-4" />
+   538→   538→          </Button>
+   539→   539→        </DialogHeader>
+   540→   540→
+   541→   541→        <ScrollArea className="max-h-[calc(90vh-64px)]">
+   542→   542→          <div className="p-5 space-y-5">
+   543→   543→            {/* Identity */}
+   544→   544→            <div className="flex items-start gap-4">
+   545→   545→              <Avatar className="h-16 w-16 rounded-[4px]" style={{ backgroundColor: color }}>
+   546→   546→                <AvatarFallback
+   547→   547→                  className="text-xl font-bold text-white rounded-[4px]"
+   548→   548→                  style={{ backgroundColor: color }}
+   549→   549→                >
+   550→   550→                  {initialsOf(person.name)}
+   551→   551→                </AvatarFallback>
+   552→   552→              </Avatar>
+   553→   553→              <div className="min-w-0 flex-1">
+   554→   554→                <h2 className="text-xl font-bold text-[#323130]">{person.name}</h2>
+   555→   555→                <p className="text-sm text-[#605E5C]">{person.position}</p>
+   556→   556→                <p className="text-sm text-[#605E5C] flex items-center gap-1 mt-1">
+   557→   557→                  <Building className="h-3.5 w-3.5" />
+   558→   558→                  {company?.name || "Independent"}
+   559→   559→                </p>
+   560→   560→                <div className="flex flex-wrap gap-1.5 mt-2">
+   561→   561→                  {person.tags.map((t) => (
+   562→   562→                    <Badge
+   563→   563→                      key={t}
+   564→   564→                      variant="secondary"
+   565→   565→                      className="text-[10px] uppercase tracking-tight font-semibold rounded-[4px] bg-[#DEECF9] text-[#0078D4] px-1.5 py-0"
+   566→   566→                    >
+   567→   567→                      {t}
+   568→   568→                    </Badge>
+   569→   569→                  ))}
+   570→   570→                </div>
+   571→   571→              </div>
+   572→   572→            </div>
+   573→   573→
+   574→   574→            {/* Contact info */}
+   575→   575→            <div>
+   576→   576→              <h4 className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C] mb-2">
+   577→   577→                Contact Information
+   578→   578→              </h4>
+   579→   579→              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+   580→   580→                <div className="flex items-center gap-2 p-2 rounded-[4px] bg-[#FAF9F8]">
+   581→   581→                  <Mail className="h-4 w-4 text-[#0078D4] shrink-0" />
+   582→   582→                  <div className="min-w-0">
+   583→   583→                    <p className="text-[10px] uppercase text-[#605E5C]">Email</p>
+   584→   584→                    <p className="text-xs text-[#323130] truncate">{person.email}</p>
+   585→   585→                  </div>
+   586→   586→                </div>
+   587→   587→                <div className="flex items-center gap-2 p-2 rounded-[4px] bg-[#FAF9F8]">
+   588→   588→                  <Phone className="h-4 w-4 text-[#107C10] shrink-0" />
+   589→   589→                  <div className="min-w-0">
+   590→   590→                    <p className="text-[10px] uppercase text-[#605E5C]">Phone</p>
+   591→   591→                    <p className="text-xs text-[#323130] truncate">{person.phone}</p>
+   592→   592→                  </div>
+   593→   593→                </div>
+   594→   594→                <div className="flex items-center gap-2 p-2 rounded-[4px] bg-[#FAF9F8] sm:col-span-2">
+   595→   595→                  <Building2 className="h-4 w-4 text-[#5C2D91] shrink-0" />
+   596→   596→                  <div className="min-w-0">
+   597→   597→                    <p className="text-[10px] uppercase text-[#605E5C]">Company</p>
+   598→   598→                    <p className="text-xs text-[#323130] truncate">{company?.name || "—"}</p>
+   599→   599→                  </div>
+   600→   600→                </div>
+   601→   601→              </div>
+   602→   602→            </div>
+   603→   603→
+   604→   604→            {/* Linked deals */}
+   605→   605→            <div>
+   606→   606→              <h4 className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C] mb-2 flex items-center gap-1.5">
+   607→   607→                <TrendingUp className="h-3.5 w-3.5" />
+   608→   608→                Linked Deals
+   609→   609→              </h4>
+   610→   610→              <div className="space-y-2">
+   611→   611→                {MOCK_DEALS.map((d) => (
+   612→   612→                  <div
+   613→   613→                    key={d.id}
+   614→   614→                    className="flex items-center justify-between p-3 rounded-[4px] border border-[#EDEBE9] hover:border-[#0078D4]/40 transition-colors"
+   615→   615→                  >
+   616→   616→                    <div className="min-w-0">
+   617→   617→                      <p className="text-sm font-medium text-[#323130] truncate">{d.name}</p>
+   618→   618→                      <p className="text-[11px] text-[#605E5C]">{d.stage}</p>
+   619→   619→                    </div>
+   620→   620→                    <p className="text-sm font-bold text-[#107C10]">
+   621→   621→                      ${d.value.toLocaleString()}
+   622→   622→                    </p>
+   623→   623→                  </div>
+   624→   624→                ))}
+   625→   625→              </div>
+   626→   626→            </div>
+   627→   627→
+   628→   628→            {/* Activity timeline */}
+   629→   629→            <div>
+   630→   630→              <h4 className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C] mb-3 flex items-center gap-1.5">
+   631→   631→                <MessageSquare className="h-3.5 w-3.5" />
+   632→   632→                Activity Timeline
+   633→   633→              </h4>
+   634→   634→              <div className="relative pl-6 space-y-3">
+   635→   635→                <div className="absolute left-2 top-1 bottom-1 w-px bg-[#EDEBE9]" />
+   636→   636→                {MOCK_ACTIVITIES.map((a) => {
+   637→   637→                  const meta = ACTIVITY_META[a.type];
+   638→   638→                  return (
+   639→   639→                    <div key={a.id} className="relative">
+   640→   640→                      <div
+   641→   641→                        className="absolute -left-[18px] h-4 w-4 rounded-full flex items-center justify-center"
+   642→   642→                        style={{ backgroundColor: meta.bg }}
+   643→   643→                      >
+   644→   644→                        <meta.icon className="h-2.5 w-2.5" style={{ color: meta.color }} />
+   645→   645→                      </div>
+   646→   646→                      <div className="ml-2">
+   647→   647→                        <div className="flex items-center gap-2">
+   648→   648→                          <p className="text-xs font-semibold text-[#323130]">{a.title}</p>
+   649→   649→                          <Badge
+   650→   650→                            variant="secondary"
+   651→   651→                            className="text-[9px] uppercase tracking-tight font-semibold rounded-[4px] px-1 py-0"
+   652→   652→                            style={{ backgroundColor: meta.bg, color: meta.color }}
+   653→   653→                          >
+   654→   654→                            {meta.label}
+   655→   655→                          </Badge>
+   656→   656→                        </div>
+   657→   657→                        <p className="text-[11px] text-[#605E5C] mt-0.5">{a.description}</p>
+   658→   658→                        <p className="text-[10px] text-[#605E5C] mt-0.5">{fmtDateTime(a.date)}</p>
+   659→   659→                      </div>
+   660→   660→                    </div>
+   661→   661→                  );
+   662→   662→                })}
+   663→   663→              </div>
+   664→   664→            </div>
+   665→   665→
+   666→   666→            {/* Notes */}
+   667→   667→            <div>
+   668→   668→              <h4 className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C] mb-2 flex items-center gap-1.5">
+   669→   669→                <FileText className="h-3.5 w-3.5" />
+   670→   670→                Notes
+   671→   671→              </h4>
+   672→   672→              <Textarea
+   673→   673→                defaultValue={`Strong advocate for the platform internally.\nRenewal expected Q4 — keep close contact.`}
+   674→   674→                rows={3}
+   675→   675→                className="rounded-[4px] resize-none text-xs"
+   676→   676→                placeholder="Add private notes about this contact..."
+   677→   677→              />
+   678→   678→            </div>
+   679→   679→          </div>
+   680→   680→        </ScrollArea>
+   681→   681→      </DialogContent>
+   682→   682→    </Dialog>
+   683→   683→  );
+   684→   684→}
+   685→   685→
+   686→   686→/* ─────────────────────────────────────────────────────────────
+   687→   687→   Person Dialog (Add / Edit)
+   688→   688→   ───────────────────────────────────────────────────────────── */
+   689→   689→
+   690→   690→interface PersonDialogProps {
+   691→   691→  open: boolean;
+   692→   692→  onOpenChange: (v: boolean) => void;
+   693→   693→  person: Person | null;
+   694→   694→  companies: Company[];
+   695→   695→  onSave: (data: Omit<Person, "id" | "createdAt" | "lastContacted"> & { id?: string; lastContacted?: string | null }) => void;
+   696→   696→}
+   697→   697→
+   698→   698→function PersonDialog({ open, onOpenChange, person, companies, onSave }: PersonDialogProps) {
+   699→   699→  const [name, setName] = useState("");
+   700→   700→  const [email, setEmail] = useState("");
+   701→   701→  const [phone, setPhone] = useState("");
+   702→   702→  const [companyId, setCompanyId] = useState("");
+   703→   703→  const [position, setPosition] = useState("");
+   704→   704→  const [tags, setTags] = useState<string[]>([]);
+   705→   705→  const [tagInput, setTagInput] = useState("");
+   706→   706→
+   707→   707→  useEffect(() => {
+   708→   708→    if (open) {
+   709→   709→      setName(person?.name || "");
+   710→   710→      setEmail(person?.email || "");
+   711→   711→      setPhone(person?.phone || "");
+   712→   712→      setCompanyId(person?.companyId || companies[0]?.id || "");
+   713→   713→      setPosition(person?.position || "");
+   714→   714→      setTags(person?.tags || []);
+   715→   715→      setTagInput("");
+   716→   716→    }
+   717→   717→  }, [open, person, companies]);
+   718→   718→
+   719→   719→  const addTag = (t: string) => {
+   720→   720→    const v = t.trim().toLowerCase();
+   721→   721→    if (v && !tags.includes(v)) setTags((prev) => [...prev, v]);
+   722→   722→    setTagInput("");
+   723→   723→  };
+   724→   724→  const removeTag = (t: string) => setTags((prev) => prev.filter((x) => x !== t));
+   725→   725→
+   726→   726→  const handleSave = () => {
+   727→   727→    if (!name.trim() || !email.trim()) {
+   728→   728→      toast.error("Name and email are required");
+   729→   729→      return;
+   730→   730→    }
+   731→   731→    onSave({
+   732→   732→      id: person?.id,
+   733→   733→      name: name.trim(),
+   734→   734→      email: email.trim(),
+   735→   735→      phone: phone.trim(),
+   736→   736→      companyId,
+   737→   737→      position: position.trim(),
+   738→   738→      tags,
+   739→   739→      lastContacted: person?.lastContacted ?? null,
+   740→   740→    });
+   741→   741→    onOpenChange(false);
+   742→   742→  };
+   743→   743→
+   744→   744→  return (
+   745→   745→    <Dialog open={open} onOpenChange={onOpenChange}>
+   746→   746→      <DialogContent className="max-w-2xl rounded-[4px] p-0 gap-0">
+   747→   747→        <DialogHeader className="px-5 py-4 border-b border-[#EDEBE9]">
+   748→   748→          <DialogTitle className="text-base font-semibold text-[#323130] flex items-center gap-2">
+   749→   749→            <ContactIcon className="h-4 w-4 text-[#0078D4]" />
+   750→   750→            {person ? "Edit Person" : "New Person"}
+   751→   751→          </DialogTitle>
+   752→   752→        </DialogHeader>
+   753→   753→
+   754→   754→        <div className="px-5 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+   755→   755→          <div className="grid grid-cols-2 gap-3">
+   756→   756→            <div>
+   757→   757→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   758→   758→                Full Name <span className="text-[#A4262C]">*</span>
+   759→   759→              </Label>
+   760→   760→              <Input
+   761→   761→                value={name}
+   762→   762→                onChange={(e) => setName(e.target.value)}
+   763→   763→                placeholder="e.g. Sarah Chen"
+   764→   764→                className="mt-1 rounded-[4px]"
+   765→   765→                autoFocus
+   766→   766→              />
+   767→   767→            </div>
+   768→   768→            <div>
+   769→   769→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   770→   770→                Position
+   771→   771→              </Label>
+   772→   772→              <Input
+   773→   773→                value={position}
+   774→   774→                onChange={(e) => setPosition(e.target.value)}
+   775→   775→                placeholder="e.g. VP of Engineering"
+   776→   776→                className="mt-1 rounded-[4px]"
+   777→   777→              />
+   778→   778→            </div>
+   779→   779→          </div>
+   780→   780→
+   781→   781→          <div className="grid grid-cols-2 gap-3">
+   782→   782→            <div>
+   783→   783→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   784→   784→                Email <span className="text-[#A4262C]">*</span>
+   785→   785→              </Label>
+   786→   786→              <Input
+   787→   787→                value={email}
+   788→   788→                onChange={(e) => setEmail(e.target.value)}
+   789→   789→                placeholder="name@company.com"
+   790→   790→                type="email"
+   791→   791→                className="mt-1 rounded-[4px]"
+   792→   792→              />
+   793→   793→            </div>
+   794→   794→            <div>
+   795→   795→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   796→   796→                Phone
+   797→   797→              </Label>
+   798→   798→              <Input
+   799→   799→                value={phone}
+   800→   800→                onChange={(e) => setPhone(e.target.value)}
+   801→   801→                placeholder="+1 (555) 555-0100"
+   802→   802→                className="mt-1 rounded-[4px]"
+   803→   803→              />
+   804→   804→            </div>
+   805→   805→          </div>
+   806→   806→
+   807→   807→          <div>
+   808→   808→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   809→   809→              Company
+   810→   810→            </Label>
+   811→   811→            <Select value={companyId} onValueChange={setCompanyId}>
+   812→   812→              <SelectTrigger className="mt-1 rounded-[4px]">
+   813→   813→                <SelectValue placeholder="Select a company" />
+   814→   814→              </SelectTrigger>
+   815→   815→              <SelectContent className="rounded-[4px]">
+   816→   816→                {companies.map((c) => (
+   817→   817→                  <SelectItem key={c.id} value={c.id}>
+   818→   818→                    <span className="flex items-center gap-2">
+   819→   819→                      <Building2 className="h-3.5 w-3.5 text-[#605E5C]" />
+   820→   820→                      {c.name}
+   821→   821→                    </span>
+   822→   822→                  </SelectItem>
+   823→   823→                ))}
+   824→   824→              </SelectContent>
+   825→   825→            </Select>
+   826→   826→          </div>
+   827→   827→
+   828→   828→          <div>
+   829→   829→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   830→   830→              Tags
+   831→   831→            </Label>
+   832→   832→            <div className="flex gap-2 mt-1">
+   833→   833→              <Input
+   834→   834→                value={tagInput}
+   835→   835→                onChange={(e) => setTagInput(e.target.value)}
+   836→   836→                onKeyDown={(e) => {
+   837→   837→                  if (e.key === "Enter") {
+   838→   838→                    e.preventDefault();
+   839→   839→                    addTag(tagInput);
+   840→   840→                  }
+   841→   841→                }}
+   842→   842→                placeholder="Type a tag and press Enter"
+   843→   843→                className="rounded-[4px]"
+   844→   844→              />
+   845→   845→              <Button
+   846→   846→                variant="secondary"
+   847→   847→                onClick={() => addTag(tagInput)}
+   848→   848→                className="rounded-[4px] shrink-0"
+   849→   849→              >
+   850→   850→                Add
+   851→   851→              </Button>
+   852→   852→            </div>
+   853→   853→            {tags.length > 0 && (
+   854→   854→              <div className="flex flex-wrap gap-1.5 mt-2">
+   855→   855→                {tags.map((tag) => (
+   856→   856→                  <Badge
+   857→   857→                    key={tag}
+   858→   858→                    variant="secondary"
+   859→   859→                    className="rounded-[4px] text-[11px] uppercase font-semibold bg-[#F3F2F1] text-[#605E5C] px-2 py-0.5 gap-1"
+   860→   860→                  >
+   861→   861→                    {tag}
+   862→   862→                    <button onClick={() => removeTag(tag)} className="hover:text-[#A4262C]">
+   863→   863→                      <X className="h-3 w-3" />
+   864→   864→                    </button>
+   865→   865→                  </Badge>
+   866→   866→                ))}
+   867→   867→              </div>
+   868→   868→            )}
+   869→   869→            <div className="flex flex-wrap gap-1 mt-2">
+   870→   870→              {AVAILABLE_TAGS.filter((t) => !tags.includes(t.toLowerCase())).slice(0, 8).map((tag) => (
+   871→   871→                <button
+   872→   872→                  key={tag}
+   873→   873→                  onClick={() => addTag(tag)}
+   874→   874→                  className="text-[10px] uppercase font-semibold text-[#605E5C] hover:text-[#0078D4] hover:underline"
+   875→   875→                >
+   876→   876→                  + {tag}
+   877→   877→                </button>
+   878→   878→              ))}
+   879→   879→            </div>
+   880→   880→          </div>
+   881→   881→        </div>
+   882→   882→
+   883→   883→        <DialogFooter className="px-5 py-3 border-t border-[#EDEBE9] bg-[#FAF9F8]">
+   884→   884→          <Button variant="ghost" onClick={() => onOpenChange(false)} className="rounded-[4px]">
+   885→   885→            Cancel
+   886→   886→          </Button>
+   887→   887→          <Button
+   888→   888→            onClick={handleSave}
+   889→   889→            className="rounded-[4px] bg-[#0078D4] hover:bg-[#106ebe] text-white"
+   890→   890→          >
+   891→   891→            {person ? "Save Changes" : "Add Person"}
+   892→   892→          </Button>
+   893→   893→        </DialogFooter>
+   894→   894→      </DialogContent>
+   895→   895→    </Dialog>
+   896→   896→  );
+   897→   897→}
+   898→   898→
+   899→   899→/* ─────────────────────────────────────────────────────────────
+
+[showing lines 300-899 of 1484; use offset=900 with limit to continue reading]

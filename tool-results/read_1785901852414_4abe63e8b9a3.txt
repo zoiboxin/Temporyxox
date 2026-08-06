@@ -1,0 +1,1032 @@
+     1→"use client";
+     2→
+     3→import { useState, useEffect, useMemo } from "react";
+     4→import { motion, AnimatePresence } from "framer-motion";
+     5→import {
+     6→  Zap,
+     7→  Search,
+     8→  Plus,
+     9→  Pin,
+    10→  PinOff,
+    11→  Copy,
+    12→  Trash2,
+    13→  FileText,
+    14→  Code2,
+    15→  Image as ImageIcon,
+    16→  File,
+    17→  StickyNote,
+    18→  MoreHorizontal,
+    19→  Check,
+    20→  Clock,
+    21→  X,
+    22→  Type,
+    23→  Globe,
+    24→  Paperclip,
+    25→  ArrowDownUp,
+    26→  Settings2,
+    27→  Sparkles,
+    28→  HardDrive,
+    29→  Layers,
+    30→} from "lucide-react";
+    31→import { Button } from "@/components/ui/button";
+    32→import { Input } from "@/components/ui/input";
+    33→import { Textarea } from "@/components/ui/textarea";
+    34→import { Label } from "@/components/ui/label";
+    35→import { Badge } from "@/components/ui/badge";
+    36→import {
+    37→  Card,
+    38→  CardContent,
+    39→  CardHeader,
+    40→  CardTitle,
+    41→} from "@/components/ui/card";
+    42→import {
+    43→  DropdownMenu,
+    44→  DropdownMenuContent,
+    45→  DropdownMenuItem,
+    46→  DropdownMenuSeparator,
+    47→  DropdownMenuTrigger,
+    48→} from "@/components/ui/dropdown-menu";
+    49→import {
+    50→  Dialog,
+    51→  DialogContent,
+    52→  DialogHeader,
+    53→  DialogTitle,
+    54→  DialogFooter,
+    55→} from "@/components/ui/dialog";
+    56→import {
+    57→  Select,
+    58→  SelectContent,
+    59→  SelectItem,
+    60→  SelectTrigger,
+    61→  SelectValue,
+    62→} from "@/components/ui/select";
+    63→import {
+    64→  Tooltip,
+    65→  TooltipContent,
+    66→  TooltipProvider,
+    67→  TooltipTrigger,
+    68→} from "@/components/ui/tooltip";
+    69→import { toast } from "sonner";
+    70→import {
+    71→  useQuickDropStore,
+    72→  type QuickDropItem,
+    73→  type QuickDropItemType,
+    74→  type QuickDropFilter,
+    75→  type QuickDropSortBy,
+    76→} from "@/stores/quickdrop-store";
+    77→
+    78→/* ── Type Configuration ─────────────────────────────────── */
+    79→
+    80→const TYPE_CONFIG: Record<
+    81→  QuickDropItemType,
+    82→  {
+    83→    icon: React.ElementType;
+    84→    label: string;
+    85→    color: string; // text color class
+    86→    bgColor: string; // bg tint class
+    87→    accent: string; // hex accent
+    88→  }
+    89→> = {
+    90→  text: {
+    91→    icon: Type,
+    92→    label: "Text",
+    93→    color: "text-slate-600",
+    94→    bgColor: "bg-slate-100 dark:bg-slate-800/60",
+    95→    accent: "#605E5C",
+    96→  },
+    97→  code: {
+    98→    icon: Code2,
+    99→    label: "Code",
+   100→    color: "text-emerald-600 dark:text-emerald-400",
+   101→    bgColor: "bg-emerald-100 dark:bg-emerald-900/30",
+   102→    accent: "#107C10",
+   103→  },
+   104→  link: {
+   105→    icon: Globe,
+   106→    label: "Link",
+   107→    color: "text-sky-600 dark:text-sky-400",
+   108→    bgColor: "bg-sky-100 dark:bg-sky-900/30",
+   109→    accent: "#0078D4",
+   110→  },
+   111→  image: {
+   112→    icon: ImageIcon,
+   113→    label: "Image",
+   114→    color: "text-violet-600 dark:text-violet-400",
+   115→    bgColor: "bg-violet-100 dark:bg-violet-900/30",
+   116→    accent: "#5C2D91",
+   117→  },
+   118→  file: {
+   119→    icon: Paperclip,
+   120→    label: "File",
+   121→    color: "text-orange-600 dark:text-orange-400",
+   122→    bgColor: "bg-orange-100 dark:bg-orange-900/30",
+   123→    accent: "#D83B01",
+   124→  },
+   125→  note: {
+   126→    icon: StickyNote,
+   127→    label: "Note",
+   128→    color: "text-amber-600 dark:text-amber-400",
+   129→    bgColor: "bg-amber-100 dark:bg-amber-900/30",
+   130→    accent: "#F2C811",
+   131→  },
+   132→};
+   133→
+   134→const FILTER_OPTIONS: {
+   135→  key: QuickDropFilter;
+   136→  label: string;
+   137→  icon: React.ElementType;
+   138→}[] = [
+   139→  { key: "all", label: "All", icon: Sparkles },
+   140→  { key: "text", label: "Text", icon: Type },
+   141→  { key: "code", label: "Code", icon: Code2 },
+   142→  { key: "link", label: "Links", icon: Globe },
+   143→  { key: "image", label: "Images", icon: ImageIcon },
+   144→  { key: "file", label: "Files", icon: Paperclip },
+   145→  { key: "note", label: "Notes", icon: StickyNote },
+   146→];
+   147→
+   148→const COLOR_PRESETS: { name: string; value: string }[] = [
+   149→  { name: "None", value: "" },
+   150→  { name: "Green", value: "#107C10" },
+   151→  { name: "Blue", value: "#0078D4" },
+   152→  { name: "Amber", value: "#F2C811" },
+   153→  { name: "Orange", value: "#D83B01" },
+   154→  { name: "Purple", value: "#5C2D91" },
+   155→  { name: "Red", value: "#A4262C" },
+   156→];
+   157→
+   158→const EXPIRY_OPTIONS: {
+   159→  label: string;
+   160→  value: string;
+   161→}[] = [
+   162→  { label: "Never", value: "" },
+   163→  { label: "1 hour", value: "3600000" },
+   164→  { label: "1 day", value: "86400000" },
+   165→  { label: "7 days", value: "604800000" },
+   166→  { label: "30 days", value: "2592000000" },
+   167→];
+   168→
+   169→const LANGUAGE_OPTIONS = [
+   170→  "typescript",
+   171→  "javascript",
+   172→  "tsx",
+   173→  "jsx",
+   174→  "python",
+   175→  "go",
+   176→  "rust",
+   177→  "java",
+   178→  "csharp",
+   179→  "php",
+   180→  "ruby",
+   181→  "bash",
+   182→  "sql",
+   183→  "json",
+   184→  "yaml",
+   185→  "html",
+   186→  "css",
+   187→];
+   188→
+   189→/* ── Helpers ────────────────────────────────────────────── */
+   190→
+   191→function parseMetadata(metadataStr: string): Record<string, unknown> {
+   192→  try {
+   193→    return JSON.parse(metadataStr || "{}") as Record<string, unknown>;
+   194→  } catch {
+   195→    return {};
+   196→  }
+   197→}
+   198→
+   199→function timeAgo(dateStr: string): string {
+   200→  const now = Date.now();
+   201→  const date = new Date(dateStr).getTime();
+   202→  const diff = now - date;
+   203→  const minutes = Math.floor(diff / 60000);
+   204→  if (minutes < 1) return "just now";
+   205→  if (minutes < 60) return `${minutes}m ago`;
+   206→  const hours = Math.floor(minutes / 60);
+   207→  if (hours < 24) return `${hours}h ago`;
+   208→  const days = Math.floor(hours / 24);
+   209→  return `${days}d ago`;
+   210→}
+   211→
+   212→function detectType(content: string): QuickDropItemType {
+   213→  const trimmed = content.trim();
+   214→  if (/^https?:\/\//i.test(trimmed)) return "link";
+   215→  if (/[{}();]/.test(content) && /=>|function |const |import |export /.test(content))
+   216→    return "code";
+   217→  return "text";
+   218→}
+   219→
+   220→function formatBytes(bytes: number): string {
+   221→  if (bytes < 1024) return `${bytes} B`;
+   222→  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+   223→  return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+   224→}
+   225→
+   226→/* ── Sub-Components ─────────────────────────────────────── */
+   227→
+   228→function CopyButton({
+   229→  itemId,
+   230→  content,
+   231→}: {
+   232→  itemId: string;
+   233→  content: string;
+   234→}) {
+   235→  const [copied, setCopied] = useState(false);
+   236→  const incrementCopy = useQuickDropStore((s) => s.incrementCopy);
+   237→
+   238→  const handleCopy = async () => {
+   239→    try {
+   240→      await navigator.clipboard.writeText(content);
+   241→      incrementCopy(itemId);
+   242→      setCopied(true);
+   243→      setTimeout(() => setCopied(false), 1500);
+   244→      toast.success("Copied to clipboard");
+   245→    } catch {
+   246→      toast.error("Failed to copy");
+   247→    }
+   248→  };
+   249→
+   250→  return (
+   251→    <TooltipProvider>
+   252→      <Tooltip>
+   253→        <TooltipTrigger asChild>
+   254→          <button
+   255→            onClick={handleCopy}
+   256→            className="p-1.5 rounded-[4px] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+   257→            aria-label="Copy to clipboard"
+   258→          >
+   259→            {copied ? (
+   260→              <Check size={14} className="text-[#107C10]" />
+   261→            ) : (
+   262→              <Copy size={14} className="text-[#605E5C]" />
+   263→            )}
+   264→          </button>
+   265→        </TooltipTrigger>
+   266→        <TooltipContent>Copy to clipboard</TooltipContent>
+   267→      </Tooltip>
+   268→    </TooltipProvider>
+   269→  );
+   270→}
+   271→
+   272→function ItemCard({
+   273→  item,
+   274→  onEdit,
+   275→}: {
+   276→  item: QuickDropItem;
+   277→  onEdit: (item: QuickDropItem) => void;
+   278→}) {
+   279→  const togglePin = useQuickDropStore((s) => s.togglePin);
+   280→  const deleteItem = useQuickDropStore((s) => s.deleteItem);
+   281→  const config = TYPE_CONFIG[item.type];
+   282→  const metadata = parseMetadata(item.metadata);
+   283→  const Icon = config.icon;
+   284→
+   285→  const renderContent = () => {
+   286→    switch (item.type) {
+   287→      case "code":
+   288→        return (
+   289→          <div className="bg-gray-950 text-green-400 rounded-[4px] p-3 font-mono text-xs overflow-x-auto max-h-40">
+   290→            {item.language && (
+   291→              <div className="text-gray-500 text-[10px] mb-1 uppercase tracking-wider">
+   292→                {item.language}
+   293→              </div>
+   294→            )}
+   295→            <pre className="whitespace-pre-wrap break-all">{item.content}</pre>
+   296→          </div>
+   297→        );
+   298→      case "link":
+   299→        return (
+   300→          <div className="space-y-2">
+   301→            <div className="flex items-center gap-2">
+   302→              <Globe size={14} className="text-[#0078D4] shrink-0" />
+   303→              <a
+   304→                href={item.content}
+   305→                target="_blank"
+   306→                rel="noreferrer"
+   307→                className="text-sm text-[#0078D4] truncate flex-1 hover:underline"
+   308→              >
+   309→                {item.content}
+   310→              </a>
+   311→            </div>
+   312→            {typeof metadata.description === "string" && (
+   313→              <p className="text-xs text-[#605E5C] line-clamp-2">
+   314→                {metadata.description}
+   315→              </p>
+   316→            )}
+   317→            {typeof metadata.domain === "string" && (
+   318→              <Badge
+   319→                variant="secondary"
+   320→                className="text-[10px] rounded-[4px]"
+   321→              >
+   322→                {metadata.domain}
+   323→              </Badge>
+   324→            )}
+   325→          </div>
+   326→        );
+   327→      case "note":
+   328→        return (
+   329→          <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200/50 dark:border-amber-800/30 rounded-[4px] p-3">
+   330→            <p className="text-sm whitespace-pre-wrap line-clamp-6">
+   331→              {item.content}
+   332→            </p>
+   333→          </div>
+   334→        );
+   335→      case "image":
+   336→        return (
+   337→          <div className="space-y-2">
+   338→            <div className="bg-muted rounded-[4px] p-4 flex items-center justify-center">
+   339→              <ImageIcon size={32} className="text-[#605E5C]" />
+   340→            </div>
+   341→            <p className="text-xs text-[#605E5C] truncate">{item.content}</p>
+   342→          </div>
+   343→        );
+   344→      case "file":
+   345→        return (
+   346→          <div className="flex items-center gap-3 bg-muted/50 rounded-[4px] p-3">
+   347→            <File size={24} className="text-[#D83B01] shrink-0" />
+   348→            <div className="flex-1 min-w-0">
+   349→              <p className="text-sm font-medium truncate">
+   350→                {item.title || item.content}
+   351→              </p>
+   352→              <p className="text-[10px] text-[#605E5C]">
+   353→                {typeof metadata.fileSize === "number"
+   354→                  ? `${Math.round(metadata.fileSize / 1024)} KB`
+   355→                  : "File reference"}
+   356→              </p>
+   357→            </div>
+   358→          </div>
+   359→        );
+   360→      default:
+   361→        return (
+   362→          <p className="text-sm text-foreground whitespace-pre-wrap line-clamp-6">
+   363→            {item.content}
+   364→          </p>
+   365→        );
+   366→    }
+   367→  };
+   368→
+   369→  return (
+   370→    <motion.div
+   371→      layout
+   372→      initial={{ opacity: 0, y: 8 }}
+   373→      animate={{ opacity: 1, y: 0 }}
+   374→      exit={{ opacity: 0, scale: 0.95 }}
+   375→      transition={{ duration: 0.18 }}
+   376→      className="group relative bg-card border border-[#EDEBE9] dark:border-border rounded-[4px] p-4 hover:shadow-md transition-shadow flex flex-col justify-between min-h-[160px] overflow-hidden"
+   377→      style={{
+   378→        borderLeft: item.color ? `4px solid ${item.color}` : undefined,
+   379→      }}
+   380→    >
+   381→      <div className="space-y-3">
+   382→        {/* Card Header */}
+   383→        <div className="flex items-start justify-between gap-2">
+   384→          <div className="flex items-center gap-2 min-w-0">
+   385→            <div
+   386→              className={`p-1.5 rounded-[4px] ${config.bgColor}`}
+   387→            >
+   388→              <Icon size={14} className={config.color} />
+   389→            </div>
+   390→            <span className="text-[10px] font-semibold text-[#605E5C] uppercase tracking-wider">
+   391→              {config.label}
+   392→            </span>
+   393→            {item.pinned && (
+   394→              <Pin size={12} className="text-[#F2C811] fill-[#F2C811]" />
+   395→            )}
+   396→          </div>
+   397→          <div className="flex items-center gap-0.5">
+   398→            <CopyButton itemId={item.id} content={item.content} />
+   399→            <TooltipProvider>
+   400→              <Tooltip>
+   401→                <TooltipTrigger asChild>
+   402→                  <button
+   403→                    onClick={() => togglePin(item.id)}
+   404→                    className="p-1.5 rounded-[4px] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+   405→                    aria-label={item.pinned ? "Unpin item" : "Pin item"}
+   406→                  >
+   407→                    {item.pinned ? (
+   408→                      <PinOff size={14} className="text-[#605E5C]" />
+   409→                    ) : (
+   410→                      <Pin size={14} className="text-[#605E5C]" />
+   411→                    )}
+   412→                  </button>
+   413→                </TooltipTrigger>
+   414→                <TooltipContent>
+   415→                  {item.pinned ? "Unpin item" : "Pin item"}
+   416→                </TooltipContent>
+   417→              </Tooltip>
+   418→            </TooltipProvider>
+   419→            <DropdownMenu>
+   420→              <DropdownMenuTrigger asChild>
+   421→                <button
+   422→                  className="p-1.5 rounded-[4px] hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+   423→                  aria-label="More actions"
+   424→                >
+   425→                  <MoreHorizontal size={14} className="text-[#605E5C]" />
+   426→                </button>
+   427→              </DropdownMenuTrigger>
+   428→              <DropdownMenuContent align="end" className="w-44">
+   429→                <DropdownMenuItem onClick={() => onEdit(item)}>
+   430→                  <FileText size={14} className="mr-2" /> Edit item
+   431→                </DropdownMenuItem>
+   432→                <DropdownMenuItem onClick={() => togglePin(item.id)}>
+   433→                  {item.pinned ? (
+   434→                    <>
+   435→                      <PinOff size={14} className="mr-2" /> Unpin
+   436→                    </>
+   437→                  ) : (
+   438→                    <>
+   439→                      <Pin size={14} className="mr-2" /> Pin
+   440→                    </>
+   441→                  )}
+   442→                </DropdownMenuItem>
+   443→                <DropdownMenuSeparator />
+   444→                <DropdownMenuItem
+   445→                  onClick={() => {
+   446→                    deleteItem(item.id);
+   447→                    toast.success("Item deleted");
+   448→                  }}
+   449→                  className="text-[#A4262C] focus:text-[#A4262C] focus:bg-[#A4262C]/10"
+   450→                >
+   451→                  <Trash2 size={14} className="mr-2" /> Delete
+   452→                </DropdownMenuItem>
+   453→              </DropdownMenuContent>
+   454→            </DropdownMenu>
+   455→          </div>
+   456→        </div>
+   457→
+   458→        {/* Title */}
+   459→        {item.title && (
+   460→          <h4 className="text-sm font-bold text-[#323130] dark:text-foreground leading-snug line-clamp-2">
+   461→            {item.title}
+   462→          </h4>
+   463→        )}
+   464→
+   465→        {/* Content */}
+   466→        <div className="flex-1 overflow-hidden">{renderContent()}</div>
+   467→      </div>
+   468→
+   469→      {/* Footer */}
+   470→      <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#EDEBE9]/60 dark:border-border/40 text-[10px] text-[#605E5C]">
+   471→        <div className="flex items-center gap-1.5">
+   472→          <Clock size={10} />
+   473→          <span>{timeAgo(item.createdAt)}</span>
+   474→        </div>
+   475→        <div className="flex items-center gap-2">
+   476→          {item.copyCount > 0 && (
+   477→            <Badge
+   478→              variant="outline"
+   479→              className="text-[9px] px-1 py-0 h-4 border-[#107C10]/30 text-[#107C10] bg-[#107C10]/5 rounded-[4px]"
+   480→            >
+   481→              {item.copyCount}×
+   482→            </Badge>
+   483→          )}
+   484→          {item.expiresAt && !item.pinned && (
+   485→            <Badge
+   486→              variant="outline"
+   487→              className="text-[9px] px-1 py-0 h-4 border-[#D83B01]/30 text-[#D83B01] bg-[#D83B01]/5 rounded-[4px]"
+   488→            >
+   489→              expires {timeAgo(item.expiresAt)}
+   490→            </Badge>
+   491→          )}
+   492→        </div>
+   493→      </div>
+   494→    </motion.div>
+   495→  );
+   496→}
+   497→
+   498→function ItemTypeSelector({
+   499→  value,
+   500→  onChange,
+   501→}: {
+   502→  value: QuickDropItemType;
+   503→  onChange: (t: QuickDropItemType) => void;
+   504→}) {
+   505→  return (
+   506→    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+   507→      {(Object.keys(TYPE_CONFIG) as QuickDropItemType[]).map((t) => {
+   508→        const cfg = TYPE_CONFIG[t];
+   509→        const Icon = cfg.icon;
+   510→        const active = value === t;
+   511→        return (
+   512→          <button
+   513→            key={t}
+   514→            type="button"
+   515→            onClick={() => onChange(t)}
+   516→            className={`flex flex-col items-center gap-1 p-2.5 rounded-[4px] border transition-colors ${
+   517→              active
+   518→                ? "border-[#0078D4] bg-[#0078D4]/5 text-[#0078D4]"
+   519→                : "border-[#EDEBE9] dark:border-border text-[#605E5C] hover:bg-muted"
+   520→            }`}
+   521→          >
+   522→            <Icon size={18} />
+   523→            <span className="text-[10px] font-medium uppercase tracking-wide">
+   524→              {cfg.label}
+   525→            </span>
+   526→          </button>
+   527→        );
+   528→      })}
+   529→    </div>
+   530→  );
+   531→}
+   532→
+   533→function ItemFormDialog({
+   534→  open,
+   535→  onOpenChange,
+   536→  editItem,
+   537→}: {
+   538→  open: boolean;
+   539→  onOpenChange: (v: boolean) => void;
+   540→  editItem: QuickDropItem | null;
+   541→}) {
+   542→  const addItem = useQuickDropStore((s) => s.addItem);
+   543→  const updateItem = useQuickDropStore((s) => s.updateItem);
+   544→
+   545→  const [type, setType] = useState<QuickDropItemType>("text");
+   546→  const [title, setTitle] = useState("");
+   547→  const [content, setContent] = useState("");
+   548→  const [language, setLanguage] = useState("typescript");
+   549→  const [color, setColor] = useState<string>("");
+   550→  const [expiry, setExpiry] = useState<string>("never");
+   551→
+   552→  // Reset form when dialog opens
+   553→  useEffect(() => {
+   554→    if (open) {
+   555→      if (editItem) {
+   556→        setType(editItem.type);
+   557→        setTitle(editItem.title || "");
+   558→        setContent(editItem.content);
+   559→        setLanguage(editItem.language || "typescript");
+   560→        setColor(editItem.color || "");
+   561→        setExpiry("never");
+   562→      } else {
+   563→        setType("text");
+   564→        setTitle("");
+   565→        setContent("");
+   566→        setLanguage("typescript");
+   567→        setColor("");
+   568→        setExpiry("never");
+   569→      }
+   570→    }
+   571→  }, [open, editItem]);
+   572→
+   573→  const handleSubmit = () => {
+   574→    if (!content.trim()) {
+   575→      toast.error("Content cannot be empty");
+   576→      return;
+   577→    }
+   578→
+   579→    const resolvedType = type === "text" && !editItem ? detectType(content) : type;
+   580→
+   581→    const metadataObj: Record<string, unknown> = {};
+   582→    if (resolvedType === "link" && /^https?:\/\//i.test(content.trim())) {
+   583→      try {
+   584→        const url = new URL(content.trim());
+   585→        metadataObj.domain = url.hostname;
+   586→        metadataObj.description = "Saved link";
+   587→      } catch {
+   588→        // ignore parse errors
+   589→      }
+   590→    }
+   591→
+   592→    if (editItem) {
+   593→      updateItem(editItem.id, {
+   594→        type: resolvedType,
+   595→        title: title.trim() || null,
+   596→        content,
+   597→        language: resolvedType === "code" ? language : null,
+   598→        metadata: JSON.stringify(metadataObj),
+   599→        color: color || null,
+   600→      });
+   601→      toast.success("Item updated");
+   602→    } else {
+   603→      const ms = parseInt(expiry, 10);
+   604→      const expiresAt = isNaN(ms)
+   605→        ? null
+   606→        : new Date(Date.now() + ms).toISOString();
+   607→      addItem({
+   608→        type: resolvedType,
+   609→        title: title.trim() || null,
+   610→        content,
+   611→        language: resolvedType === "code" ? language : null,
+   612→        metadata: JSON.stringify(metadataObj),
+   613→        color: color || null,
+   614→        expiresAt,
+   615→      });
+   616→      toast.success("Item added");
+   617→    }
+   618→
+   619→    onOpenChange(false);
+   620→  };
+   621→
+   622→  return (
+   623→    <Dialog open={open} onOpenChange={onOpenChange}>
+   624→      <DialogContent className="sm:max-w-[560px] rounded-[4px]">
+   625→        <DialogHeader>
+   626→          <DialogTitle className="uppercase tracking-tight text-[#323130] dark:text-foreground">
+   627→            {editItem ? "Edit Item" : "Add QuickDrop Item"}
+   628→          </DialogTitle>
+   629→        </DialogHeader>
+   630→
+   631→        <div className="space-y-4">
+   632→          {/* Type selector */}
+   633→          <div className="space-y-1.5">
+   634→            <Label className="text-[10px] uppercase tracking-wider text-[#605E5C]">
+   635→              Type
+   636→            </Label>
+   637→            <ItemTypeSelector value={type} onChange={setType} />
+   638→          </div>
+   639→
+   640→          {/* Title */}
+   641→          <div className="space-y-1.5">
+   642→            <Label className="text-[10px] uppercase tracking-wider text-[#605E5C]">
+   643→              Title <span className="lowercase text-[#605E5C]">(optional)</span>
+   644→            </Label>
+   645→            <Input
+   646→              value={title}
+   647→              onChange={(e) => setTitle(e.target.value)}
+   648→              placeholder="Quick title for this item"
+   649→              className="rounded-[4px]"
+   650→            />
+   651→          </div>
+   652→
+   653→          {/* Content */}
+   654→          <div className="space-y-1.5">
+   655→            <Label className="text-[10px] uppercase tracking-wider text-[#605E5C]">
+   656→              Content
+   657→            </Label>
+   658→            <Textarea
+   659→              value={content}
+   660→              onChange={(e) => setContent(e.target.value)}
+   661→              placeholder={
+   662→                type === "code"
+   663→                  ? "Paste your code here…"
+   664→                  : type === "link"
+   665→                  ? "https://example.com"
+   666→                  : "Type or paste content…"
+   667→              }
+   668→              className="rounded-[4px] min-h-[140px] font-mono text-xs"
+   669→            />
+   670→          </div>
+   671→
+   672→          {/* Language (only for code) */}
+   673→          {type === "code" && (
+   674→            <div className="space-y-1.5">
+   675→              <Label className="text-[10px] uppercase tracking-wider text-[#605E5C]">
+   676→                Language
+   677→              </Label>
+   678→              <Select value={language} onValueChange={setLanguage}>
+   679→                <SelectTrigger className="rounded-[4px]">
+   680→                  <SelectValue placeholder="Select language" />
+   681→                </SelectTrigger>
+   682→                <SelectContent>
+   683→                  {LANGUAGE_OPTIONS.map((lang) => (
+   684→                    <SelectItem key={lang} value={lang}>
+   685→                      {lang}
+   686→                    </SelectItem>
+   687→                  ))}
+   688→                </SelectContent>
+   689→              </Select>
+   690→            </div>
+   691→          )}
+   692→
+   693→          {/* Color */}
+   694→          <div className="space-y-1.5">
+   695→            <Label className="text-[10px] uppercase tracking-wider text-[#605E5C]">
+   696→              Accent Color
+   697→            </Label>
+   698→            <div className="flex flex-wrap gap-2">
+   699→              {COLOR_PRESETS.map((c) => (
+   700→                <button
+   701→                  key={c.value || "none"}
+   702→                  type="button"
+   703→                  onClick={() => setColor(c.value)}
+   704→                  className={`flex items-center gap-2 px-2.5 py-1.5 rounded-[4px] border text-xs transition-colors ${
+   705→                    color === c.value
+   706→                      ? "border-[#0078D4] bg-[#0078D4]/5"
+   707→                      : "border-[#EDEBE9] dark:border-border hover:bg-muted"
+   708→                  }`}
+   709→                >
+   710→                  <span
+   711→                    className="w-3 h-3 rounded-full border border-black/10"
+   712→                    style={{
+   713→                      backgroundColor: c.value || "transparent",
+   714→                      backgroundImage: c.value
+   715→                        ? undefined
+   716→                        : "linear-gradient(135deg, #fff 45%, #A4262C 45%, #A4262C 55%, #fff 55%)",
+   717→                    }}
+   718→                  />
+   719→                  {c.name}
+   720→                </button>
+   721→              ))}
+   722→            </div>
+   723→          </div>
+   724→
+   725→          {/* Expiry */}
+   726→          <div className="space-y-1.5">
+   727→            <Label className="text-[10px] uppercase tracking-wider text-[#605E5C]">
+   728→              Expires After
+   729→            </Label>
+   730→            <Select value={expiry} onValueChange={setExpiry}>
+   731→              <SelectTrigger className="rounded-[4px]">
+   732→                <SelectValue placeholder="Never" />
+   733→              </SelectTrigger>
+   734→              <SelectContent>
+   735→                {EXPIRY_OPTIONS.map((opt) => (
+   736→                  <SelectItem key={opt.value || "never"} value={opt.value || "never"}>
+   737→                    {opt.label}
+   738→                  </SelectItem>
+   739→                ))}
+   740→              </SelectContent>
+   741→            </Select>
+   742→          </div>
+   743→        </div>
+   744→
+   745→        <DialogFooter>
+   746→          <Button
+   747→            variant="outline"
+   748→            onClick={() => onOpenChange(false)}
+   749→            className="rounded-[4px]"
+   750→          >
+   751→            Cancel
+   752→          </Button>
+   753→          <Button
+   754→            onClick={handleSubmit}
+   755→            className="rounded-[4px] bg-[#0078D4] hover:bg-[#005A9E] text-white"
+   756→          >
+   757→            {editItem ? "Save changes" : "Add item"}
+   758→          </Button>
+   759→        </DialogFooter>
+   760→      </DialogContent>
+   761→    </Dialog>
+   762→  );
+   763→}
+   764→
+   765→/* ── Main Module ────────────────────────────────────────── */
+   766→
+   767→export function QuickDropModule() {
+   768→  const items = useQuickDropStore((s) => s.items);
+   769→  const filter = useQuickDropStore((s) => s.filter);
+   770→  const search = useQuickDropStore((s) => s.search);
+   771→  const sortBy = useQuickDropStore((s) => s.sortBy);
+   772→  const setFilter = useQuickDropStore((s) => s.setFilter);
+   773→  const setSearch = useQuickDropStore((s) => s.setSearch);
+   774→  const setSortBy = useQuickDropStore((s) => s.setSortBy);
+   775→  const hydrate = useQuickDropStore((s) => s.hydrate);
+   776→  const clearAll = useQuickDropStore((s) => s.clearAll);
+   777→  const clearUnpinned = useQuickDropStore((s) => s.clearUnpinned);
+   778→  const clearExpired = useQuickDropStore((s) => s.clearExpired);
+   779→  const filteredItems = useQuickDropStore((s) => s.filteredItems);
+   780→  const typeCounts = useQuickDropStore((s) => s.typeCounts);
+   781→  const storageBytes = useQuickDropStore((s) => s.storageBytes);
+   782→
+   783→  const [addOpen, setAddOpen] = useState(false);
+   784→  const [editItem, setEditItem] = useState<QuickDropItem | null>(null);
+   785→  const [settingsOpen, setSettingsOpen] = useState(false);
+   786→
+   787→  useEffect(() => {
+   788→    hydrate();
+   789→  }, [hydrate]);
+   790→
+   791→  const list = filteredItems();
+   792→  const counts = typeCounts();
+   793→  const pinnedCount = items.filter((i) => i.pinned).length;
+   794→  const bytes = storageBytes();
+   795→
+   796→  const sortedLabel = useMemo(() => {
+   797→    switch (sortBy) {
+   798→      case "newest":
+   799→        return "Newest first";
+   800→      case "oldest":
+   801→        return "Oldest first";
+   802→      case "pinned":
+   803→        return "Pinned first";
+   804→      case "copies":
+   805→        return "Most copied";
+   806→    }
+   807→  }, [sortBy]);
+   808→
+   809→  const handleEdit = (item: QuickDropItem) => {
+   810→    setEditItem(item);
+   811→    setAddOpen(true);
+   812→  };
+   813→
+   814→  const handleAddClick = () => {
+   815→    setEditItem(null);
+   816→    setAddOpen(true);
+   817→  };
+   818→
+   819→  return (
+   820→    <div className="p-4 sm:p-6 space-y-6">
+   821→      {/* Header */}
+   822→      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+   823→        <div>
+   824→          <div className="flex items-center gap-2">
+   825→            <span className="flex h-9 w-9 items-center justify-center rounded-[4px] bg-[#10B981]">
+   826→              <Zap className="h-5 w-5 text-white" />
+   827→            </span>
+   828→            <h1 className="text-xl font-semibold tracking-tight text-[#323130] dark:text-foreground">
+   829→              QuickDrop
+   830→            </h1>
+   831→          </div>
+   832→          <p className="mt-1 text-sm text-[#605E5C]">
+   833→            Clipboard &amp; snippet manager — pin frequently used items, copy
+   834→            with one click.
+   835→          </p>
+   836→        </div>
+   837→
+   838→        {/* Stat badges */}
+   839→        <div className="flex flex-wrap items-center gap-2">
+   840→          <Badge
+   841→            variant="outline"
+   842→            className="rounded-[4px] px-2.5 py-1.5 border-[#EDEBE9] dark:border-border text-[#323130] dark:text-foreground"
+   843→          >
+   844→            <Layers size={12} className="mr-1.5 text-[#0078D4]" />
+   845→            {items.length} / 10 items
+   846→          </Badge>
+   847→          <Badge
+   848→            variant="outline"
+   849→            className="rounded-[4px] px-2.5 py-1.5 border-[#EDEBE9] dark:border-border text-[#323130] dark:text-foreground"
+   850→          >
+   851→            <Pin size={12} className="mr-1.5 text-[#F2C811]" />
+   852→            {pinnedCount} pinned
+   853→          </Badge>
+   854→          <Badge
+   855→            variant="outline"
+   856→            className="rounded-[4px] px-2.5 py-1.5 border-[#EDEBE9] dark:border-border text-[#323130] dark:text-foreground"
+   857→          >
+   858→            <HardDrive size={12} className="mr-1.5 text-[#107C10]" />
+   859→            {formatBytes(bytes)}
+   860→          </Badge>
+   861→        </div>
+   862→      </div>
+   863→
+   864→      {/* Toolbar */}
+   865→      <Card className="rounded-[4px] border-[#EDEBE9] dark:border-border">
+   866→        <CardContent className="p-4 space-y-3">
+   867→          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+   868→            <div className="relative flex-1">
+   869→              <Search
+   870→                size={14}
+   871→                className="absolute left-3 top-1/2 -translate-y-1/2 text-[#605E5C]"
+   872→              />
+   873→              <Input
+   874→                value={search}
+   875→                onChange={(e) => setSearch(e.target.value)}
+   876→                placeholder="Search items by title or content…"
+   877→                className="pl-9 rounded-[4px]"
+   878→              />
+   879→              {search && (
+   880→                <button
+   881→                  onClick={() => setSearch("")}
+   882→                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-[4px] hover:bg-black/5 dark:hover:bg-white/10"
+   883→                >
+   884→                  <X size={14} className="text-[#605E5C]" />
+   885→                </button>
+   886→              )}
+   887→            </div>
+   888→
+   889→            <div className="flex items-center gap-2">
+   890→              <Select value={sortBy} onValueChange={(v) => setSortBy(v as QuickDropSortBy)}>
+   891→                <SelectTrigger className="w-[160px] rounded-[4px]">
+   892→                  <ArrowDownUp size={14} className="mr-2 text-[#605E5C]" />
+   893→                  <SelectValue>{sortedLabel}</SelectValue>
+   894→                </SelectTrigger>
+   895→                <SelectContent>
+   896→                  <SelectItem value="newest">Newest first</SelectItem>
+   897→                  <SelectItem value="oldest">Oldest first</SelectItem>
+   898→                  <SelectItem value="pinned">Pinned first</SelectItem>
+   899→                  <SelectItem value="copies">Most copied</SelectItem>
+   900→                </SelectContent>
+   901→              </Select>
+   902→
+   903→              <DropdownMenu open={settingsOpen} onOpenChange={setSettingsOpen}>
+   904→                <DropdownMenuTrigger asChild>
+   905→                  <Button
+   906→                    variant="outline"
+   907→                    size="icon"
+   908→                    className="rounded-[4px] border-[#EDEBE9] dark:border-border"
+   909→                  >
+   910→                    <Settings2 size={14} />
+   911→                  </Button>
+   912→                </DropdownMenuTrigger>
+   913→                <DropdownMenuContent align="end" className="w-48">
+   914→                  <DropdownMenuItem
+   915→                    onClick={() => {
+   916→                      clearExpired();
+   917→                      toast.success("Expired items cleared");
+   918→                    }}
+   919→                  >
+   920→                    <Clock size={14} className="mr-2" /> Clear expired
+   921→                  </DropdownMenuItem>
+   922→                  <DropdownMenuItem
+   923→                    onClick={() => {
+   924→                      clearUnpinned();
+   925→                      toast.success("Unpinned items cleared");
+   926→                    }}
+   927→                  >
+   928→                    <Layers size={14} className="mr-2" /> Clear unpinned
+   929→                  </DropdownMenuItem>
+   930→                  <DropdownMenuSeparator />
+   931→                  <DropdownMenuItem
+   932→                    onClick={() => {
+   933→                      clearAll();
+   934→                      toast.success("All items cleared");
+   935→                    }}
+   936→                    className="text-[#A4262C] focus:text-[#A4262C] focus:bg-[#A4262C]/10"
+   937→                  >
+   938→                    <Trash2 size={14} className="mr-2" /> Clear all
+   939→                  </DropdownMenuItem>
+   940→                </DropdownMenuContent>
+   941→              </DropdownMenu>
+   942→
+   943→              <Button
+   944→                onClick={handleAddClick}
+   945→                className="rounded-[4px] bg-[#10B981] hover:bg-[#0E9F6E] text-white"
+   946→              >
+   947→                <Plus size={14} className="mr-1.5" />
+   948→                Add Item
+   949→              </Button>
+   950→            </div>
+   951→          </div>
+   952→
+   953→          {/* Filter tabs */}
+   954→          <div className="flex flex-wrap items-center gap-1 border-b border-[#EDEBE9] dark:border-border pb-2 -mb-2">
+   955→            {FILTER_OPTIONS.map((opt) => {
+   956→              const active = filter === opt.key;
+   957→              const count = counts[opt.key] ?? 0;
+   958→              const Icon = opt.icon;
+   959→              return (
+   960→                <button
+   961→                  key={opt.key}
+   962→                  onClick={() => setFilter(opt.key)}
+   963→                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-[4px] transition-colors ${
+   964→                    active
+   965→                      ? "bg-[#0078D4] text-white"
+   966→                      : "text-[#605E5C] hover:bg-muted"
+   967→                  }`}
+   968→                >
+   969→                  <Icon size={12} />
+   970→                  <span className="font-medium">{opt.label}</span>
+   971→                  <span
+   972→                    className={`text-[10px] px-1.5 py-0 rounded-[4px] ${
+   973→                      active ? "bg-white/20" : "bg-muted text-[#605E5C]"
+   974→                    }`}
+   975→                  >
+   976→                    {count}
+   977→                  </span>
+   978→                </button>
+   979→              );
+   980→            })}
+   981→          </div>
+   982→        </CardContent>
+   983→      </Card>
+   984→
+   985→      {/* Items Grid */}
+   986→      {list.length === 0 ? (
+   987→        <Card className="rounded-[4px] border-dashed border-[#EDEBE9] dark:border-border">
+   988→          <CardContent className="p-12 flex flex-col items-center justify-center text-center">
+   989→            <div className="flex h-16 w-16 items-center justify-center rounded-[4px] bg-[#10B981]/10 mb-4">
+   990→              <Zap className="h-8 w-8 text-[#10B981]" />
+   991→            </div>
+   992→            <h3 className="text-base font-semibold text-[#323130] dark:text-foreground">
+   993→              {search || filter !== "all"
+   994→                ? "No matching items"
+   995→                : "Your QuickDrop is ready"}
+   996→            </h3>
+   997→            <p className="mt-1 text-sm text-[#605E5C] max-w-sm">
+   998→              {search || filter !== "all"
+   999→                ? "Try adjusting your search or filter to find what you're looking for."
+  1000→                : "Add snippets, links, code blocks, or notes. Pinned items stay safe from FIFO cleanup."}
+  1001→            </p>
+  1002→            {!search && filter === "all" && (
+  1003→              <Button
+  1004→                onClick={handleAddClick}
+  1005→                className="mt-4 rounded-[4px] bg-[#10B981] hover:bg-[#0E9F6E] text-white"
+  1006→              >
+  1007→                <Plus size={14} className="mr-1.5" />
+  1008→                Add your first item
+  1009→              </Button>
+  1010→            )}
+  1011→          </CardContent>
+  1012→        </Card>
+  1013→      ) : (
+  1014→        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+  1015→          <AnimatePresence mode="popLayout">
+  1016→            {list.map((item) => (
+  1017→              <ItemCard key={item.id} item={item} onEdit={handleEdit} />
+  1018→            ))}
+  1019→          </AnimatePresence>
+  1020→        </div>
+  1021→      )}
+  1022→
+  1023→      {/* Add/Edit Dialog */}
+  1024→      <ItemFormDialog
+  1025→        open={addOpen}
+  1026→        onOpenChange={setAddOpen}
+  1027→        editItem={editItem}
+  1028→      />
+  1029→    </div>
+  1030→  );
+  1031→}
+  1032→

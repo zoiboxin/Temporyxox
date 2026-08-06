@@ -1,0 +1,868 @@
+     1→/**
+     2→ * OryxOS Inventory Microservice — Port 3017
+     3→ * Independent database for stock, products, warehouses, categories,
+     4→ * stock movements (in/out/transfer/adjustment/return) and stock levels.
+     5→ *
+     6→ * ════════════════════════════════════════════════════════════════════════
+     7→ *  POLYGLOT MICROSERVICE CONTRACT
+     8→ * ════════════════════════════════════════════════════════════════════════
+     9→ *  This service is written in Bun + TypeScript, but the architecture is
+    10→ *  explicitly polyglot-friendly. ANY language can host a module microservice
+    11→ *  (Python/Flask, Go, Rust, Java, Ruby, PHP, etc.) as long as it satisfies
+    12→ *  four requirements:
+    13→ *
+    14→ *    1. Listen on a known TCP port (here: 3017)
+    15→ *    2. Read the `x-tenant-id` request header on EVERY request and filter
+    16→ *       all data by that tenantId (multi-tenant isolation)
+    17→ *    3. Respond with `Content-Type: application/json`
+    18→ *    4. Expose `GET /health` → `{ "status": "ok", "service": "<name>",
+    19→ *                                         "port": <port> }`
+    20→ *
+    21→ *  The Next.js API gateway (`src/lib/api-gateway.ts`) forwards requests via
+    22→ *  `proxyRequest("inventory", "/api/...")`, which:
+    23→ *    - resolves the session cookie → tenantId
+    24→ *    - injects `x-tenant-id` header
+    25→ *    - returns the upstream JSON verbatim to the browser
+    26→ *
+    27→ *  The frontend never knows what language is behind the gateway.
+    28→ * ════════════════════════════════════════════════════════════════════════
+    29→ *
+    30→ * Architecture: Each module microservice has its own SQLite database.
+    31→ * The Next.js frontend calls this via: fetch('/api/inventory/...')
+    32→ */
+    33→
+    34→import { createServer } from "http";
+    35→import { Database } from "bun:sqlite";
+    36→
+    37→const PORT = 3017;
+    38→// DB_PATH points outside the service directory so that bun --hot's file
+    39→// watcher does not see the constantly-changing SQLite file and reload the
+    40→// process. Storing it under /tmp keeps it isolated from the source tree.
+    41→const DB_PATH = process.env.INVENTORY_DB_PATH || "/tmp/oryxos-inventory.db";
+    42→
+    43→// ═══════════════════════════════════════════════════════════════
+    44→// Database initialization — separate from main app database
+    45→// ═══════════════════════════════════════════════════════════════
+    46→
+    47→const db = new Database(DB_PATH);
+    48→db.exec("PRAGMA journal_mode = WAL");
+    49→db.exec("PRAGMA foreign_keys = ON");
+    50→
+    51→db.exec(`
+    52→  CREATE TABLE IF NOT EXISTS products (
+    53→    id TEXT PRIMARY KEY,
+    54→    tenantId TEXT NOT NULL,
+    55→    sku TEXT NOT NULL,
+    56→    name TEXT NOT NULL,
+    57→    description TEXT,
+    58→    category TEXT,
+    59→    barcode TEXT,
+    60→    unit TEXT DEFAULT 'pcs',
+    61→    costPrice REAL DEFAULT 0,
+    62→    sellPrice REAL DEFAULT 0,
+    63→    quantity REAL DEFAULT 0,
+    64→    reorderLevel REAL DEFAULT 0,
+    65→    reorderQty REAL DEFAULT 0,
+    66→    status TEXT DEFAULT 'active',
+    67→    imageUrl TEXT,
+    68→    createdAt TEXT DEFAULT (datetime('now')),
+    69→    updatedAt TEXT DEFAULT (datetime('now'))
+    70→  );
+    71→
+    72→  CREATE TABLE IF NOT EXISTS warehouses (
+    73→    id TEXT PRIMARY KEY,
+    74→    tenantId TEXT NOT NULL,
+    75→    name TEXT NOT NULL,
+    76→    code TEXT NOT NULL,
+    77→    address TEXT,
+    78→    city TEXT,
+    79→    country TEXT,
+    80→    capacity REAL DEFAULT 0,
+    81→    manager TEXT,
+    82→    phone TEXT,
+    83→    status TEXT DEFAULT 'active',
+    84→    createdAt TEXT DEFAULT (datetime('now'))
+    85→  );
+    86→
+    87→  CREATE TABLE IF NOT EXISTS categories (
+    88→    id TEXT PRIMARY KEY,
+    89→    tenantId TEXT NOT NULL,
+    90→    name TEXT NOT NULL,
+    91→    description TEXT,
+    92→    color TEXT DEFAULT '#D83B01',
+    93→    parentId TEXT,
+    94→    createdAt TEXT DEFAULT (datetime('now'))
+    95→  );
+    96→
+    97→  CREATE TABLE IF NOT EXISTS inventory_stocks (
+    98→    id TEXT PRIMARY KEY,
+    99→    tenantId TEXT NOT NULL,
+   100→    productId TEXT NOT NULL,
+   101→    warehouseId TEXT NOT NULL,
+   102→    quantity REAL DEFAULT 0,
+   103→    reservedQty REAL DEFAULT 0,
+   104→    batchNo TEXT,
+   105→    expiryDate TEXT,
+   106→    createdAt TEXT DEFAULT (datetime('now')),
+   107→    updatedAt TEXT DEFAULT (datetime('now'))
+   108→  );
+   109→
+   110→  CREATE TABLE IF NOT EXISTS stock_movements (
+   111→    id TEXT PRIMARY KEY,
+   112→    tenantId TEXT NOT NULL,
+   113→    productId TEXT NOT NULL,
+   114→    warehouseId TEXT,
+   115→    type TEXT NOT NULL,
+   116→    quantity REAL NOT NULL,
+   117→    reference TEXT,
+   118→    notes TEXT,
+   119→    performedBy TEXT,
+   120→    createdAt TEXT DEFAULT (datetime('now'))
+   121→  );
+   122→
+   123→  CREATE TABLE IF NOT EXISTS inventory_activities (
+   124→    id TEXT PRIMARY KEY,
+   125→    tenantId TEXT NOT NULL,
+   126→    productId TEXT,
+   127→    action TEXT NOT NULL,
+   128→    description TEXT,
+   129→    performedBy TEXT,
+   130→    createdAt TEXT DEFAULT (datetime('now'))
+   131→  );
+   132→
+   133→  CREATE INDEX IF NOT EXISTS idx_products_tenant ON products(tenantId);
+   134→  CREATE INDEX IF NOT EXISTS idx_products_sku ON products(sku);
+   135→  CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
+   136→  CREATE INDEX IF NOT EXISTS idx_products_status ON products(status);
+   137→  CREATE INDEX IF NOT EXISTS idx_warehouses_tenant ON warehouses(tenantId);
+   138→  CREATE INDEX IF NOT EXISTS idx_categories_tenant ON categories(tenantId);
+   139→  CREATE INDEX IF NOT EXISTS idx_stocks_tenant ON inventory_stocks(tenantId);
+   140→  CREATE INDEX IF NOT EXISTS idx_stocks_product ON inventory_stocks(productId);
+   141→  CREATE INDEX IF NOT EXISTS idx_stocks_warehouse ON inventory_stocks(warehouseId);
+   142→  CREATE INDEX IF NOT EXISTS idx_movements_tenant ON stock_movements(tenantId);
+   143→  CREATE INDEX IF NOT EXISTS idx_movements_product ON stock_movements(productId);
+   144→  CREATE INDEX IF NOT EXISTS idx_movements_warehouse ON stock_movements(warehouseId);
+   145→  CREATE INDEX IF NOT EXISTS idx_activities_product ON inventory_activities(productId);
+   146→`);
+   147→
+   148→// ═══════════════════════════════════════════════════════════════
+   149→// Helpers
+   150→// ═══════════════════════════════════════════════════════════════
+   151→
+   152→function corsHeaders() {
+   153→  return {
+   154→    "Access-Control-Allow-Origin": "*",
+   155→    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+   156→    "Access-Control-Allow-Headers": "Content-Type, Authorization, Cookie, x-tenant-id, x-oryxos-tenant",
+   157→    "Access-Control-Allow-Credentials": "true",
+   158→  };
+   159→}
+   160→
+   161→function json(data: any, status = 200) {
+   162→  return {
+   163→    status,
+   164→    headers: { "Content-Type": "application/json", ...corsHeaders() },
+   165→    body: JSON.stringify(data),
+   166→  };
+   167→}
+   168→
+   169→function getId(prefix = "inv") {
+   170→  return `${prefix}_${Math.random().toString(36).substring(2, 12)}${Date.now().toString(36)}`;
+   171→}
+   172→
+   173→function parseBody(req: any): Promise<any> {
+   174→  return new Promise((resolve) => {
+   175→    let body = "";
+   176→    req.on("data", (chunk: any) => (body += chunk));
+   177→    req.on("end", () => {
+   178→      try { resolve(JSON.parse(body || "{}")); } catch { resolve({}); }
+   179→    });
+   180→  });
+   181→}
+   182→
+   183→function getTenantId(req: any): string {
+   184→  const tid = req.headers["x-tenant-id"] || req.headers["x-oryxos-tenant"];
+   185→  return tid || "default-tenant";
+   186→}
+   187→
+   188→// ═══════════════════════════════════════════════════════════════
+   189→// Stock helpers — keep inventory_stocks & products.quantity in sync
+   190→// ═══════════════════════════════════════════════════════════════
+   191→
+   192→function applyStockChange(
+   193→  tenantId: string,
+   194→  productId: string,
+   195→  warehouseId: string,
+   196→  type: string,
+   197→  quantity: number
+   198→) {
+   199→  // Find existing stock record
+   200→  let stock: any = db
+   201→    .prepare("SELECT * FROM inventory_stocks WHERE tenantId = ? AND productId = ? AND warehouseId = ?")
+   202→    .get(tenantId, productId, warehouseId);
+   203→
+   204→  if (!stock) {
+   205→    const id = getId("stk");
+   206→    db.prepare(
+   207→      "INSERT INTO inventory_stocks (id, tenantId, productId, warehouseId, quantity, reservedQty) VALUES (?, ?, ?, ?, 0, 0)"
+   208→    ).run(id, tenantId, productId, warehouseId);
+   209→    stock = db.prepare("SELECT * FROM inventory_stocks WHERE id = ?").get(id);
+   210→  }
+   211→
+   212→  let delta = 0;
+   213→  if (type === "in") delta = Math.abs(quantity);
+   214→  else if (type === "out") delta = -Math.abs(quantity);
+   215→  else if (type === "return") delta = Math.abs(quantity);
+   216→  else if (type === "adjustment") delta = quantity; // signed
+   217→  // "transfer" is handled by the caller (creates two stock changes)
+   218→
+   219→  const newQty = Math.max(0, Number(stock.quantity || 0) + delta);
+   220→  db.prepare("UPDATE inventory_stocks SET quantity = ?, updatedAt = datetime('now') WHERE id = ?")
+   221→    .run(newQty, stock.id);
+   222→
+   223→  // Recompute aggregate product.quantity (sum across all warehouses)
+   224→  const sumRow: any = db
+   225→    .prepare("SELECT COALESCE(SUM(quantity), 0) as total FROM inventory_stocks WHERE tenantId = ? AND productId = ?")
+   226→    .get(tenantId, productId);
+   227→  db.prepare("UPDATE products SET quantity = ?, updatedAt = datetime('now') WHERE id = ? AND tenantId = ?")
+   228→    .run(sumRow?.total || 0, productId, tenantId);
+   229→}
+   230→
+   231→// ═══════════════════════════════════════════════════════════════
+   232→// Seed data (only when tables are empty)
+   233→// ═══════════════════════════════════════════════════════════════
+   234→
+   235→function iso(daysOffset: number): string {
+   236→  const d = new Date();
+   237→  d.setDate(d.getDate() + daysOffset);
+   238→  return d.toISOString().slice(0, 10);
+   239→}
+   240→
+   241→function seedIfEmpty() {
+   242→  const tid = "default-tenant";
+   243→
+   244→  // ── Categories (8) ─────────────────────────────────────────
+   245→  const catCount = (db.prepare("SELECT COUNT(*) as c FROM categories WHERE tenantId = ?").get(tid) as any).c;
+   246→  if (catCount === 0) {
+   247→    const cats = [
+   248→      { name: "Electronics", desc: "Phones, laptops, gadgets", color: "#0078D4" },
+   249→      { name: "Apparel", desc: "Clothing & footwear", color: "#D83B01" },
+   250→      { name: "Groceries", desc: "Food & beverages", color: "#107C10" },
+   251→      { name: "Hardware", desc: "Tools & building materials", color: "#5C2D91" },
+   252→      { name: "Office Supplies", desc: "Stationery & paper", color: "#008575" },
+   253→      { name: "Furniture", desc: "Tables, chairs, cabinets", color: "#FFB900" },
+   254→      { name: "Medical", desc: "Pharma & medical supplies", color: "#A4262C" },
+   255→      { name: "Automotive", desc: "Parts & accessories", color: "#605E5C" },
+   256→    ];
+   257→    const stmt = db.prepare("INSERT INTO categories (id, tenantId, name, description, color) VALUES (?, ?, ?, ?, ?)");
+   258→    cats.forEach((c) => stmt.run(getId("cat"), tid, c.name, c.desc, c.color));
+   259→    console.log(`[inventory-service] Seeded ${cats.length} categories`);
+   260→  }
+   261→
+   262→  // ── Warehouses (5) ────────────────────────────────────────
+   263→  const whCount = (db.prepare("SELECT COUNT(*) as c FROM warehouses WHERE tenantId = ?").get(tid) as any).c;
+   264→  if (whCount === 0) {
+   265→    const whs = [
+   266→      { name: "Central Distribution Center", code: "WH-CDC", address: "Industrial Area 12, Street 27", city: "Doha", country: "Qatar", capacity: 50000, manager: "Khalid Al-Mansoori", phone: "+974 5551 1001" },
+   267→      { name: "North Warehouse", code: "WH-NTH", address: "North Gate, Building 8", city: "Al Khor", country: "Qatar", capacity: 18000, manager: "Priya Patel", phone: "+974 5551 1002" },
+   268→      { name: "South Logistics Hub", code: "WH-STH", address: "Salwa Road, Plot 144", city: "Al Wakrah", country: "Qatar", capacity: 22000, manager: "Tom Reese", phone: "+974 5551 1003" },
+   269→      { name: "Retail Store Backroom", code: "WH-RTL", address: "City Center Mall, L3", city: "Doha", country: "Qatar", capacity: 4500, manager: "Sara Khan", phone: "+974 5551 1004" },
+   270→      { name: "Cold Storage Facility", code: "WH-COLD", address: "Hamad Port, Zone 91", city: "Doha", country: "Qatar", capacity: 12000, manager: "Diego Cruz", phone: "+974 5551 1005" },
+   271→    ];
+   272→    const stmt = db.prepare(
+   273→      "INSERT INTO warehouses (id, tenantId, name, code, address, city, country, capacity, manager, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active')"
+   274→    );
+   275→    whs.forEach((w) => stmt.run(getId("wh"), tid, w.name, w.code, w.address, w.city, w.country, w.capacity, w.manager, w.phone));
+   276→    console.log(`[inventory-service] Seeded ${whs.length} warehouses`);
+   277→  }
+   278→
+   279→  // ── Products (20) ─────────────────────────────────────────
+   280→  const prodCount = (db.prepare("SELECT COUNT(*) as c FROM products WHERE tenantId = ?").get(tid) as any).c;
+   281→  if (prodCount === 0) {
+   282→    const products: Array<any> = [
+   283→      { sku: "ELEC-1001", name: "iPhone 15 Pro 256GB", desc: "Apple smartphone, titanium chassis", cat: "Electronics", barcode: "0190254217893", unit: "pcs", cost: 920, sell: 1199, qty: 145, rl: 30, rq: 50, status: "active" },
+   284→      { sku: "ELEC-1002", name: "Samsung 65\" QLED 4K TV", desc: "Q70C QLED Smart TV", cat: "Electronics", barcode: "0887276423391", unit: "pcs", cost: 980, sell: 1399, qty: 28, rl: 10, rq: 20, status: "active" },
+   285→      { sku: "ELEC-1003", name: "Sony WH-1000XM5 Headphones", desc: "Wireless noise-cancelling", cat: "Electronics", barcode: "0272429184423", unit: "pcs", cost: 280, sell: 399, qty: 8, rl: 15, rq: 30, status: "active" },
+   286→      { sku: "ELEC-1004", name: "Logitech MX Master 3S", desc: "Wireless ergonomic mouse", cat: "Electronics", barcode: "0097855118421", unit: "pcs", cost: 70, sell: 99, qty: 0, rl: 25, rq: 50, status: "active" },
+   287→      { sku: "ELEC-1005", name: "Anker PowerBank 20000mAh", desc: "USB-C PD fast charging", cat: "Electronics", barcode: "0194643194323", unit: "pcs", cost: 35, sell: 59, qty: 220, rl: 50, rq: 100, status: "active" },
+   288→      { sku: "APP-2001", name: "Cotton T-Shirt (M)", desc: "Premium crew neck, white", cat: "Apparel", barcode: "0810002120015", unit: "pcs", cost: 5, sell: 19, qty: 340, rl: 100, rq: 200, status: "active" },
+   289→      { sku: "APP-2002", name: "Denim Jeans (32x32)", desc: "Slim fit, indigo", cat: "Apparel", barcode: "0810002220022", unit: "pcs", cost: 18, sell: 59, qty: 76, rl: 40, rq: 80, status: "active" },
+   290→      { sku: "APP-2003", name: "Running Shoes (Size 9)", desc: "Cushioned sports shoes", cat: "Apparel", barcode: "0810002320039", unit: "pcs", cost: 45, sell: 119, qty: 12, rl: 20, rq: 40, status: "active" },
+   291→      { sku: "GRO-3001", name: "Organic Whole Milk 1L", desc: "Pasteurized homogenized", cat: "Groceries", barcode: "0283612390012", unit: "liter", cost: 1.2, sell: 2.5, qty: 540, rl: 100, rq: 200, status: "active" },
+   292→      { sku: "GRO-3002", name: "Basmati Rice 5kg", desc: "Premium aged long grain", cat: "Groceries", barcode: "0283612390029", unit: "box", cost: 8, sell: 15, qty: 95, rl: 30, rq: 60, status: "active" },
+   293→      { sku: "GRO-3003", name: "Arabic Coffee 500g", desc: "Medium roast ground", cat: "Groceries", barcode: "0283612390036", unit: "pcs", cost: 6, sell: 14, qty: 18, rl: 25, rq: 50, status: "active" },
+   294→      { sku: "GRO-3004", name: "Olive Oil Extra Virgin 750ml", desc: "Cold-pressed Mediterranean", cat: "Groceries", barcode: "0283612390043", unit: "pcs", cost: 9, sell: 22, qty: 0, rl: 20, rq: 40, status: "active" },
+   295→      { sku: "HW-4001", name: "Cordless Drill 18V", desc: "Brushless motor, 2 batteries", cat: "Hardware", barcode: "0401234560014", unit: "pcs", cost: 85, sell: 159, qty: 34, rl: 10, rq: 20, status: "active" },
+   296→      { sku: "HW-4002", name: "Box of Screws M6 (500ct)", desc: "Stainless steel Phillips", cat: "Hardware", barcode: "0401234560021", unit: "box", cost: 12, sell: 29, qty: 65, rl: 20, rq: 40, status: "active" },
+   297→      { sku: "HW-4003", name: "PVC Pipe 4\" x 3m", desc: "Schedule 40 drainage", cat: "Hardware", barcode: "0401234560038", unit: "pcs", cost: 7, sell: 18, qty: 8, rl: 30, rq: 60, status: "active" },
+   298→      { sku: "OFF-5001", name: "A4 Paper Ream 80gsm", desc: "500 sheets, white", cat: "Office Supplies", barcode: "0501234500017", unit: "box", cost: 3, sell: 7, qty: 410, rl: 100, rq: 200, status: "active" },
+   299→      { sku: "OFF-5002", name: "Ballpoint Pen Blue (50ct)", desc: "Medium point, retractable", cat: "Office Supplies", barcode: "0501234500024", unit: "box", cost: 4, sell: 12, qty: 22, rl: 30, rq: 60, status: "active" },
+   300→      { sku: "FUR-6001", name: "Ergonomic Office Chair", desc: "Mesh back, lumbar support", cat: "Furniture", barcode: "0601234500016", unit: "pcs", cost: 110, sell: 249, qty: 18, rl: 8, rq: 15, status: "active" },
+   301→      { sku: "FUR-6002", name: "Standing Desk 140cm", desc: "Electric height-adjustable", cat: "Furniture", barcode: "0601234500023", unit: "pcs", cost: 290, sell: 549, qty: 4, rl: 6, rq: 12, status: "active" },
+   302→      { sku: "MED-7001", name: "Surgical Mask 3ply (50ct)", desc: "ASTM Level 2, earloop", cat: "Medical", barcode: "0701234500015", unit: "box", cost: 2, sell: 6, qty: 0, rl: 100, rq: 200, status: "discontinued" },
+   303→    ];
+   304→    const stmt = db.prepare(
+   305→      `INSERT INTO products
+   306→      (id, tenantId, sku, name, description, category, barcode, unit, costPrice, sellPrice, quantity, reorderLevel, reorderQty, status, imageUrl)
+   307→      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+   308→    );
+   309→    products.forEach((p) => {
+   310→      stmt.run(
+   311→        getId("prd"), tid, p.sku, p.name, p.desc, p.cat, p.barcode, p.unit,
+   312→        Number(p.cost), Number(p.sell), Number(p.qty), Number(p.rl), Number(p.rq),
+   313→        p.status, null
+   314→      );
+   315→    });
+   316→    console.log(`[inventory-service] Seeded ${products.length} products`);
+   317→  }
+   318→
+   319→  // ── Stock records (30) ────────────────────────────────────
+   320→  const stockCount = (db.prepare("SELECT COUNT(*) as c FROM inventory_stocks WHERE tenantId = ?").get(tid) as any).c;
+   321→  if (stockCount === 0) {
+   322→    const products = db.prepare("SELECT id, quantity, category FROM products WHERE tenantId = ?").all(tid) as any[];
+   323→    const warehouses = db.prepare("SELECT id FROM warehouses WHERE tenantId = ?").all(tid) as any[];
+   324→    if (products.length && warehouses.length) {
+   325→      const stmt = db.prepare(
+   326→        "INSERT INTO inventory_stocks (id, tenantId, productId, warehouseId, quantity, reservedQty, batchNo, expiryDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+   327→      );
+   328→      // Distribute each product's quantity across 1-2 warehouses
+   329→      let count = 0;
+   330→      products.forEach((p, idx) => {
+   331→        const total = Number(p.quantity || 0);
+   332→        // Pick primary warehouse (rotate)
+   333→        const w1 = warehouses[idx % warehouses.length];
+   334→        // For half of products add a second warehouse
+   335→        const useTwo = idx % 2 === 0 && warehouses.length > 1;
+   336→        const w2 = useTwo ? warehouses[(idx + 1) % warehouses.length] : null;
+   337→
+   338→        if (useTwo && w2) {
+   339→          const q1 = Math.floor(total * 0.6);
+   340→          const q2 = Math.max(0, total - q1);
+   341→          stmt.run(getId("stk"), tid, p.id, w1.id, q1, 0, `B-${1000 + idx}`, p.category === "Groceries" || p.category === "Medical" ? iso(180) : null);
+   342→          stmt.run(getId("stk"), tid, p.id, w2.id, q2, 0, `B-${2000 + idx}`, p.category === "Groceries" || p.category === "Medical" ? iso(240) : null);
+   343→          count += 2;
+   344→        } else {
+   345→          stmt.run(getId("stk"), tid, p.id, w1.id, total, 0, `B-${1000 + idx}`, p.category === "Groceries" || p.category === "Medical" ? iso(180) : null);
+   346→          count += 1;
+   347→        }
+   348→      });
+   349→      console.log(`[inventory-service] Seeded ${count} stock records`);
+   350→    }
+   351→  }
+   352→
+   353→  // ── Movements (15) ────────────────────────────────────────
+   354→  const mvCount = (db.prepare("SELECT COUNT(*) as c FROM stock_movements WHERE tenantId = ?").get(tid) as any).c;
+   355→  if (mvCount === 0) {
+   356→    const products = db.prepare("SELECT id, sku, name FROM products WHERE tenantId = ?").all(tid) as any[];
+   357→    const warehouses = db.prepare("SELECT id, code FROM warehouses WHERE tenantId = ?").all(tid) as any[];
+   358→    if (products.length && warehouses.length) {
+   359→      const movements: Array<{ type: string; qty: number; ref: string; notes: string; who: string; off: number }> = [
+   360→        { type: "in", qty: 100, ref: "PO-2024-1001", notes: "Initial stock receipt", who: "Khalid Al-Mansoori", off: -30 },
+   361→        { type: "in", qty: 50, ref: "PO-2024-1002", notes: "Restock from supplier", who: "Priya Patel", off: -25 },
+   362→        { type: "out", qty: 12, ref: "SO-2024-5512", notes: "Customer order fulfilment", who: "Tom Reese", off: -22 },
+   363→        { type: "out", qty: 8, ref: "SO-2024-5531", notes: "Retail store restock", who: "Sara Khan", off: -20 },
+   364→        { type: "transfer", qty: 30, ref: "TR-2024-0091", notes: "Move to North Warehouse", who: "Diego Cruz", off: -18 },
+   365→        { type: "adjustment", qty: -3, ref: "ADJ-2024-0014", notes: "Damaged units write-off", who: "Khalid Al-Mansoori", off: -15 },
+   366→        { type: "in", qty: 75, ref: "PO-2024-1015", notes: "New product intake", who: "Priya Patel", off: -12 },
+   367→        { type: "out", qty: 24, ref: "SO-2024-5578", notes: "Bulk order shipment", who: "Tom Reese", off: -10 },
+   368→        { type: "return", qty: 5, ref: "RT-2024-0034", notes: "Customer return accepted", who: "Sara Khan", off: -8 },
+   369→        { type: "transfer", qty: 18, ref: "TR-2024-0102", notes: "Move to cold storage", who: "Diego Cruz", off: -6 },
+   370→        { type: "out", qty: 15, ref: "SO-2024-5601", notes: "Express delivery", who: "Tom Reese", off: -5 },
+   371→        { type: "adjustment", qty: 2, ref: "ADJ-2024-0021", notes: "Cycle count correction", who: "Khalid Al-Mansoori", off: -3 },
+   372→        { type: "in", qty: 60, ref: "PO-2024-1028", notes: "Quarterly bulk purchase", who: "Priya Patel", off: -2 },
+   373→        { type: "out", qty: 9, ref: "SO-2024-5633", notes: "Online order", who: "Sara Khan", off: -1 },
+   374→        { type: "transfer", qty: 22, ref: "TR-2024-0118", notes: "Rebalance to retail backroom", who: "Diego Cruz", off: 0 },
+   375→      ];
+   376→
+   377→      const stmt = db.prepare(
+   378→        "INSERT INTO stock_movements (id, tenantId, productId, warehouseId, type, quantity, reference, notes, performedBy, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+   379→      );
+   380→      const actStmt = db.prepare(
+   381→        "INSERT INTO inventory_activities (id, tenantId, productId, action, description, performedBy, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)"
+   382→      );
+   383→
+   384→      movements.forEach((m, i) => {
+   385→        const p = products[i % products.length];
+   386→        const w = warehouses[i % warehouses.length];
+   387→        const createdAt = new Date(Date.now() + m.off * 86400000).toISOString();
+   388→        stmt.run(getId("mv"), tid, p.id, w.id, m.type, m.qty, m.ref, m.notes, m.who, createdAt);
+   389→        actStmt.run(
+   390→          getId("act"), tid, p.id,
+   391→          m.type === "in" ? "StockIn" : m.type === "out" ? "StockOut" : m.type === "transfer" ? "Transfer" : m.type === "return" ? "Return" : "Adjustment",
+   392→          `${m.type.toUpperCase()} ${m.qty} of ${p.name} (${p.sku}) — ${m.ref}`,
+   393→          m.who, createdAt
+   394→        );
+   395→      });
+   396→      console.log(`[inventory-service] Seeded ${movements.length} movements`);
+   397→    }
+   398→  }
+   399→
+   400→  // ── Activities fallback (in case no movements seeded) ─────
+   401→  const actCount = (db.prepare("SELECT COUNT(*) as c FROM inventory_activities WHERE tenantId = ?").get(tid) as any).c;
+   402→  if (actCount === 0) {
+   403→    const products = db.prepare("SELECT id, name, sku FROM products WHERE tenantId = ? LIMIT 5").all(tid) as any[];
+   404→    const actStmt = db.prepare("INSERT INTO inventory_activities (id, tenantId, productId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)");
+   405→    products.forEach((p, i) => {
+   406→      actStmt.run(getId("act"), tid, p.id, "Created", `Product ${p.name} (${p.sku}) added to catalog`, ["Khalid Al-Mansoori", "Priya Patel", "Tom Reese", "Sara Khan", "Diego Cruz"][i]);
+   407→    });
+   408→  }
+   409→}
+   410→
+   411→seedIfEmpty();
+   412→
+   413→// ═══════════════════════════════════════════════════════════════
+   414→// API Routes
+   415→// ═══════════════════════════════════════════════════════════════
+   416→
+   417→const server = createServer(async (req, res) => {
+   418→  const url = new URL(req.url || "", `http://localhost:${PORT}`);
+   419→  const path = url.pathname;
+   420→  const method = req.method || "GET";
+   421→  const tid = getTenantId(req);
+   422→
+   423→  // CORS preflight
+   424→  if (method === "OPTIONS") {
+   425→    res.writeHead(204, corsHeaders());
+   426→    res.end();
+   427→    return;
+   428→  }
+   429→
+   430→  // Health check
+   431→  if (path === "/health") {
+   432→    const body = json({ status: "ok", service: "inventory", port: PORT, uptime: process.uptime() });
+   433→    res.writeHead(body.status, body.headers);
+   434→    res.end(body.body);
+   435→    return;
+   436→  }
+   437→
+   438→  try {
+   439→    // ── Products list ───────────────────────────────────────
+   440→    if (path === "/api/products" && method === "GET") {
+   441→      const category = url.searchParams.get("category");
+   442→      const status = url.searchParams.get("status");
+   443→      const search = url.searchParams.get("search");
+   444→
+   445→      let query = "SELECT * FROM products WHERE tenantId = ?";
+   446→      const params: any[] = [tid];
+   447→      if (category && category !== "all") { query += " AND category = ?"; params.push(category); }
+   448→      if (status && status !== "all") { query += " AND status = ?"; params.push(status); }
+   449→      if (search) {
+   450→        query += " AND (sku LIKE ? OR name LIKE ? OR barcode LIKE ? OR description LIKE ?)";
+   451→        const p = `%${search}%`;
+   452→        params.push(p, p, p, p);
+   453→      }
+   454→      query += " ORDER BY createdAt DESC";
+   455→
+   456→      const items = db.prepare(query).all(...params);
+   457→      const body = json({ items });
+   458→      res.writeHead(body.status, body.headers);
+   459→      res.end(body.body);
+   460→      return;
+   461→    }
+   462→
+   463→    if (path === "/api/products" && method === "POST") {
+   464→      const body = await parseBody(req);
+   465→      const id = getId("prd");
+   466→      const sku = body.sku || `SKU-${Date.now().toString().slice(-8)}`;
+   467→      db.prepare(
+   468→        `INSERT INTO products
+   469→        (id, tenantId, sku, name, description, category, barcode, unit, costPrice, sellPrice, quantity, reorderLevel, reorderQty, status, imageUrl)
+   470→        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+   471→      ).run(
+   472→        id, tid, sku, body.name, body.description || null, body.category || null,
+   473→        body.barcode || null, body.unit || "pcs",
+   474→        Number(body.costPrice) || 0, Number(body.sellPrice) || 0,
+   475→        Number(body.quantity) || 0, Number(body.reorderLevel) || 0, Number(body.reorderQty) || 0,
+   476→        body.status || "active", body.imageUrl || null
+   477→      );
+   478→
+   479→      db.prepare("INSERT INTO inventory_activities (id, tenantId, productId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   480→        .run(getId("act"), tid, id, "Created", `Product ${body.name} (${sku}) created`, body.performedBy || "system");
+   481→
+   482→      const item = db.prepare("SELECT * FROM products WHERE id = ?").get(id);
+   483→      const r = json({ item }, 201);
+   484→      res.writeHead(r.status, r.headers);
+   485→      res.end(r.body);
+   486→      return;
+   487→    }
+   488→
+   489→    // ── Single product ──────────────────────────────────────
+   490→    const prodMatch = path.match(/^\/api\/products\/([^\/]+)$/);
+   491→    if (prodMatch) {
+   492→      const id = prodMatch[1];
+   493→
+   494→      if (method === "PUT") {
+   495→        const body = await parseBody(req);
+   496→        const fields = [
+   497→          "sku", "name", "description", "category", "barcode", "unit",
+   498→          "costPrice", "sellPrice", "reorderLevel", "reorderQty", "status", "imageUrl",
+   499→        ];
+   500→        const updates: string[] = [];
+   501→        const values: any[] = [];
+   502→        fields.forEach((f) => {
+   503→          if (body[f] !== undefined) {
+   504→            updates.push(`${f} = ?`);
+   505→            values.push(body[f]);
+   506→          }
+   507→        });
+   508→        if (updates.length === 0) {
+   509→          const r = json({ error: "No fields to update" }, 400);
+   510→          res.writeHead(r.status, r.headers); res.end(r.body); return;
+   511→        }
+   512→        updates.push("updatedAt = datetime('now')");
+   513→        values.push(id, tid);
+   514→        db.prepare(`UPDATE products SET ${updates.join(", ")} WHERE id = ? AND tenantId = ?`).run(...values);
+   515→
+   516→        db.prepare("INSERT INTO inventory_activities (id, tenantId, productId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   517→          .run(getId("act"), tid, id, "Updated", `Product ${body.sku || id} updated`, body.performedBy || "system");
+   518→
+   519→        const item = db.prepare("SELECT * FROM products WHERE id = ?").get(id);
+   520→        const r = json({ item });
+   521→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   522→      }
+   523→
+   524→      if (method === "DELETE") {
+   525→        const item: any = db.prepare("SELECT sku, name FROM products WHERE id = ? AND tenantId = ?").get(id, tid);
+   526→        db.prepare("DELETE FROM inventory_stocks WHERE productId = ? AND tenantId = ?").run(id, tid);
+   527→        db.prepare("DELETE FROM products WHERE id = ? AND tenantId = ?").run(id, tid);
+   528→        if (item) {
+   529→          db.prepare("INSERT INTO inventory_activities (id, tenantId, productId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   530→            .run(getId("act"), tid, id, "Deleted", `Product ${item.name} (${item.sku}) deleted`, "system");
+   531→        }
+   532→        const r = json({ ok: true });
+   533→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   534→      }
+   535→    }
+   536→
+   537→    // ── Warehouses ──────────────────────────────────────────
+   538→    if (path === "/api/warehouses" && method === "GET") {
+   539→      const items = db.prepare(`
+   540→        SELECT w.*,
+   541→          (SELECT COUNT(DISTINCT s.productId) FROM inventory_stocks s WHERE s.tenantId = w.tenantId AND s.warehouseId = w.id) as productCount,
+   542→          (SELECT COALESCE(SUM(s.quantity), 0) FROM inventory_stocks s WHERE s.tenantId = w.tenantId AND s.warehouseId = w.id) as totalStock
+   543→        FROM warehouses w
+   544→        WHERE w.tenantId = ?
+   545→        ORDER BY w.createdAt DESC
+   546→      `).all(tid);
+   547→      const r = json({ items });
+   548→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   549→    }
+   550→
+   551→    if (path === "/api/warehouses" && method === "POST") {
+   552→      const body = await parseBody(req);
+   553→      const id = getId("wh");
+   554→      const code = body.code || `WH-${Date.now().toString().slice(-4)}`;
+   555→      db.prepare(
+   556→        "INSERT INTO warehouses (id, tenantId, name, code, address, city, country, capacity, manager, phone, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+   557→      ).run(
+   558→        id, tid, body.name, code, body.address || null, body.city || null, body.country || null,
+   559→        Number(body.capacity) || 0, body.manager || null, body.phone || null, body.status || "active"
+   560→      );
+   561→      const item = db.prepare("SELECT * FROM warehouses WHERE id = ?").get(id);
+   562→      const r = json({ item }, 201);
+   563→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   564→    }
+   565→
+   566→    const whMatch = path.match(/^\/api\/warehouses\/([^\/]+)$/);
+   567→    if (whMatch) {
+   568→      const id = whMatch[1];
+   569→      if (method === "PUT") {
+   570→        const body = await parseBody(req);
+   571→        const fields = ["name", "code", "address", "city", "country", "capacity", "manager", "phone", "status"];
+   572→        const updates: string[] = [];
+   573→        const values: any[] = [];
+   574→        fields.forEach((f) => {
+   575→          if (body[f] !== undefined) { updates.push(`${f} = ?`); values.push(body[f]); }
+   576→        });
+   577→        if (updates.length === 0) {
+   578→          const r = json({ error: "No fields to update" }, 400);
+   579→          res.writeHead(r.status, r.headers); res.end(r.body); return;
+   580→        }
+   581→        values.push(id, tid);
+   582→        db.prepare(`UPDATE warehouses SET ${updates.join(", ")} WHERE id = ? AND tenantId = ?`).run(...values);
+   583→        const item = db.prepare("SELECT * FROM warehouses WHERE id = ?").get(id);
+   584→        const r = json({ item });
+   585→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   586→      }
+   587→      if (method === "DELETE") {
+   588→        db.prepare("DELETE FROM inventory_stocks WHERE warehouseId = ? AND tenantId = ?").run(id, tid);
+   589→        db.prepare("DELETE FROM warehouses WHERE id = ? AND tenantId = ?").run(id, tid);
+   590→        const r = json({ ok: true });
+   591→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   592→      }
+   593→    }
+   594→
+   595→    // ── Categories ──────────────────────────────────────────
+   596→    if (path === "/api/categories" && method === "GET") {
+   597→      const items = db.prepare(`
+   598→        SELECT c.*,
+   599→          (SELECT COUNT(*) FROM products p WHERE p.tenantId = c.tenantId AND p.category = c.name) as productCount
+   600→        FROM categories c
+   601→        WHERE c.tenantId = ?
+   602→        ORDER BY c.name
+   603→      `).all(tid);
+   604→      const r = json({ items });
+   605→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   606→    }
+   607→
+   608→    if (path === "/api/categories" && method === "POST") {
+   609→      const body = await parseBody(req);
+   610→      const id = getId("cat");
+   611→      db.prepare("INSERT INTO categories (id, tenantId, name, description, color, parentId) VALUES (?, ?, ?, ?, ?, ?)")
+   612→        .run(id, tid, body.name, body.description || null, body.color || "#D83B01", body.parentId || null);
+   613→      const item = db.prepare("SELECT * FROM categories WHERE id = ?").get(id);
+   614→      const r = json({ item }, 201);
+   615→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   616→    }
+   617→
+   618→    const catMatch = path.match(/^\/api\/categories\/([^\/]+)$/);
+   619→    if (catMatch) {
+   620→      const id = catMatch[1];
+   621→      if (method === "PUT") {
+   622→        const body = await parseBody(req);
+   623→        const updates: string[] = [];
+   624→        const values: any[] = [];
+   625→        ["name", "description", "color", "parentId"].forEach((f) => {
+   626→          if (body[f] !== undefined) { updates.push(`${f} = ?`); values.push(body[f]); }
+   627→        });
+   628→        if (updates.length === 0) {
+   629→          const r = json({ error: "No fields to update" }, 400);
+   630→          res.writeHead(r.status, r.headers); res.end(r.body); return;
+   631→        }
+   632→        values.push(id, tid);
+   633→        db.prepare(`UPDATE categories SET ${updates.join(", ")} WHERE id = ? AND tenantId = ?`).run(...values);
+   634→        const item = db.prepare("SELECT * FROM categories WHERE id = ?").get(id);
+   635→        const r = json({ item });
+   636→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   637→      }
+   638→      if (method === "DELETE") {
+   639→        db.prepare("DELETE FROM categories WHERE id = ? AND tenantId = ?").run(id, tid);
+   640→        const r = json({ ok: true });
+   641→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   642→      }
+   643→    }
+   644→
+   645→    // ── Movements ───────────────────────────────────────────
+   646→    if (path === "/api/movements" && method === "GET") {
+   647→      const type = url.searchParams.get("type");
+   648→      const productId = url.searchParams.get("productId");
+   649→      const warehouseId = url.searchParams.get("warehouseId");
+   650→
+   651→      let query = `
+   652→        SELECT m.*, p.sku as productSku, p.name as productName,
+   653→               w.code as warehouseCode, w.name as warehouseName
+   654→        FROM stock_movements m
+   655→        LEFT JOIN products p ON m.productId = p.id
+   656→        LEFT JOIN warehouses w ON m.warehouseId = w.id
+   657→        WHERE m.tenantId = ?
+   658→      `;
+   659→      const params: any[] = [tid];
+   660→      if (type && type !== "all") { query += " AND m.type = ?"; params.push(type); }
+   661→      if (productId) { query += " AND m.productId = ?"; params.push(productId); }
+   662→      if (warehouseId) { query += " AND m.warehouseId = ?"; params.push(warehouseId); }
+   663→      query += " ORDER BY m.createdAt DESC LIMIT 500";
+   664→
+   665→      const items = db.prepare(query).all(...params);
+   666→      const r = json({ items });
+   667→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   668→    }
+   669→
+   670→    if (path === "/api/movements" && method === "POST") {
+   671→      const body = await parseBody(req);
+   672→      const productId = body.productId;
+   673→      const warehouseId = body.warehouseId;
+   674→      const type = (body.type || "in").toLowerCase();
+   675→      const quantity = Number(body.quantity) || 0;
+   676→      const reference = body.reference || null;
+   677→      const notes = body.notes || null;
+   678→      const performedBy = body.performedBy || "system";
+   679→      const toWarehouseId = body.toWarehouseId || null; // for transfer
+   680→
+   681→      // Validate product & warehouse
+   682→      const product: any = db.prepare("SELECT id, name, sku FROM products WHERE id = ? AND tenantId = ?").get(productId, tid);
+   683→      if (!product) {
+   684→        const r = json({ error: "Product not found" }, 404);
+   685→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   686→      }
+   687→      const warehouse: any = db.prepare("SELECT id FROM warehouses WHERE id = ? AND tenantId = ?").get(warehouseId, tid);
+   688→      if (!warehouse) {
+   689→        const r = json({ error: "Warehouse not found" }, 404);
+   690→        res.writeHead(r.status, r.headers); res.end(r.body); return;
+   691→      }
+   692→
+   693→      const mvId = getId("mv");
+   694→      db.prepare(
+   695→        "INSERT INTO stock_movements (id, tenantId, productId, warehouseId, type, quantity, reference, notes, performedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+   696→      ).run(mvId, tid, productId, warehouseId, type, quantity, reference, notes, performedBy);
+   697→
+   698→      // Apply stock changes (this is the crucial bit)
+   699→      if (type === "transfer" && toWarehouseId) {
+   700→        const destWh: any = db.prepare("SELECT id FROM warehouses WHERE id = ? AND tenantId = ?").get(toWarehouseId, tid);
+   701→        if (destWh) {
+   702→          // Out of source, in to destination
+   703→          applyStockChange(tid, productId, warehouseId, "out", quantity);
+   704→          applyStockChange(tid, productId, toWarehouseId, "in", quantity);
+   705→          // Second movement record for destination (kept invisible in main list — linked by reference)
+   706→          db.prepare(
+   707→            "INSERT INTO stock_movements (id, tenantId, productId, warehouseId, type, quantity, reference, notes, performedBy) VALUES (?, ?, ?, ?, 'in', ?, ?, ?, ?)"
+   708→          ).run(getId("mv"), tid, productId, toWarehouseId, quantity, reference, `Transfer-in from ${warehouseId}`, performedBy);
+   709→        } else {
+   710→          applyStockChange(tid, productId, warehouseId, type, quantity);
+   711→        }
+   712→      } else {
+   713→        applyStockChange(tid, productId, warehouseId, type, quantity);
+   714→      }
+   715→
+   716→      // Activity log
+   717→      db.prepare("INSERT INTO inventory_activities (id, tenantId, productId, action, description, performedBy) VALUES (?, ?, ?, ?, ?, ?)")
+   718→        .run(
+   719→          getId("act"), tid, productId,
+   720→          type === "in" ? "StockIn" : type === "out" ? "StockOut" : type === "transfer" ? "Transfer" : type === "return" ? "Return" : "Adjustment",
+   721→          `${type.toUpperCase()} ${quantity} of ${product.name} (${product.sku}) — ${reference || "no ref"}`,
+   722→          performedBy
+   723→        );
+   724→
+   725→      const item = db.prepare(`
+   726→        SELECT m.*, p.sku as productSku, p.name as productName,
+   727→               w.code as warehouseCode, w.name as warehouseName
+   728→        FROM stock_movements m
+   729→        LEFT JOIN products p ON m.productId = p.id
+   730→        LEFT JOIN warehouses w ON m.warehouseId = w.id
+   731→        WHERE m.id = ?
+   732→      `).get(mvId);
+   733→      const r = json({ item }, 201);
+   734→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   735→    }
+   736→
+   737→    // ── Stocks (current levels, joined) ─────────────────────
+   738→    if (path === "/api/stocks" && method === "GET") {
+   739→      const productId = url.searchParams.get("productId");
+   740→      const warehouseId = url.searchParams.get("warehouseId");
+   741→
+   742→      let query = `
+   743→        SELECT s.*, p.sku as productSku, p.name as productName, p.category as productCategory,
+   744→               p.costPrice, p.sellPrice, p.reorderLevel, p.unit,
+   745→               w.code as warehouseCode, w.name as warehouseName
+   746→        FROM inventory_stocks s
+   747→        LEFT JOIN products p ON s.productId = p.id
+   748→        LEFT JOIN warehouses w ON s.warehouseId = w.id
+   749→        WHERE s.tenantId = ?
+   750→      `;
+   751→      const params: any[] = [tid];
+   752→      if (productId) { query += " AND s.productId = ?"; params.push(productId); }
+   753→      if (warehouseId) { query += " AND s.warehouseId = ?"; params.push(warehouseId); }
+   754→      query += " ORDER BY p.name, w.name";
+   755→
+   756→      const items = db.prepare(query).all(...params);
+   757→      const r = json({ items });
+   758→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   759→    }
+   760→
+   761→    // ── Dashboard (aggregated stats) ────────────────────────
+   762→    if (path === "/api/dashboard" && method === "GET") {
+   763→      const totalProducts = (db.prepare("SELECT COUNT(*) as c FROM products WHERE tenantId = ?").get(tid) as any).c;
+   764→      const activeProducts = (db.prepare("SELECT COUNT(*) as c FROM products WHERE tenantId = ? AND status = 'active'").get(tid) as any).c;
+   765→      const totalWarehouses = (db.prepare("SELECT COUNT(*) as c FROM warehouses WHERE tenantId = ?").get(tid) as any).c;
+   766→      const totalCategories = (db.prepare("SELECT COUNT(*) as c FROM categories WHERE tenantId = ?").get(tid) as any).c;
+   767→
+   768→      const valueRow = db.prepare(`
+   769→        SELECT
+   770→          COALESCE(SUM(quantity * costPrice), 0) as stockValueCost,
+   771→          COALESCE(SUM(quantity * sellPrice), 0) as stockValueSell
+   772→        FROM products WHERE tenantId = ?
+   773→      `).get(tid) as any;
+   774→
+   775→      const lowStockItems = db.prepare(`
+   776→        SELECT id, sku, name, quantity, reorderLevel, reorderQty, unit
+   777→        FROM products WHERE tenantId = ? AND quantity > 0 AND quantity <= reorderLevel
+   778→        ORDER BY quantity ASC
+   779→      `).all(tid);
+   780→
+   781→      const outOfStockItems = db.prepare(`
+   782→        SELECT id, sku, name, unit
+   783→        FROM products WHERE tenantId = ? AND quantity = 0 AND status = 'active'
+   784→        ORDER BY name
+   785→      `).all(tid);
+   786→
+   787→      const reorderAlerts = db.prepare(`
+   788→        SELECT id, sku, name, quantity, reorderLevel, reorderQty, unit
+   789→        FROM products WHERE tenantId = ? AND quantity <= reorderLevel AND status = 'active'
+   790→        ORDER BY (reorderLevel - quantity) DESC
+   791→      `).all(tid);
+   792→
+   793→      const byCategory = db.prepare(`
+   794→        SELECT COALESCE(category, 'Uncategorized') as name,
+   795→          COUNT(*) as productCount,
+   796→          COALESCE(SUM(quantity), 0) as stockQty,
+   797→          COALESCE(SUM(quantity * costPrice), 0) as stockValue
+   798→        FROM products WHERE tenantId = ?
+   799→        GROUP BY category ORDER BY stockValue DESC
+   800→      `).all(tid);
+   801→
+   802→      const byWarehouse = db.prepare(`
+   803→        SELECT w.id, w.name, w.code, w.capacity,
+   804→          COALESCE(SUM(s.quantity), 0) as stockQty,
+   805→          COUNT(DISTINCT s.productId) as productCount
+   806→        FROM warehouses w
+   807→        LEFT JOIN inventory_stocks s ON s.warehouseId = w.id AND s.tenantId = w.tenantId
+   808→        WHERE w.tenantId = ?
+   809→        GROUP BY w.id ORDER BY stockQty DESC
+   810→      `).all(tid);
+   811→
+   812→      const recentMovements = db.prepare(`
+   813→        SELECT m.*, p.sku as productSku, p.name as productName,
+   814→               w.code as warehouseCode, w.name as warehouseName
+   815→        FROM stock_movements m
+   816→        LEFT JOIN products p ON m.productId = p.id
+   817→        LEFT JOIN warehouses w ON m.warehouseId = w.id
+   818→        WHERE m.tenantId = ?
+   819→        ORDER BY m.createdAt DESC LIMIT 10
+   820→      `).all(tid);
+   821→
+   822→      const movementTypeCounts = db.prepare(`
+   823→        SELECT type, COUNT(*) as count, COALESCE(SUM(ABS(quantity)), 0) as totalQty
+   824→        FROM stock_movements WHERE tenantId = ?
+   825→        GROUP BY type
+   826→      `).all(tid);
+   827→
+   828→      const r = json({
+   829→        totalProducts,
+   830→        activeProducts,
+   831→        totalWarehouses,
+   832→        totalCategories,
+   833→        stockValueCost: valueRow?.stockValueCost || 0,
+   834→        stockValueSell: valueRow?.stockValueSell || 0,
+   835→        lowStockCount: lowStockItems.length,
+   836→        outOfStockCount: outOfStockItems.length,
+   837→        reorderAlertCount: reorderAlerts.length,
+   838→        lowStockItems,
+   839→        outOfStockItems,
+   840→        reorderAlerts,
+   841→        byCategory,
+   842→        byWarehouse,
+   843→        recentMovements,
+   844→        movementTypeCounts,
+   845→      });
+   846→      res.writeHead(r.status, r.headers); res.end(r.body); return;
+   847→    }
+   848→
+   849→    // 404
+   850→    const r = json({ error: "Not found", path }, 404);
+   851→    res.writeHead(r.status, r.headers);
+   852→    res.end(r.body);
+   853→  } catch (err: any) {
+   854→    console.error("[inventory-service] Error:", err);
+   855→    const r = json({ error: err.message }, 500);
+   856→    res.writeHead(r.status, r.headers);
+   857→    res.end(r.body);
+   858→  }
+   859→});
+   860→
+   861→server.listen(PORT, () => {
+   862→  console.log(`[inventory-service] OryxOS Inventory microservice running on port ${PORT}`);
+   863→  console.log(`[inventory-service] Database: ${DB_PATH}`);
+   864→});
+   865→
+   866→process.on("SIGTERM", () => { server.close(); db.close(); process.exit(0); });
+   867→process.on("SIGINT", () => { server.close(); db.close(); process.exit(0); });
+   868→

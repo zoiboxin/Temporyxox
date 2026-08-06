@@ -1,0 +1,685 @@
+   800→                onChange={(e) => setPhone(e.target.value)}
+   801→                placeholder="+1 (555) 555-0100"
+   802→                className="mt-1 rounded-[4px]"
+   803→              />
+   804→            </div>
+   805→          </div>
+   806→
+   807→          <div>
+   808→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   809→              Company
+   810→            </Label>
+   811→            <Select value={companyId} onValueChange={setCompanyId}>
+   812→              <SelectTrigger className="mt-1 rounded-[4px]">
+   813→                <SelectValue placeholder="Select a company" />
+   814→              </SelectTrigger>
+   815→              <SelectContent className="rounded-[4px]">
+   816→                {companies.map((c) => (
+   817→                  <SelectItem key={c.id} value={c.id}>
+   818→                    <span className="flex items-center gap-2">
+   819→                      <Building2 className="h-3.5 w-3.5 text-[#605E5C]" />
+   820→                      {c.name}
+   821→                    </span>
+   822→                  </SelectItem>
+   823→                ))}
+   824→              </SelectContent>
+   825→            </Select>
+   826→          </div>
+   827→
+   828→          <div>
+   829→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   830→              Tags
+   831→            </Label>
+   832→            <div className="flex gap-2 mt-1">
+   833→              <Input
+   834→                value={tagInput}
+   835→                onChange={(e) => setTagInput(e.target.value)}
+   836→                onKeyDown={(e) => {
+   837→                  if (e.key === "Enter") {
+   838→                    e.preventDefault();
+   839→                    addTag(tagInput);
+   840→                  }
+   841→                }}
+   842→                placeholder="Type a tag and press Enter"
+   843→                className="rounded-[4px]"
+   844→              />
+   845→              <Button
+   846→                variant="secondary"
+   847→                onClick={() => addTag(tagInput)}
+   848→                className="rounded-[4px] shrink-0"
+   849→              >
+   850→                Add
+   851→              </Button>
+   852→            </div>
+   853→            {tags.length > 0 && (
+   854→              <div className="flex flex-wrap gap-1.5 mt-2">
+   855→                {tags.map((tag) => (
+   856→                  <Badge
+   857→                    key={tag}
+   858→                    variant="secondary"
+   859→                    className="rounded-[4px] text-[11px] uppercase font-semibold bg-[#F3F2F1] text-[#605E5C] px-2 py-0.5 gap-1"
+   860→                  >
+   861→                    {tag}
+   862→                    <button onClick={() => removeTag(tag)} className="hover:text-[#A4262C]">
+   863→                      <X className="h-3 w-3" />
+   864→                    </button>
+   865→                  </Badge>
+   866→                ))}
+   867→              </div>
+   868→            )}
+   869→            <div className="flex flex-wrap gap-1 mt-2">
+   870→              {AVAILABLE_TAGS.filter((t) => !tags.includes(t.toLowerCase())).slice(0, 8).map((tag) => (
+   871→                <button
+   872→                  key={tag}
+   873→                  onClick={() => addTag(tag)}
+   874→                  className="text-[10px] uppercase font-semibold text-[#605E5C] hover:text-[#0078D4] hover:underline"
+   875→                >
+   876→                  + {tag}
+   877→                </button>
+   878→              ))}
+   879→            </div>
+   880→          </div>
+   881→        </div>
+   882→
+   883→        <DialogFooter className="px-5 py-3 border-t border-[#EDEBE9] bg-[#FAF9F8]">
+   884→          <Button variant="ghost" onClick={() => onOpenChange(false)} className="rounded-[4px]">
+   885→            Cancel
+   886→          </Button>
+   887→          <Button
+   888→            onClick={handleSave}
+   889→            className="rounded-[4px] bg-[#0078D4] hover:bg-[#106ebe] text-white"
+   890→          >
+   891→            {person ? "Save Changes" : "Add Person"}
+   892→          </Button>
+   893→        </DialogFooter>
+   894→      </DialogContent>
+   895→    </Dialog>
+   896→  );
+   897→}
+   898→
+   899→/* ─────────────────────────────────────────────────────────────
+   900→   Company Dialog (Add / Edit)
+   901→   ───────────────────────────────────────────────────────────── */
+   902→
+   903→interface CompanyDialogProps {
+   904→  open: boolean;
+   905→  onOpenChange: (v: boolean) => void;
+   906→  company: Company | null;
+   907→  onSave: (data: Omit<Company, "id" | "createdAt" | "contactCount"> & { id?: string }) => void;
+   908→}
+   909→
+   910→function CompanyDialog({ open, onOpenChange, company, onSave }: CompanyDialogProps) {
+   911→  const [name, setName] = useState("");
+   912→  const [industry, setIndustry] = useState("");
+   913→  const [email, setEmail] = useState("");
+   914→  const [phone, setPhone] = useState("");
+   915→  const [website, setWebsite] = useState("");
+   916→  const [address, setAddress] = useState("");
+   917→  const [logoUrl, setLogoUrl] = useState("");
+   918→  const [tags, setTags] = useState<string[]>([]);
+   919→  const [tagInput, setTagInput] = useState("");
+   920→
+   921→  useEffect(() => {
+   922→    if (open) {
+   923→      setName(company?.name || "");
+   924→      setIndustry(company?.industry || INDUSTRIES[0]);
+   925→      setEmail(company?.email || "");
+   926→      setPhone(company?.phone || "");
+   927→      setWebsite(company?.website || "");
+   928→      setAddress(company?.address || "");
+   929→      setLogoUrl(company?.logoUrl || "");
+   930→      setTags(company?.tags || []);
+   931→      setTagInput("");
+   932→    }
+   933→  }, [open, company]);
+   934→
+   935→  const addTag = (t: string) => {
+   936→    const v = t.trim().toLowerCase();
+   937→    if (v && !tags.includes(v)) setTags((prev) => [...prev, v]);
+   938→    setTagInput("");
+   939→  };
+   940→  const removeTag = (t: string) => setTags((prev) => prev.filter((x) => x !== t));
+   941→
+   942→  const handleSave = () => {
+   943→    if (!name.trim()) {
+   944→      toast.error("Company name is required");
+   945→      return;
+   946→    }
+   947→    onSave({
+   948→      id: company?.id,
+   949→      name: name.trim(),
+   950→      industry,
+   951→      email: email.trim(),
+   952→      phone: phone.trim(),
+   953→      website: website.trim(),
+   954→      address: address.trim(),
+   955→      logoUrl: logoUrl.trim(),
+   956→      tags,
+   957→    });
+   958→    onOpenChange(false);
+   959→  };
+   960→
+   961→  return (
+   962→    <Dialog open={open} onOpenChange={onOpenChange}>
+   963→      <DialogContent className="max-w-2xl rounded-[4px] p-0 gap-0">
+   964→        <DialogHeader className="px-5 py-4 border-b border-[#EDEBE9]">
+   965→          <DialogTitle className="text-base font-semibold text-[#323130] flex items-center gap-2">
+   966→            <Building2 className="h-4 w-4 text-[#5C2D91]" />
+   967→            {company ? "Edit Company" : "New Company"}
+   968→          </DialogTitle>
+   969→        </DialogHeader>
+   970→
+   971→        <div className="px-5 py-4 space-y-4 max-h-[70vh] overflow-y-auto">
+   972→          <div className="grid grid-cols-2 gap-3">
+   973→            <div>
+   974→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   975→                Company Name <span className="text-[#A4262C]">*</span>
+   976→              </Label>
+   977→              <Input
+   978→                value={name}
+   979→                onChange={(e) => setName(e.target.value)}
+   980→                placeholder="e.g. Acme Corporation"
+   981→                className="mt-1 rounded-[4px]"
+   982→                autoFocus
+   983→              />
+   984→            </div>
+   985→            <div>
+   986→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+   987→                Industry
+   988→              </Label>
+   989→              <Select value={industry} onValueChange={setIndustry}>
+   990→                <SelectTrigger className="mt-1 rounded-[4px]">
+   991→                  <SelectValue placeholder="Select industry" />
+   992→                </SelectTrigger>
+   993→                <SelectContent className="rounded-[4px]">
+   994→                  {INDUSTRIES.map((i) => (
+   995→                    <SelectItem key={i} value={i}>{i}</SelectItem>
+   996→                  ))}
+   997→                </SelectContent>
+   998→              </Select>
+   999→            </div>
+  1000→          </div>
+  1001→
+  1002→          <div className="grid grid-cols-2 gap-3">
+  1003→            <div>
+  1004→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+  1005→                Email
+  1006→              </Label>
+  1007→              <Input
+  1008→                value={email}
+  1009→                onChange={(e) => setEmail(e.target.value)}
+  1010→                placeholder="info@company.com"
+  1011→                type="email"
+  1012→                className="mt-1 rounded-[4px]"
+  1013→              />
+  1014→            </div>
+  1015→            <div>
+  1016→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+  1017→                Phone
+  1018→              </Label>
+  1019→              <Input
+  1020→                value={phone}
+  1021→                onChange={(e) => setPhone(e.target.value)}
+  1022→                placeholder="+1 (555) 555-0100"
+  1023→                className="mt-1 rounded-[4px]"
+  1024→              />
+  1025→            </div>
+  1026→          </div>
+  1027→
+  1028→          <div className="grid grid-cols-2 gap-3">
+  1029→            <div>
+  1030→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+  1031→                Website
+  1032→              </Label>
+  1033→              <Input
+  1034→                value={website}
+  1035→                onChange={(e) => setWebsite(e.target.value)}
+  1036→                placeholder="company.com"
+  1037→                className="mt-1 rounded-[4px]"
+  1038→              />
+  1039→            </div>
+  1040→            <div>
+  1041→              <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+  1042→                Logo URL
+  1043→              </Label>
+  1044→              <Input
+  1045→                value={logoUrl}
+  1046→                onChange={(e) => setLogoUrl(e.target.value)}
+  1047→                placeholder="https://..."
+  1048→                className="mt-1 rounded-[4px]"
+  1049→              />
+  1050→            </div>
+  1051→          </div>
+  1052→
+  1053→          <div>
+  1054→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+  1055→              Address
+  1056→            </Label>
+  1057→            <Textarea
+  1058→              value={address}
+  1059→              onChange={(e) => setAddress(e.target.value)}
+  1060→              placeholder="Street, City, State, ZIP"
+  1061→              rows={2}
+  1062→              className="mt-1 rounded-[4px] resize-none"
+  1063→            />
+  1064→          </div>
+  1065→
+  1066→          <div>
+  1067→            <Label className="text-[11px] uppercase tracking-tight font-bold text-[#605E5C]">
+  1068→              Tags
+  1069→            </Label>
+  1070→            <div className="flex gap-2 mt-1">
+  1071→              <Input
+  1072→                value={tagInput}
+  1073→                onChange={(e) => setTagInput(e.target.value)}
+  1074→                onKeyDown={(e) => {
+  1075→                  if (e.key === "Enter") {
+  1076→                    e.preventDefault();
+  1077→                    addTag(tagInput);
+  1078→                  }
+  1079→                }}
+  1080→                placeholder="Type a tag and press Enter"
+  1081→                className="rounded-[4px]"
+  1082→              />
+  1083→              <Button
+  1084→                variant="secondary"
+  1085→                onClick={() => addTag(tagInput)}
+  1086→                className="rounded-[4px] shrink-0"
+  1087→              >
+  1088→                Add
+  1089→              </Button>
+  1090→            </div>
+  1091→            {tags.length > 0 && (
+  1092→              <div className="flex flex-wrap gap-1.5 mt-2">
+  1093→                {tags.map((tag) => (
+  1094→                  <Badge
+  1095→                    key={tag}
+  1096→                    variant="secondary"
+  1097→                    className="rounded-[4px] text-[11px] uppercase font-semibold bg-[#F3F2F1] text-[#605E5C] px-2 py-0.5 gap-1"
+  1098→                  >
+  1099→                    {tag}
+  1100→                    <button onClick={() => removeTag(tag)} className="hover:text-[#A4262C]">
+  1101→                      <X className="h-3 w-3" />
+  1102→                    </button>
+  1103→                  </Badge>
+  1104→                ))}
+  1105→              </div>
+  1106→            )}
+  1107→            <div className="flex flex-wrap gap-1 mt-2">
+  1108→              {AVAILABLE_TAGS.filter((t) => !tags.includes(t.toLowerCase())).slice(0, 8).map((tag) => (
+  1109→                <button
+  1110→                  key={tag}
+  1111→                  onClick={() => addTag(tag)}
+  1112→                  className="text-[10px] uppercase font-semibold text-[#605E5C] hover:text-[#0078D4] hover:underline"
+  1113→                >
+  1114→                  + {tag}
+  1115→                </button>
+  1116→              ))}
+  1117→            </div>
+  1118→          </div>
+  1119→        </div>
+  1120→
+  1121→        <DialogFooter className="px-5 py-3 border-t border-[#EDEBE9] bg-[#FAF9F8]">
+  1122→          <Button variant="ghost" onClick={() => onOpenChange(false)} className="rounded-[4px]">
+  1123→            Cancel
+  1124→          </Button>
+  1125→          <Button
+  1126→            onClick={handleSave}
+  1127→            className="rounded-[4px] bg-[#0078D4] hover:bg-[#106ebe] text-white"
+  1128→          >
+  1129→            {company ? "Save Changes" : "Add Company"}
+  1130→          </Button>
+  1131→        </DialogFooter>
+  1132→      </DialogContent>
+  1133→    </Dialog>
+  1134→  );
+  1135→}
+  1136→
+  1137→/* ─────────────────────────────────────────────────────────────
+  1138→   Main Contacts Module
+  1139→   ───────────────────────────────────────────────────────────── */
+  1140→
+  1141→export function ContactsModule() {
+  1142→  const [companies, setCompanies] = useState<Company[]>(INITIAL_COMPANIES);
+  1143→  const [persons, setPersons] = useState<Person[]>(INITIAL_PERSONS);
+  1144→  const [view, setView] = useState<"persons" | "companies">("persons");
+  1145→  const [search, setSearch] = useState("");
+  1146→  const [tagFilter, setTagFilter] = useState<string>("all");
+  1147→  const [industryFilter, setIndustryFilter] = useState<string>("all");
+  1148→  const [companyFilter, setCompanyFilter] = useState<string>("all");
+  1149→
+  1150→  const [personDialogOpen, setPersonDialogOpen] = useState(false);
+  1151→  const [editingPerson, setEditingPerson] = useState<Person | null>(null);
+  1152→  const [companyDialogOpen, setCompanyDialogOpen] = useState(false);
+  1153→  const [editingCompany, setEditingCompany] = useState<Company | null>(null);
+  1154→  const [detailPerson, setDetailPerson] = useState<Person | null>(null);
+  1155→  const [detailOpen, setDetailOpen] = useState(false);
+  1156→
+  1157→  const tags = useMemo(() => allTags(companies, persons), [companies, persons]);
+  1158→
+  1159→  const filteredCompanies = useMemo(() => {
+  1160→    return companies.filter((c) => {
+  1161→      const matchesSearch =
+  1162→        !search ||
+  1163→        c.name.toLowerCase().includes(search.toLowerCase()) ||
+  1164→        c.email.toLowerCase().includes(search.toLowerCase()) ||
+  1165→        c.industry.toLowerCase().includes(search.toLowerCase());
+  1166→      const matchesTag = tagFilter === "all" || c.tags.includes(tagFilter);
+  1167→      const matchesIndustry = industryFilter === "all" || c.industry === industryFilter;
+  1168→      return matchesSearch && matchesTag && matchesIndustry;
+  1169→    });
+  1170→  }, [companies, search, tagFilter, industryFilter]);
+  1171→
+  1172→  const filteredPersons = useMemo(() => {
+  1173→    return persons.filter((p) => {
+  1174→      const matchesSearch =
+  1175→        !search ||
+  1176→        p.name.toLowerCase().includes(search.toLowerCase()) ||
+  1177→        p.email.toLowerCase().includes(search.toLowerCase()) ||
+  1178→        p.position.toLowerCase().includes(search.toLowerCase());
+  1179→      const matchesTag = tagFilter === "all" || p.tags.includes(tagFilter);
+  1180→      const matchesCompany = companyFilter === "all" || p.companyId === companyFilter;
+  1181→      return matchesSearch && matchesTag && matchesCompany;
+  1182→    });
+  1183→  }, [persons, search, tagFilter, companyFilter]);
+  1184→
+  1185→  // Save handlers
+  1186→  const handleSavePerson = (data: Omit<Person, "id" | "createdAt" | "lastContacted"> & { id?: string; lastContacted?: string | null }) => {
+  1187→    if (data.id) {
+  1188→      setPersons((prev) => prev.map((p) => (p.id === data.id ? { ...p, ...data, id: data.id! } : p)));
+  1189→      toast.success("Person updated");
+  1190→    } else {
+  1191→      const newPerson: Person = {
+  1192→        ...data,
+  1193→        id: `p${Date.now()}`,
+  1194→        createdAt: new Date().toISOString().slice(0, 10),
+  1195→        lastContacted: data.lastContacted ?? null,
+  1196→      };
+  1197→      setPersons((prev) => [newPerson, ...prev]);
+  1198→      // bump company contact count
+  1199→      setCompanies((prev) => prev.map((c) => c.id === data.companyId ? { ...c, contactCount: c.contactCount + 1 } : c));
+  1200→      toast.success("Person added");
+  1201→    }
+  1202→  };
+  1203→
+  1204→  const handleSaveCompany = (data: Omit<Company, "id" | "createdAt" | "contactCount"> & { id?: string }) => {
+  1205→    if (data.id) {
+  1206→      setCompanies((prev) => prev.map((c) => (c.id === data.id ? { ...c, ...data, id: data.id! } : c)));
+  1207→      toast.success("Company updated");
+  1208→    } else {
+  1209→      const newCompany: Company = {
+  1210→        ...data,
+  1211→        id: `c${Date.now()}`,
+  1212→        contactCount: 0,
+  1213→        createdAt: new Date().toISOString().slice(0, 10),
+  1214→      };
+  1215→      setCompanies((prev) => [newCompany, ...prev]);
+  1216→      toast.success("Company added");
+  1217→    }
+  1218→  };
+  1219→
+  1220→  const handleDeletePerson = (id: string) => {
+  1221→    setPersons((prev) => prev.filter((p) => p.id !== id));
+  1222→    toast.success("Person deleted");
+  1223→  };
+  1224→
+  1225→  const handleDeleteCompany = (id: string) => {
+  1226→    setCompanies((prev) => prev.filter((c) => c.id !== id));
+  1227→    toast.success("Company deleted");
+  1228→  };
+  1229→
+  1230→  const openNew = () => {
+  1231→    if (view === "persons") {
+  1232→      setEditingPerson(null);
+  1233→      setPersonDialogOpen(true);
+  1234→    } else {
+  1235→      setEditingCompany(null);
+  1236→      setCompanyDialogOpen(true);
+  1237→    }
+  1238→  };
+  1239→
+  1240→  const openEditPerson = (p: Person) => {
+  1241→    setEditingPerson(p);
+  1242→    setPersonDialogOpen(true);
+  1243→  };
+  1244→
+  1245→  const openEditCompany = (c: Company) => {
+  1246→    setEditingCompany(c);
+  1247→    setCompanyDialogOpen(true);
+  1248→  };
+  1249→
+  1250→  const openDetail = (p: Person) => {
+  1251→    setDetailPerson(p);
+  1252→    setDetailOpen(true);
+  1253→  };
+  1254→
+  1255→  // Toolbar primary action listener
+  1256→  useEffect(() => {
+  1257→    if (typeof window === "undefined") return;
+  1258→    const handler = (e: Event) => {
+  1259→      const ce = e as CustomEvent;
+  1260→      if (ce.detail?.module === "contacts" && ce.detail?.action === "primary") {
+  1261→        openNew();
+  1262→      }
+  1263→    };
+  1264→    window.addEventListener("oryxos:toolbar-action", handler);
+  1265→    return () => window.removeEventListener("oryxos:toolbar-action", handler);
+  1266→  }, [view]);
+  1267→
+  1268→  const hasFilters = search || tagFilter !== "all" || industryFilter !== "all" || companyFilter !== "all";
+  1269→
+  1270→  return (
+  1271→    <div className="flex flex-col h-full">
+  1272→      {/* Header */}
+  1273→      <div className="px-6 pt-5 pb-3 border-b border-[#EDEBE9] dark:border-[#323130] bg-white dark:bg-[#252423]">
+  1274→        <div className="flex items-center justify-between flex-wrap gap-3 mb-3">
+  1275→          <div className="flex items-center gap-2">
+  1276→            <div className="h-9 w-9 rounded-[4px] bg-[#0078D4] flex items-center justify-center">
+  1277→              <ContactIcon className="h-5 w-5 text-white" />
+  1278→            </div>
+  1279→            <div>
+  1280→              <h1 className="text-lg font-bold text-[#323130] dark:text-[#f3f2f1] leading-tight">
+  1281→                Contacts
+  1282→              </h1>
+  1283→              <p className="text-xs text-[#605E5C] dark:text-[#C8C6C4]">
+  1284→                Contact directory &amp; management
+  1285→              </p>
+  1286→            </div>
+  1287→          </div>
+  1288→          <div className="flex items-center gap-2 flex-wrap">
+  1289→            <div className="inline-flex rounded-[4px] border border-[#EDEBE9] dark:border-[#323130] overflow-hidden">
+  1290→              <Button
+  1291→                variant={view === "persons" ? "default" : "ghost"}
+  1292→                size="sm"
+  1293→                onClick={() => setView("persons")}
+  1294→                className={`rounded-none ${
+  1295→                  view === "persons" ? "bg-[#0078D4] hover:bg-[#106ebe] text-white" : "text-[#605E5C]"
+  1296→                }`}
+  1297→              >
+  1298→                <UsersIcon className="h-4 w-4 mr-1.5" />
+  1299→                Persons
+  1300→              </Button>
+  1301→              <Button
+  1302→                variant={view === "companies" ? "default" : "ghost"}
+  1303→                size="sm"
+  1304→                onClick={() => setView("companies")}
+  1305→                className={`rounded-none ${
+  1306→                  view === "companies" ? "bg-[#0078D4] hover:bg-[#106ebe] text-white" : "text-[#605E5C]"
+  1307→                }`}
+  1308→              >
+  1309→                <Building2 className="h-4 w-4 mr-1.5" />
+  1310→                Companies
+  1311→              </Button>
+  1312→            </div>
+  1313→            <Button
+  1314→              variant="outline"
+  1315→              size="sm"
+  1316→              onClick={() => toast.success("Import started", { description: "CSV import queued. Demo only — no file uploaded." })}
+  1317→              className="rounded-[4px] text-xs"
+  1318→            >
+  1319→              <Upload className="h-3.5 w-3.5 mr-1.5" />
+  1320→              Import CSV
+  1321→            </Button>
+  1322→            <Button
+  1323→              variant="outline"
+  1324→              size="sm"
+  1325→              onClick={() => toast.success("Export ready", { description: `${view === "persons" ? persons.length : companies.length} records exported. Demo only.` })}
+  1326→              className="rounded-[4px] text-xs"
+  1327→            >
+  1328→              <Download className="h-3.5 w-3.5 mr-1.5" />
+  1329→              Export CSV
+  1330→            </Button>
+  1331→            <Button
+  1332→              onClick={openNew}
+  1333→              className="rounded-[4px] bg-[#0078D4] hover:bg-[#106ebe] text-white"
+  1334→              size="sm"
+  1335→            >
+  1336→              <Plus className="h-4 w-4 mr-1.5" />
+  1337→              {view === "persons" ? "Add Person" : "Add Company"}
+  1338→            </Button>
+  1339→          </div>
+  1340→        </div>
+  1341→
+  1342→        {/* Filter bar */}
+  1343→        <div className="flex items-center gap-2 flex-wrap">
+  1344→          <div className="relative flex-1 min-w-[180px] max-w-xs">
+  1345→            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#605E5C]" />
+  1346→            <Input
+  1347→              value={search}
+  1348→              onChange={(e) => setSearch(e.target.value)}
+  1349→              placeholder={`Search ${view}...`}
+  1350→              className="pl-8 rounded-[4px] h-8 text-sm"
+  1351→            />
+  1352→          </div>
+  1353→          {view === "companies" ? (
+  1354→            <Select value={industryFilter} onValueChange={setIndustryFilter}>
+  1355→              <SelectTrigger className="w-[160px] h-8 rounded-[4px] text-xs">
+  1356→                <Briefcase className="h-3 w-3 mr-1" />
+  1357→                <SelectValue />
+  1358→              </SelectTrigger>
+  1359→              <SelectContent className="rounded-[4px]">
+  1360→                <SelectItem value="all">All Industries</SelectItem>
+  1361→                {INDUSTRIES.map((i) => (
+  1362→                  <SelectItem key={i} value={i}>{i}</SelectItem>
+  1363→                ))}
+  1364→              </SelectContent>
+  1365→            </Select>
+  1366→          ) : (
+  1367→            <Select value={companyFilter} onValueChange={setCompanyFilter}>
+  1368→              <SelectTrigger className="w-[180px] h-8 rounded-[4px] text-xs">
+  1369→                <Building2 className="h-3 w-3 mr-1" />
+  1370→                <SelectValue />
+  1371→              </SelectTrigger>
+  1372→              <SelectContent className="rounded-[4px]">
+  1373→                <SelectItem value="all">All Companies</SelectItem>
+  1374→                {companies.map((c) => (
+  1375→                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+  1376→                ))}
+  1377→              </SelectContent>
+  1378→            </Select>
+  1379→          )}
+  1380→          <Select value={tagFilter} onValueChange={setTagFilter}>
+  1381→            <SelectTrigger className="w-[140px] h-8 rounded-[4px] text-xs">
+  1382→              <Tag className="h-3 w-3 mr-1" />
+  1383→              <SelectValue />
+  1384→            </SelectTrigger>
+  1385→            <SelectContent className="rounded-[4px]">
+  1386→              <SelectItem value="all">All Tags</SelectItem>
+  1387→              {tags.map((t) => (
+  1388→                <SelectItem key={t} value={t}>{t}</SelectItem>
+  1389→              ))}
+  1390→            </SelectContent>
+  1391→          </Select>
+  1392→          {hasFilters && (
+  1393→            <Button
+  1394→              variant="ghost"
+  1395→              size="sm"
+  1396→              className="h-8 rounded-[4px] text-xs"
+  1397→              onClick={() => {
+  1398→                setSearch("");
+  1399→                setTagFilter("all");
+  1400→                setIndustryFilter("all");
+  1401→                setCompanyFilter("all");
+  1402→              }}
+  1403→            >
+  1404→              <X className="h-3 w-3 mr-1" />
+  1405→              Clear
+  1406→            </Button>
+  1407→          )}
+  1408→        </div>
+  1409→      </div>
+  1410→
+  1411→      {/* Body */}
+  1412→      <div className="flex-1 overflow-hidden flex flex-col p-4 gap-4">
+  1413→        <SummaryCards persons={persons} companies={companies} />
+  1414→
+  1415→        <div className="flex-1 min-h-0">
+  1416→          <AnimatePresence mode="wait">
+  1417→            <motion.div
+  1418→              key={view}
+  1419→              initial={{ opacity: 0, y: 6 }}
+  1420→              animate={{ opacity: 1, y: 0 }}
+  1421→              exit={{ opacity: 0, y: -6 }}
+  1422→              transition={{ duration: 0.15 }}
+  1423→              className="h-full"
+  1424→            >
+  1425→              {view === "companies" ? (
+  1426→                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 h-full overflow-y-auto max-h-[calc(100vh-340px)] pr-1">
+  1427→                  {filteredCompanies.map((c) => (
+  1428→                    <CompanyCard
+  1429→                      key={c.id}
+  1430→                      company={c}
+  1431→                      onEdit={openEditCompany}
+  1432→                      onDelete={handleDeleteCompany}
+  1433→                      onClick={(company) => {
+  1434→                        // jump to persons filtered by this company
+  1435→                        setCompanyFilter(company.id);
+  1436→                        setView("persons");
+  1437→                        toast.info(`Showing contacts at ${company.name}`);
+  1438→                      }}
+  1439→                    />
+  1440→                  ))}
+  1441→                  {filteredCompanies.length === 0 && (
+  1442→                    <div className="col-span-full py-12 text-center text-sm text-[#605E5C]">
+  1443→                      No companies found.
+  1444→                    </div>
+  1445→                  )}
+  1446→                </div>
+  1447→              ) : (
+  1448→                <PersonsTable
+  1449→                  persons={filteredPersons}
+  1450→                  companies={companies}
+  1451→                  onEdit={openEditPerson}
+  1452→                  onDelete={handleDeletePerson}
+  1453→                  onClick={openDetail}
+  1454→                />
+  1455→              )}
+  1456→            </motion.div>
+  1457→          </AnimatePresence>
+  1458→        </div>
+  1459→      </div>
+  1460→
+  1461→      <PersonDialog
+  1462→        open={personDialogOpen}
+  1463→        onOpenChange={setPersonDialogOpen}
+  1464→        person={editingPerson}
+  1465→        companies={companies}
+  1466→        onSave={handleSavePerson}
+  1467→      />
+  1468→      <CompanyDialog
+  1469→        open={companyDialogOpen}
+  1470→        onOpenChange={setCompanyDialogOpen}
+  1471→        company={editingCompany}
+  1472→        onSave={handleSaveCompany}
+  1473→      />
+  1474→      <ContactDetailPanel
+  1475→        open={detailOpen}
+  1476→        onOpenChange={setDetailOpen}
+  1477→        person={detailPerson}
+  1478→        company={detailPerson ? getCompany(companies, detailPerson.companyId) || null : null}
+  1479→        companies={companies}
+  1480→      />
+  1481→    </div>
+  1482→  );
+  1483→}
+  1484→

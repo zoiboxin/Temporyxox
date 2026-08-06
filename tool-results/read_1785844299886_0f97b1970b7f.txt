@@ -1,0 +1,797 @@
+     1→"use client";
+     2→
+     3→import { useState } from "react";
+     4→import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+     5→import { api } from "@/lib/api-client";
+     6→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+     7→import { Button } from "@/components/ui/button";
+     8→import { Input } from "@/components/ui/input";
+     9→import { Label } from "@/components/ui/label";
+    10→import { Badge } from "@/components/ui/badge";
+    11→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    12→import {
+    13→  Dialog,
+    14→  DialogContent,
+    15→  DialogHeader,
+    16→  DialogTitle,
+    17→  DialogTrigger,
+    18→} from "@/components/ui/dialog";
+    19→import {
+    20→  Select,
+    21→  SelectContent,
+    22→  SelectItem,
+    23→  SelectTrigger,
+    24→  SelectValue,
+    25→} from "@/components/ui/select";
+    26→import { Textarea } from "@/components/ui/textarea";
+    27→import { toast } from "sonner";
+    28→import {
+    29→  Wallet,
+    30→  TrendingUp,
+    31→  TrendingDown,
+    32→  FileText,
+    33→  Receipt,
+    34→  ArrowLeftRight,
+    35→  Plus,
+    36→  Download,
+    37→  CheckCircle2,
+    38→  Clock,
+    39→  AlertTriangle,
+    40→  DollarSign,
+    41→  ArrowUpRight,
+    42→  ArrowDownRight,
+    43→  Building2,
+    44→} from "lucide-react";
+    45→import {
+    46→  BarChart,
+    47→  Bar,
+    48→  XAxis,
+    49→  YAxis,
+    50→  Tooltip,
+    51→  ResponsiveContainer,
+    52→  PieChart,
+    53→  Pie,
+    54→  Cell,
+    55→  CartesianGrid,
+    56→  Legend,
+    57→} from "recharts";
+    58→
+    59→const STATUS_COLORS: Record<string, string> = {
+    60→  paid: "#107C10",
+    61→  sent: "#0078D4",
+    62→  draft: "#605E5C",
+    63→  overdue: "#A4262C",
+    64→  cancelled: "#605E5C",
+    65→  approved: "#107C10",
+    66→  pending: "#FFB900",
+    67→  reimbursed: "#0078D4",
+    68→  rejected: "#A4262C",
+    69→  income: "#107C10",
+    70→  expense: "#A4262C",
+    71→  transfer: "#5C2D91",
+    72→};
+    73→
+    74→const fmtMoney = (v: number) =>
+    75→  v >= 1000 ? `$${(v / 1000).toFixed(1)}K` : `$${v.toFixed(0)}`;
+    76→const fmtMoneyFull = (v: number) =>
+    77→  `$${v.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+    78→
+    79→const CATEGORY_COLORS: Record<string, string> = {
+    80→  software: "#0078D4",
+    81→  marketing: "#D83B01",
+    82→  travel: "#5C2D91",
+    83→  office: "#107C10",
+    84→  utilities: "#008575",
+    85→  payroll: "#FFB900",
+    86→  other: "#605E5C",
+    87→};
+    88→
+    89→// Normalize the finance microservice overview response so the existing
+    90→// rendering code (which expects the old Prisma-based shape) keeps working.
+    91→// The microservice returns flat top-level fields + expenseByCategory +
+    92→// accounts (with `account` key) + monthlyTrend (with `month` string).
+    93→function normalizeOverview(raw: any) {
+    94→  if (!raw) return raw;
+    95→  const monthlyTrend = (raw.monthlyTrend || []).map((m: any) => ({
+    96→    label: m.label
+    97→      ? m.label
+    98→      : m.month
+    99→        ? new Date(`${m.month}-01T00:00:00`).toLocaleString("en-US", { month: "short" })
+   100→        : "",
+   101→    income: Number(m.income || 0),
+   102→    expense: Number(m.expense || 0),
+   103→  }));
+   104→  const expenseCategories = (raw.expenseByCategory || raw.expenseCategories || []).map((c: any) => {
+   105→    const name = c.name || c.category;
+   106→    const key = String(name).toLowerCase();
+   107→    return {
+   108→      name,
+   109→      value: Number(c.value ?? c.total ?? 0),
+   110→      color: c.color || CATEGORY_COLORS[key] || "#605E5C",
+   111→    };
+   112→  });
+   113→  const accounts = (raw.accounts || []).map((a: any) => ({
+   114→    name: a.name || a.account,
+   115→    balance: Number(a.balance ?? 0),
+   116→    income: Number(a.income ?? 0),
+   117→    expense: Number(a.expense ?? 0),
+   118→  }));
+   119→  const outstandingInvoices =
+   120→    raw.outstandingInvoices && typeof raw.outstandingInvoices === "object"
+   121→      ? Number(raw.outstandingInvoices.amount ?? 0)
+   122→      : Number(raw.outstandingInvoices ?? 0);
+   123→  const stats = raw.stats || {
+   124→    totalRevenue: Number(raw.totalRevenue ?? 0),
+   125→    totalExpenses: Number(raw.totalExpenses ?? 0),
+   126→    netIncome: Number(raw.netIncome ?? 0),
+   127→    outstandingInvoices,
+   128→    overdueCount: raw.invoicesByStatus?.find((s: any) => s.status === "overdue")?.count ?? 0,
+   129→  };
+   130→  return { ...raw, stats, monthlyTrend, expenseCategories, accounts };
+   131→}
+   132→
+   133→export function FinanceModule() {
+   134→  const { data, isLoading } = useQuery({
+   135→    queryKey: ["finance-overview"],
+   136→    queryFn: async () => normalizeOverview(await api.get<any>("/api/fin/overview")),
+   137→  });
+   138→
+   139→  const stats = data?.stats;
+   140→  const monthlyTrend = data?.monthlyTrend || [];
+   141→  const expenseCategories = data?.expenseCategories || [];
+   142→  const accounts = data?.accounts || [];
+   143→
+   144→  const kpis = [
+   145→    {
+   146→      label: "Total Revenue",
+   147→      value: stats ? fmtMoneyFull(stats.totalRevenue) : "—",
+   148→      icon: DollarSign,
+   149→      color: "#107C10",
+   150→      sub: "All-time income",
+   151→    },
+   152→    {
+   153→      label: "Total Expenses",
+   154→      value: stats ? fmtMoneyFull(stats.totalExpenses) : "—",
+   155→      icon: TrendingDown,
+   156→      color: "#A4262C",
+   157→      sub: "All-time spending",
+   158→    },
+   159→    {
+   160→      label: "Net Income",
+   161→      value: stats ? fmtMoneyFull(stats.netIncome) : "—",
+   162→      icon: TrendingUp,
+   163→      color: stats?.netIncome >= 0 ? "#107C10" : "#A4262C",
+   164→      sub: stats?.netIncome >= 0 ? "Profit" : "Loss",
+   165→    },
+   166→    {
+   167→      label: "Outstanding A/R",
+   168→      value: stats ? fmtMoneyFull(stats.outstandingInvoices) : "—",
+   169→      icon: Clock,
+   170→      color: "#FFB900",
+   171→      sub: `${stats?.overdueCount || 0} overdue`,
+   172→    },
+   173→  ];
+   174→
+   175→  return (
+   176→    <div className="p-4 sm:p-6">
+   177→      {/* Header */}
+   178→      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+   179→        <div>
+   180→          <div className="flex items-center gap-2">
+   181→            <span className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-[#008575]">
+   182→              <Wallet className="h-4 w-4 text-white" />
+   183→            </span>
+   184→            <h1 className="text-2xl font-bold tracking-tight">Finance</h1>
+   185→          </div>
+   186→          <p className="mt-1 text-sm text-muted-foreground">
+   187→            Invoices, expenses, transactions & financial insights
+   188→          </p>
+   189→        </div>
+   190→        <div className="flex gap-2">
+   191→          <Button variant="outline" size="sm" className="rounded-[4px]">
+   192→            <Download className="mr-1.5 h-4 w-4" />
+   193→            Export
+   194→          </Button>
+   195→          <Button size="sm" className="rounded-[4px] bg-[#008575] hover:bg-[#008575]/90">
+   196→            <Plus className="mr-1.5 h-4 w-4" />
+   197→            New Invoice
+   198→          </Button>
+   199→        </div>
+   200→      </div>
+   201→
+   202→      {/* KPI cards */}
+   203→      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+   204→        {kpis.map((kpi) => (
+   205→          <Card key={kpi.label} className="rounded-[4px]">
+   206→            <CardContent className="p-5">
+   207→              <div className="flex items-center justify-between">
+   208→                <div
+   209→                  className="flex h-10 w-10 items-center justify-center rounded-[4px]"
+   210→                  style={{ backgroundColor: `${kpi.color}15` }}
+   211→                >
+   212→                  <kpi.icon className="h-5 w-5" style={{ color: kpi.color }} />
+   213→                </div>
+   214→              </div>
+   215→              <div className="mt-3 text-2xl font-bold tracking-tight">
+   216→                {isLoading ? (
+   217→                  <div className="h-7 w-24 animate-pulse rounded-[4px] bg-muted" />
+   218→                ) : (
+   219→                  kpi.value
+   220→                )}
+   221→              </div>
+   222→              <div className="mt-1 text-xs font-medium text-muted-foreground">
+   223→                {kpi.label}
+   224→              </div>
+   225→              <div className="mt-0.5 text-[10px] text-muted-foreground/70">
+   226→                {kpi.sub}
+   227→              </div>
+   228→            </CardContent>
+   229→          </Card>
+   230→        ))}
+   231→      </div>
+   232→
+   233→      {/* Charts */}
+   234→      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+   235→        <Card className="rounded-[4px] lg:col-span-2">
+   236→          <CardHeader className="pb-3">
+   237→            <CardTitle className="text-base font-semibold">
+   238→              Income vs Expenses
+   239→            </CardTitle>
+   240→          </CardHeader>
+   241→          <CardContent>
+   242→            <div className="h-72">
+   243→              <ResponsiveContainer width="100%" height="100%">
+   244→                <BarChart data={monthlyTrend} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+   245→                  <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" vertical={false} />
+   246→                  <XAxis
+   247→                    dataKey="label"
+   248→                    tick={{ fontSize: 11, fill: "#605E5C" }}
+   249→                    axisLine={false}
+   250→                    tickLine={false}
+   251→                  />
+   252→                  <YAxis
+   253→                    tick={{ fontSize: 11, fill: "#605E5C" }}
+   254→                    axisLine={false}
+   255→                    tickLine={false}
+   256→                    tickFormatter={(v) => `$${v / 1000}K`}
+   257→                  />
+   258→                  <Tooltip
+   259→                    contentStyle={{
+   260→                      borderRadius: "4px",
+   261→                      border: "1px solid #EDEBE9",
+   262→                      fontSize: "12px",
+   263→                    }}
+   264→                    formatter={(v: any) => fmtMoneyFull(v)}
+   265→                  />
+   266→                  <Legend wrapperStyle={{ fontSize: "11px" }} />
+   267→                  <Bar dataKey="income" name="Income" fill="#107C10" radius={[4, 4, 0, 0]} />
+   268→                  <Bar dataKey="expense" name="Expenses" fill="#A4262C" radius={[4, 4, 0, 0]} />
+   269→                </BarChart>
+   270→              </ResponsiveContainer>
+   271→            </div>
+   272→          </CardContent>
+   273→        </Card>
+   274→
+   275→        <Card className="rounded-[4px]">
+   276→          <CardHeader className="pb-3">
+   277→            <CardTitle className="text-base font-semibold">Expense Breakdown</CardTitle>
+   278→          </CardHeader>
+   279→          <CardContent>
+   280→            <div className="h-40">
+   281→              <ResponsiveContainer width="100%" height="100%">
+   282→                <PieChart>
+   283→                  <Pie
+   284→                    data={expenseCategories}
+   285→                    dataKey="value"
+   286→                    nameKey="name"
+   287→                    cx="50%"
+   288→                    cy="50%"
+   289→                    innerRadius={40}
+   290→                    outerRadius={62}
+   291→                    paddingAngle={2}
+   292→                  >
+   293→                    {expenseCategories.map((e: any, i: number) => (
+   294→                      <Cell key={i} fill={e.color} />
+   295→                    ))}
+   296→                  </Pie>
+   297→                  <Tooltip
+   298→                    contentStyle={{ borderRadius: "4px", border: "1px solid #EDEBE9", fontSize: "12px" }}
+   299→                    formatter={(v: any) => fmtMoneyFull(v)}
+   300→                  />
+   301→                </PieChart>
+   302→              </ResponsiveContainer>
+   303→            </div>
+   304→            <div className="mt-2 space-y-1.5">
+   305→              {expenseCategories.slice(0, 5).map((c: any) => (
+   306→                <div key={c.name} className="flex items-center justify-between text-xs">
+   307→                  <div className="flex items-center gap-2">
+   308→                    <span className="h-2.5 w-2.5 rounded-[2px]" style={{ backgroundColor: c.color }} />
+   309→                    <span className="capitalize text-muted-foreground">{c.name}</span>
+   310→                  </div>
+   311→                  <span className="font-semibold">{fmtMoney(c.value)}</span>
+   312→                </div>
+   313→              ))}
+   314→            </div>
+   315→          </CardContent>
+   316→        </Card>
+   317→      </div>
+   318→
+   319→      {/* Account balances */}
+   320→      <Card className="mt-4 rounded-[4px]">
+   321→        <CardHeader className="pb-3">
+   322→          <CardTitle className="text-base font-semibold">Account Balances</CardTitle>
+   323→        </CardHeader>
+   324→        <CardContent>
+   325→          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+   326→            {accounts.map((acc: any) => (
+   327→              <div
+   328→                key={acc.name}
+   329→                className="rounded-[4px] border border-border bg-card p-4"
+   330→              >
+   331→                <div className="flex items-center gap-2">
+   332→                  <Building2 className="h-4 w-4 text-muted-foreground" />
+   333→                  <span className="text-xs font-semibold capitalize">{acc.name} Account</span>
+   334→                </div>
+   335→                <div
+   336→                  className="mt-2 text-xl font-bold"
+   337→                  style={{ color: acc.balance >= 0 ? "#107C10" : "#A4262C" }}
+   338→                >
+   339→                  {fmtMoneyFull(acc.balance)}
+   340→                </div>
+   341→                <div className="mt-1 flex gap-3 text-[10px] text-muted-foreground">
+   342→                  <span className="text-[#107C10]">↑ {fmtMoney(acc.income)}</span>
+   343→                  <span className="text-[#A4262C]">↓ {fmtMoney(acc.expense)}</span>
+   344→                </div>
+   345→              </div>
+   346→            ))}
+   347→          </div>
+   348→        </CardContent>
+   349→      </Card>
+   350→
+   351→      {/* Tabs */}
+   352→      <Tabs defaultValue="invoices" className="mt-4">
+   353→        <TabsList className="rounded-[4px]">
+   354→          <TabsTrigger value="invoices" className="rounded-[4px]">
+   355→            <FileText className="mr-1.5 h-3.5 w-3.5" />
+   356→            Invoices
+   357→          </TabsTrigger>
+   358→          <TabsTrigger value="expenses" className="rounded-[4px]">
+   359→            <Receipt className="mr-1.5 h-3.5 w-3.5" />
+   360→            Expenses
+   361→          </TabsTrigger>
+   362→          <TabsTrigger value="transactions" className="rounded-[4px]">
+   363→            <ArrowLeftRight className="mr-1.5 h-3.5 w-3.5" />
+   364→            Transactions
+   365→          </TabsTrigger>
+   366→        </TabsList>
+   367→
+   368→        <TabsContent value="invoices" className="mt-3">
+   369→          <InvoicesTab />
+   370→        </TabsContent>
+   371→        <TabsContent value="expenses" className="mt-3">
+   372→          <ExpensesTab />
+   373→        </TabsContent>
+   374→        <TabsContent value="transactions" className="mt-3">
+   375→          <TransactionsTab />
+   376→        </TabsContent>
+   377→      </Tabs>
+   378→    </div>
+   379→  );
+   380→}
+   381→
+   382→// ===== Invoices Tab =====
+   383→function InvoicesTab() {
+   384→  const { data, isLoading } = useQuery({
+   385→    queryKey: ["finance-invoices"],
+   386→    queryFn: () => api.get<{ items: any[] }>("/api/fin/invoices"),
+   387→  });
+   388→  const [filter, setFilter] = useState("all");
+   389→  const items = data?.items || [];
+   390→  const filtered = filter === "all" ? items : items.filter((i) => i.status === filter);
+   391→
+   392→  return (
+   393→    <Card className="rounded-[4px]">
+   394→      <CardHeader className="flex flex-row items-center justify-between pb-3">
+   395→        <CardTitle className="text-base font-semibold">
+   396→          Invoices ({filtered.length})
+   397→        </CardTitle>
+   398→        <div className="flex gap-1.5">
+   399→          {["all", "paid", "sent", "overdue", "draft"].map((s) => (
+   400→            <Button
+   401→              key={s}
+   402→              size="sm"
+   403→              variant={filter === s ? "default" : "outline"}
+   404→              className="rounded-[4px] text-xs capitalize"
+   405→              onClick={() => setFilter(s)}
+   406→            >
+   407→              {s}
+   408→            </Button>
+   409→          ))}
+   410→        </div>
+   411→      </CardHeader>
+   412→      <CardContent>
+   413→        <div className="overflow-x-auto">
+   414→          <table className="w-full text-sm">
+   415→            <thead>
+   416→              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+   417→                <th className="pb-2 pr-3 font-medium">Invoice #</th>
+   418→                <th className="pb-2 pr-3 font-medium">Type</th>
+   419→                <th className="pb-2 pr-3 font-medium">Issue Date</th>
+   420→                <th className="pb-2 pr-3 font-medium">Due Date</th>
+   421→                <th className="pb-2 pr-3 font-medium">Total</th>
+   422→                <th className="pb-2 pr-3 font-medium">Status</th>
+   423→              </tr>
+   424→            </thead>
+   425→            <tbody>
+   426→              {isLoading ? (
+   427→                <tr>
+   428→                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+   429→                    Loading invoices…
+   430→                  </td>
+   431→                </tr>
+   432→              ) : filtered.length === 0 ? (
+   433→                <tr>
+   434→                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+   435→                    No invoices found
+   436→                  </td>
+   437→                </tr>
+   438→              ) : (
+   439→                filtered.map((inv) => (
+   440→                  <tr key={inv.id} className="border-b border-border/50 hover:bg-accent/30">
+   441→                    <td className="py-2.5 pr-3 font-medium">{inv.invoiceNo}</td>
+   442→                    <td className="py-2.5 pr-3">
+   443→                      <Badge
+   444→                        variant="secondary"
+   445→                        className="rounded-[4px] text-[10px] capitalize"
+   446→                      >
+   447→                        {inv.type}
+   448→                      </Badge>
+   449→                    </td>
+   450→                    <td className="py-2.5 pr-3 text-muted-foreground">
+   451→                      {new Date(inv.issueDate).toLocaleDateString("en-US", {
+   452→                        month: "short",
+   453→                        day: "numeric",
+   454→                      })}
+   455→                    </td>
+   456→                    <td className="py-2.5 pr-3 text-muted-foreground">
+   457→                      {inv.dueDate
+   458→                        ? new Date(inv.dueDate).toLocaleDateString("en-US", {
+   459→                            month: "short",
+   460→                            day: "numeric",
+   461→                          })
+   462→                        : "—"}
+   463→                    </td>
+   464→                    <td className="py-2.5 pr-3 font-semibold">{fmtMoneyFull(inv.total)}</td>
+   465→                    <td className="py-2.5 pr-3">
+   466→                      <Badge
+   467→                        className="rounded-[4px] text-[10px] capitalize"
+   468→                        style={{
+   469→                          backgroundColor: `${STATUS_COLORS[inv.status]}15`,
+   470→                          color: STATUS_COLORS[inv.status],
+   471→                        }}
+   472→                      >
+   473→                        {inv.status}
+   474→                      </Badge>
+   475→                    </td>
+   476→                  </tr>
+   477→                ))
+   478→              )}
+   479→            </tbody>
+   480→          </table>
+   481→        </div>
+   482→      </CardContent>
+   483→    </Card>
+   484→  );
+   485→}
+   486→
+   487→// ===== Expenses Tab =====
+   488→function ExpensesTab() {
+   489→  const qc = useQueryClient();
+   490→  const { data, isLoading } = useQuery({
+   491→    queryKey: ["finance-expenses"],
+   492→    queryFn: () => api.get<{ items: any[] }>("/api/fin/expenses"),
+   493→  });
+   494→  const [addOpen, setAddOpen] = useState(false);
+   495→  const items = data?.items || [];
+   496→
+   497→  const approveMutation = useMutation({
+   498→    mutationFn: (id: string) =>
+   499→      api.patch("/api/fin/expenses", { id, status: "approved" }),
+   500→    onSuccess: () => {
+   501→      qc.invalidateQueries({ queryKey: ["finance-expenses"] });
+   502→      qc.invalidateQueries({ queryKey: ["finance-overview"] });
+   503→      toast.success("Expense approved");
+   504→    },
+   505→  });
+   506→
+   507→  return (
+   508→    <Card className="rounded-[4px]">
+   509→      <CardHeader className="flex flex-row items-center justify-between pb-3">
+   510→        <CardTitle className="text-base font-semibold">
+   511→          Expenses ({items.length})
+   512→        </CardTitle>
+   513→        <Dialog open={addOpen} onOpenChange={setAddOpen}>
+   514→          <DialogTrigger asChild>
+   515→            <Button size="sm" className="rounded-[4px] bg-[#008575] hover:bg-[#008575]/90">
+   516→              <Plus className="mr-1.5 h-4 w-4" />
+   517→              Add Expense
+   518→            </Button>
+   519→          </DialogTrigger>
+   520→          <AddExpenseDialog onClose={() => setAddOpen(false)} />
+   521→        </Dialog>
+   522→      </CardHeader>
+   523→      <CardContent>
+   524→        <div className="max-h-96 overflow-y-auto scrollbar-thin">
+   525→          <table className="w-full text-sm">
+   526→            <thead className="sticky top-0 bg-card">
+   527→              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+   528→                <th className="pb-2 pr-3 font-medium">Description</th>
+   529→                <th className="pb-2 pr-3 font-medium">Category</th>
+   530→                <th className="pb-2 pr-3 font-medium">Vendor</th>
+   531→                <th className="pb-2 pr-3 font-medium">Date</th>
+   532→                <th className="pb-2 pr-3 font-medium">Amount</th>
+   533→                <th className="pb-2 pr-3 font-medium">Status</th>
+   534→                <th className="pb-2 pr-3 font-medium">Action</th>
+   535→              </tr>
+   536→            </thead>
+   537→            <tbody>
+   538→              {isLoading ? (
+   539→                <tr>
+   540→                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
+   541→                    Loading expenses…
+   542→                  </td>
+   543→                </tr>
+   544→              ) : items.length === 0 ? (
+   545→                <tr>
+   546→                  <td colSpan={7} className="py-8 text-center text-muted-foreground">
+   547→                    No expenses recorded
+   548→                  </td>
+   549→                </tr>
+   550→              ) : (
+   551→                items.map((e) => (
+   552→                  <tr key={e.id} className="border-b border-border/50 hover:bg-accent/30">
+   553→                    <td className="py-2.5 pr-3 font-medium">{e.description}</td>
+   554→                    <td className="py-2.5 pr-3">
+   555→                      <Badge variant="secondary" className="rounded-[4px] text-[10px] capitalize">
+   556→                        {e.category}
+   557→                      </Badge>
+   558→                    </td>
+   559→                    <td className="py-2.5 pr-3 text-muted-foreground">{e.vendor || "—"}</td>
+   560→                    <td className="py-2.5 pr-3 text-muted-foreground">
+   561→                      {new Date(e.date).toLocaleDateString("en-US", {
+   562→                        month: "short",
+   563→                        day: "numeric",
+   564→                      })}
+   565→                    </td>
+   566→                    <td className="py-2.5 pr-3 font-semibold">{fmtMoneyFull(e.amount)}</td>
+   567→                    <td className="py-2.5 pr-3">
+   568→                      <Badge
+   569→                        className="rounded-[4px] text-[10px] capitalize"
+   570→                        style={{
+   571→                          backgroundColor: `${STATUS_COLORS[e.status]}15`,
+   572→                          color: STATUS_COLORS[e.status],
+   573→                        }}
+   574→                      >
+   575→                        {e.status}
+   576→                      </Badge>
+   577→                    </td>
+   578→                    <td className="py-2.5 pr-3">
+   579→                      {e.status === "pending" && (
+   580→                        <Button
+   581→                          size="sm"
+   582→                          variant="ghost"
+   583→                          className="h-7 rounded-[4px] text-xs text-[#107C10]"
+   584→                          onClick={() => approveMutation.mutate(e.id)}
+   585→                        >
+   586→                          <CheckCircle2 className="mr-1 h-3 w-3" />
+   587→                          Approve
+   588→                        </Button>
+   589→                      )}
+   590→                    </td>
+   591→                  </tr>
+   592→                ))
+   593→              )}
+   594→            </tbody>
+   595→          </table>
+   596→        </div>
+   597→      </CardContent>
+   598→    </Card>
+   599→  );
+   600→}
+   601→
+   602→function AddExpenseDialog({ onClose }: { onClose: () => void }) {
+   603→  const qc = useQueryClient();
+   604→  const [form, setForm] = useState({
+   605→    description: "",
+   606→    category: "office",
+   607→    amount: "",
+   608→    vendor: "",
+   609→    date: new Date().toISOString().slice(0, 10),
+   610→  });
+   611→  const [saving, setSaving] = useState(false);
+   612→
+   613→  const submit = async () => {
+   614→    if (!form.description || !form.amount) {
+   615→      toast.error("Description and amount are required");
+   616→      return;
+   617→    }
+   618→    setSaving(true);
+   619→    try {
+   620→      await api.post("/api/fin/expenses", {
+   621→        ...form,
+   622→        amount: parseFloat(form.amount),
+   623→        status: "pending",
+   624→      });
+   625→      qc.invalidateQueries({ queryKey: ["finance-expenses"] });
+   626→      qc.invalidateQueries({ queryKey: ["finance-overview"] });
+   627→      toast.success("Expense added");
+   628→      onClose();
+   629→    } catch (e: any) {
+   630→      toast.error(e.message || "Failed to add expense");
+   631→    } finally {
+   632→      setSaving(false);
+   633→    }
+   634→  };
+   635→
+   636→  return (
+   637→    <DialogContent className="rounded-[4px] sm:max-w-md">
+   638→      <DialogHeader>
+   639→        <DialogTitle>Add Expense</DialogTitle>
+   640→      </DialogHeader>
+   641→      <div className="space-y-3">
+   642→        <div className="space-y-1.5">
+   643→          <Label>Description</Label>
+   644→          <Input
+   645→            value={form.description}
+   646→            onChange={(e) => setForm({ ...form, description: e.target.value })}
+   647→            placeholder="e.g. Office supplies"
+   648→            className="rounded-[4px]"
+   649→          />
+   650→        </div>
+   651→        <div className="grid grid-cols-2 gap-3">
+   652→          <div className="space-y-1.5">
+   653→            <Label>Category</Label>
+   654→            <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
+   655→              <SelectTrigger className="rounded-[4px]">
+   656→                <SelectValue />
+   657→              </SelectTrigger>
+   658→              <SelectContent className="rounded-[4px]">
+   659→                {["office", "software", "marketing", "travel", "utilities", "payroll", "other"].map((c) => (
+   660→                  <SelectItem key={c} value={c} className="rounded-[4px] capitalize">
+   661→                    {c}
+   662→                  </SelectItem>
+   663→                ))}
+   664→              </SelectContent>
+   665→            </Select>
+   666→          </div>
+   667→          <div className="space-y-1.5">
+   668→            <Label>Amount ($)</Label>
+   669→            <Input
+   670→              type="number"
+   671→              value={form.amount}
+   672→              onChange={(e) => setForm({ ...form, amount: e.target.value })}
+   673→              placeholder="0.00"
+   674→              className="rounded-[4px]"
+   675→            />
+   676→          </div>
+   677→        </div>
+   678→        <div className="grid grid-cols-2 gap-3">
+   679→          <div className="space-y-1.5">
+   680→            <Label>Vendor</Label>
+   681→            <Input
+   682→              value={form.vendor}
+   683→              onChange={(e) => setForm({ ...form, vendor: e.target.value })}
+   684→              placeholder="Optional"
+   685→              className="rounded-[4px]"
+   686→            />
+   687→          </div>
+   688→          <div className="space-y-1.5">
+   689→            <Label>Date</Label>
+   690→            <Input
+   691→              type="date"
+   692→              value={form.date}
+   693→              onChange={(e) => setForm({ ...form, date: e.target.value })}
+   694→              className="rounded-[4px]"
+   695→            />
+   696→          </div>
+   697→        </div>
+   698→        <div className="flex justify-end gap-2 pt-2">
+   699→          <Button variant="outline" size="sm" className="rounded-[4px]" onClick={onClose}>
+   700→            Cancel
+   701→          </Button>
+   702→          <Button
+   703→            size="sm"
+   704→            className="rounded-[4px] bg-[#008575] hover:bg-[#008575]/90"
+   705→            onClick={submit}
+   706→            disabled={saving}
+   707→          >
+   708→            {saving ? "Saving…" : "Add Expense"}
+   709→          </Button>
+   710→        </div>
+   711→      </div>
+   712→    </DialogContent>
+   713→  );
+   714→}
+   715→
+   716→// ===== Transactions Tab =====
+   717→function TransactionsTab() {
+   718→  const { data, isLoading } = useQuery({
+   719→    queryKey: ["finance-transactions"],
+   720→    queryFn: () => api.get<{ items: any[] }>("/api/fin/transactions"),
+   721→  });
+   722→  const items = data?.items || [];
+   723→
+   724→  return (
+   725→    <Card className="rounded-[4px]">
+   726→      <CardHeader className="pb-3">
+   727→        <CardTitle className="text-base font-semibold">
+   728→          Transactions ({items.length})
+   729→        </CardTitle>
+   730→      </CardHeader>
+   731→      <CardContent>
+   732→        <div className="max-h-96 overflow-y-auto scrollbar-thin">
+   733→          <table className="w-full text-sm">
+   734→            <thead className="sticky top-0 bg-card">
+   735→              <tr className="border-b border-border text-left text-xs text-muted-foreground">
+   736→                <th className="pb-2 pr-3 font-medium">Date</th>
+   737→                <th className="pb-2 pr-3 font-medium">Description</th>
+   738→                <th className="pb-2 pr-3 font-medium">Category</th>
+   739→                <th className="pb-2 pr-3 font-medium">Account</th>
+   740→                <th className="pb-2 pr-3 font-medium">Type</th>
+   741→                <th className="pb-2 pr-3 text-right font-medium">Amount</th>
+   742→              </tr>
+   743→            </thead>
+   744→            <tbody>
+   745→              {isLoading ? (
+   746→                <tr>
+   747→                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+   748→                    Loading transactions…
+   749→                  </td>
+   750→                </tr>
+   751→              ) : items.length === 0 ? (
+   752→                <tr>
+   753→                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+   754→                    No transactions yet
+   755→                  </td>
+   756→                </tr>
+   757→              ) : (
+   758→                items.map((t) => (
+   759→                  <tr key={t.id} className="border-b border-border/50 hover:bg-accent/30">
+   760→                    <td className="py-2.5 pr-3 text-muted-foreground">
+   761→                      {new Date(t.date).toLocaleDateString("en-US", {
+   762→                        month: "short",
+   763→                        day: "numeric",
+   764→                      })}
+   765→                    </td>
+   766→                    <td className="py-2.5 pr-3 font-medium">{t.description}</td>
+   767→                    <td className="py-2.5 pr-3 text-muted-foreground capitalize">{t.category}</td>
+   768→                    <td className="py-2.5 pr-3 text-muted-foreground capitalize">{t.account}</td>
+   769→                    <td className="py-2.5 pr-3">
+   770→                      <Badge
+   771→                        className="rounded-[4px] text-[10px] capitalize"
+   772→                        style={{
+   773→                          backgroundColor: `${STATUS_COLORS[t.type]}15`,
+   774→                          color: STATUS_COLORS[t.type],
+   775→                        }}
+   776→                      >
+   777→                        {t.type}
+   778→                      </Badge>
+   779→                    </td>
+   780→                    <td
+   781→                      className="py-2.5 pr-3 text-right font-semibold"
+   782→                      style={{ color: t.type === "income" ? "#107C10" : t.type === "expense" ? "#A4262C" : "#5C2D91" }}
+   783→                    >
+   784→                      {t.type === "income" ? "+" : t.type === "expense" ? "−" : ""}
+   785→                      {fmtMoneyFull(t.amount)}
+   786→                    </td>
+   787→                  </tr>
+   788→                ))
+   789→              )}
+   790→            </tbody>
+   791→          </table>
+   792→        </div>
+   793→      </CardContent>
+   794→    </Card>
+   795→  );
+   796→}
+   797→

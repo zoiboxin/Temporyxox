@@ -1,0 +1,1865 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useMemo, useState } from "react";
+     4→import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+     5→import { api } from "@/lib/api-client";
+     6→import { toast } from "sonner";
+     7→import {
+     8→  Card,
+     9→  CardContent,
+    10→  CardHeader,
+    11→  CardTitle,
+    12→} from "@/components/ui/card";
+    13→import { Badge } from "@/components/ui/badge";
+    14→import { Button } from "@/components/ui/button";
+    15→import { Input } from "@/components/ui/input";
+    16→import { Label } from "@/components/ui/label";
+    17→import { Textarea } from "@/components/ui/textarea";
+    18→import { Progress } from "@/components/ui/progress";
+    19→import { ScrollArea } from "@/components/ui/scroll-area";
+    20→import { Skeleton } from "@/components/ui/skeleton";
+    21→import {
+    22→  Dialog,
+    23→  DialogContent,
+    24→  DialogDescription,
+    25→  DialogFooter,
+    26→  DialogHeader,
+    27→  DialogTitle,
+    28→} from "@/components/ui/dialog";
+    29→import {
+    30→  Select,
+    31→  SelectContent,
+    32→  SelectItem,
+    33→  SelectTrigger,
+    34→  SelectValue,
+    35→} from "@/components/ui/select";
+    36→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    37→import {
+    38→  Package,
+    39→  PackageSearch,
+    40→  ShoppingCart,
+    41→  AlertTriangle,
+    42→  DollarSign,
+    43→  Plus,
+    44→  Search,
+    45→  Star,
+    46→  Truck,
+    47→  Mail,
+    48→  Phone,
+    49→  MapPin,
+    50→  User,
+    51→  TrendingUp,
+    52→  Boxes,
+    53→  Filter,
+    54→  Eye,
+    55→  Edit3,
+    56→  Minus,
+    57→  CheckCircle2,
+    58→  XCircle,
+    59→} from "lucide-react";
+    60→import {
+    61→  BarChart,
+    62→  Bar,
+    63→  XAxis,
+    64→  YAxis,
+    65→  Tooltip,
+    66→  ResponsiveContainer,
+    67→  PieChart,
+    68→  Pie,
+    69→  Cell,
+    70→  CartesianGrid,
+    71→} from "recharts";
+    72→
+    73→// ---------- Constants ----------
+    74→const ERP_ORANGE = "#D83B01";
+    75→const SUCCESS = "#107C10";
+    76→const WARNING = "#FFB900";
+    77→const DANGER = "#A4262C";
+    78→
+    79→const PRODUCT_CATEGORIES = [
+    80→  "Software",
+    81→  "Hardware",
+    82→  "Service",
+    83→  "Subscription",
+    84→  "Accessory",
+    85→  "Other",
+    86→];
+    87→
+    88→const ORDER_STATUSES = [
+    89→  "pending",
+    90→  "confirmed",
+    91→  "shipped",
+    92→  "delivered",
+    93→  "cancelled",
+    94→];
+    95→
+    96→const STATUS_META: Record<
+    97→  string,
+    98→  { label: string; bg: string; text: string; border: string }
+    99→> = {
+   100→  pending: { label: "Pending", bg: "#FFF4CE", text: "#806B00", border: "#FFB900" },
+   101→  confirmed: { label: "Confirmed", bg: "#DEECF9", text: "#0F5A99", border: "#0078D4" },
+   102→  shipped: { label: "Shipped", bg: "#EAE3F2", text: "#5C2D91", border: "#5C2D91" },
+   103→  delivered: { label: "Delivered", bg: "#DFF6DD", text: "#0B6A0B", border: "#107C10" },
+   104→  cancelled: { label: "Cancelled", bg: "#FDE7E9", text: "#A4262C", border: "#A4262C" },
+   105→};
+   106→
+   107→// ---------- Helpers ----------
+   108→function stockLevel(p: any) {
+   109→  if (p.stockQty <= 0) return "out";
+   110→  if (p.stockQty <= p.reorderLevel) return "low";
+   111→  return "ok";
+   112→}
+   113→
+   114→function fmtMoney(n: number, currency = "USD") {
+   115→  const sign = currency === "USD" ? "$" : currency + " ";
+   116→  return `${sign}${(n || 0).toLocaleString(undefined, {
+   117→    minimumFractionDigits: 0,
+   118→    maximumFractionDigits: 2,
+   119→  })}`;
+   120→}
+   121→
+   122→function fmtDate(d: string | Date | null | undefined) {
+   123→  if (!d) return "—";
+   124→  return new Date(d).toLocaleDateString("en-US", {
+   125→    month: "short",
+   126→    day: "numeric",
+   127→    year: "numeric",
+   128→  });
+   129→}
+   130→
+   131→// ---------- Status badge ----------
+   132→function StatusBadge({ status }: { status: string }) {
+   133→  const m = STATUS_META[status] || {
+   134→    label: status,
+   135→    bg: "#F3F2F1",
+   136→    text: "#605E5C",
+   137→    border: "#EDEBE9",
+   138→  };
+   139→  return (
+   140→    <span
+   141→      className="inline-flex items-center rounded-[4px] border px-2 py-0.5 text-[10px] font-semibold capitalize"
+   142→      style={{ backgroundColor: m.bg, color: m.text, borderColor: m.border }}
+   143→    >
+   144→      {m.label}
+   145→    </span>
+   146→  );
+   147→}
+   148→
+   149→// ---------- Stock dot ----------
+   150→function StockDot({ level }: { level: "ok" | "low" | "out" }) {
+   151→  const color =
+   152→    level === "ok" ? SUCCESS : level === "low" ? WARNING : DANGER;
+   153→  return (
+   154→    <span
+   155→      className="inline-flex h-2 w-2 shrink-0 rounded-full"
+   156→      style={{ backgroundColor: color }}
+   157→    />
+   158→  );
+   159→}
+   160→
+   161→// ---------- Skeleton grid ----------
+   162→function StatSkeleton() {
+   163→  return (
+   164→    <Card className="rounded-[4px]">
+   165→      <CardContent className="p-4">
+   166→        <Skeleton className="h-9 w-9 rounded-[4px]" />
+   167→        <Skeleton className="mt-3 h-7 w-20" />
+   168→        <Skeleton className="mt-1 h-3 w-16" />
+   169→      </CardContent>
+   170→    </Card>
+   171→  );
+   172→}
+   173→
+   174→// ============================================================
+   175→// ERP MODULE
+   176→// ============================================================
+   177→export function ErpModule() {
+   178→  const qc = useQueryClient();
+   179→  const [tab, setTab] = useState("overview");
+   180→
+   181→  // ---- Queries ----
+   182→  const productsQ = useQuery({
+   183→    queryKey: ["erp-products"],
+   184→    queryFn: () => api.get<{ items: any[] }>("/api/erp/products"),
+   185→  });
+   186→  const ordersQ = useQuery({
+   187→    queryKey: ["erp-orders"],
+   188→    queryFn: () => api.get<{ items: any[] }>("/api/erp/orders"),
+   189→  });
+   190→  const suppliersQ = useQuery({
+   191→    queryKey: ["erp-suppliers"],
+   192→    queryFn: () => api.get<{ items: any[] }>("/api/erp/suppliers"),
+   193→  });
+   194→
+   195→  const products = productsQ.data?.items || [];
+   196→  const orders = ordersQ.data?.items || [];
+   197→  const suppliers = suppliersQ.data?.items || [];
+   198→
+   199→  // ---- Stats ----
+   200→  const stats = useMemo(() => {
+   201→    const lowStock = products.filter(
+   202→      (p) => p.stockQty > 0 && p.stockQty <= p.reorderLevel
+   203→    ).length;
+   204→    const outStock = products.filter((p) => p.stockQty <= 0).length;
+   205→    const openOrders = orders.filter(
+   206→      (o) => !["delivered", "cancelled"].includes(o.status)
+   207→    ).length;
+   208→    const invValue = products.reduce((s, p) => s + p.cost * p.stockQty, 0);
+   209→    const retailValue = products.reduce((s, p) => s + p.price * p.stockQty, 0);
+   210→    return { lowStock, outStock, openOrders, invValue, retailValue };
+   211→  }, [products, orders]);
+   212→
+   213→  const kpis = [
+   214→    {
+   215→      label: "Total Products",
+   216→      value: products.length,
+   217→      icon: Package,
+   218→      color: ERP_ORANGE,
+   219→      sub: `${PRODUCT_CATEGORIES.length} categories`,
+   220→    },
+   221→    {
+   222→      label: "Low Stock Items",
+   223→      value: stats.lowStock,
+   224→      icon: AlertTriangle,
+   225→      color: WARNING,
+   226→      sub: `${stats.outStock} out of stock`,
+   227→    },
+   228→    {
+   229→      label: "Open Orders",
+   230→      value: stats.openOrders,
+   231→      icon: ShoppingCart,
+   232→      color: "#0078D4",
+   233→      sub: `${orders.length} total orders`,
+   234→    },
+   235→    {
+   236→      label: "Inventory Value",
+   237→      value: fmtMoney(stats.invValue),
+   238→      icon: DollarSign,
+   239→      color: SUCCESS,
+   240→      sub: `Retail: ${fmtMoney(stats.retailValue)}`,
+   241→    },
+   242→  ];
+   243→
+   244→  return (
+   245→    <div className="p-4 sm:p-6">
+   246→      {/* Header */}
+   247→      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+   248→        <div className="flex items-center gap-3">
+   249→          <div
+   250→            className="flex h-10 w-10 items-center justify-center rounded-[4px]"
+   251→            style={{ backgroundColor: `${ERP_ORANGE}15` }}
+   252→          >
+   253→            <Boxes className="h-5 w-5" style={{ color: ERP_ORANGE }} />
+   254→          </div>
+   255→          <div>
+   256→            <h1 className="text-2xl font-bold tracking-tight">ERP & Inventory</h1>
+   257→            <p className="mt-0.5 text-sm text-muted-foreground">
+   258→              Products, stock levels, orders & suppliers — all in one place.
+   259→            </p>
+   260→          </div>
+   261→        </div>
+   262→        <div className="flex gap-2">
+   263→          <Button
+   264→            variant="outline"
+   265→            size="sm"
+   266→            className="rounded-[4px]"
+   267→            onClick={() => setTab("products")}
+   268→          >
+   269→            <Plus className="mr-1.5 h-4 w-4" />
+   270→            New Product
+   271→          </Button>
+   272→          <Button
+   273→            size="sm"
+   274→            className="rounded-[4px]"
+   275→            style={{ backgroundColor: ERP_ORANGE }}
+   276→            onClick={() => setTab("orders")}
+   277→          >
+   278→            <ShoppingCart className="mr-1.5 h-4 w-4" />
+   279→            New Order
+   280→          </Button>
+   281→        </div>
+   282→      </div>
+   283→
+   284→      {/* KPI cards */}
+   285→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+   286→        {kpis.map((kpi) => (
+   287→          <Card
+   288→            key={kpi.label}
+   289→            className="overflow-hidden rounded-[4px] border-border transition-all hover:shadow-md"
+   290→          >
+   291→            <CardContent className="p-4">
+   292→              <div className="flex items-start justify-between">
+   293→                <div
+   294→                  className="flex h-9 w-9 items-center justify-center rounded-[4px]"
+   295→                  style={{ backgroundColor: `${kpi.color}15` }}
+   296→                >
+   297→                  <kpi.icon className="h-4 w-4" style={{ color: kpi.color }} />
+   298→                </div>
+   299→                <TrendingUp className="h-3.5 w-3.5 text-muted-foreground" />
+   300→              </div>
+   301→              <div className="mt-3 text-2xl font-bold tracking-tight">
+   302→                {productsQ.isLoading ? (
+   303→                  <Skeleton className="h-7 w-16 rounded-[4px]" />
+   304→                ) : (
+   305→                  kpi.value
+   306→                )}
+   307→              </div>
+   308→              <div className="mt-0.5 text-xs text-muted-foreground">{kpi.label}</div>
+   309→              <div className="mt-1 text-[10px] text-muted-foreground/80">{kpi.sub}</div>
+   310→            </CardContent>
+   311→          </Card>
+   312→        ))}
+   313→      </div>
+   314→
+   315→      {/* Tabs */}
+   316→      <Tabs value={tab} onValueChange={setTab} className="mt-5">
+   317→        <TabsList className="rounded-[4px] bg-muted/60 p-[3px]">
+   318→          <TabsTrigger value="overview" className="rounded-[3px]">
+   319→            Overview
+   320→          </TabsTrigger>
+   321→          <TabsTrigger value="products" className="rounded-[3px]">
+   322→            Products
+   323→          </TabsTrigger>
+   324→          <TabsTrigger value="inventory" className="rounded-[3px]">
+   325→            Inventory
+   326→          </TabsTrigger>
+   327→          <TabsTrigger value="orders" className="rounded-[3px]">
+   328→            Orders
+   329→          </TabsTrigger>
+   330→          <TabsTrigger value="suppliers" className="rounded-[3px]">
+   331→            Suppliers
+   332→          </TabsTrigger>
+   333→        </TabsList>
+   334→
+   335→        <TabsContent value="overview" className="mt-4">
+   336→          <OverviewTab products={products} orders={orders} loading={productsQ.isLoading} />
+   337→        </TabsContent>
+   338→
+   339→        <TabsContent value="products" className="mt-4">
+   340→          <ProductsTab products={products} loading={productsQ.isLoading} />
+   341→        </TabsContent>
+   342→
+   343→        <TabsContent value="inventory" className="mt-4">
+   344→          <InventoryTab products={products} loading={productsQ.isLoading} />
+   345→        </TabsContent>
+   346→
+   347→        <TabsContent value="orders" className="mt-4">
+   348→          <OrdersTab orders={orders} loading={ordersQ.isLoading} />
+   349→        </TabsContent>
+   350→
+   351→        <TabsContent value="suppliers" className="mt-4">
+   352→          <SuppliersTab suppliers={suppliers} loading={suppliersQ.isLoading} />
+   353→        </TabsContent>
+   354→      </Tabs>
+   355→    </div>
+   356→  );
+   357→}
+   358→
+   359→// ============================================================
+   360→// OVERVIEW TAB
+   361→// ============================================================
+   362→function OverviewTab({
+   363→  products,
+   364→  orders,
+   365→  loading,
+   366→}: {
+   367→  products: any[];
+   368→  orders: any[];
+   369→  loading: boolean;
+   370→}) {
+   371→  // Inventory value by category (cost basis)
+   372→  const valueByCat = useMemo(() => {
+   373→    const map: Record<string, number> = {};
+   374→    for (const p of products) {
+   375→      const cat = p.category || "Uncategorized";
+   376→      map[cat] = (map[cat] || 0) + p.cost * p.stockQty;
+   377→    }
+   378→    return Object.entries(map).map(([name, value]) => ({ name, value }));
+   379→  }, [products]);
+   380→
+   381→  // Stock status distribution
+   382→  const stockDist = useMemo(() => {
+   383→    let ok = 0,
+   384→      low = 0,
+   385→      out = 0;
+   386→    for (const p of products) {
+   387→      const l = stockLevel(p);
+   388→      if (l === "ok") ok++;
+   389→      else if (l === "low") low++;
+   390→      else out++;
+   391→    }
+   392→    return [
+   393→      { name: "In Stock", value: ok, color: SUCCESS },
+   394→      { name: "Low Stock", value: low, color: WARNING },
+   395→      { name: "Out of Stock", value: out, color: DANGER },
+   396→    ];
+   397→  }, [products]);
+   398→
+   399→  const lowStockItems = useMemo(
+   400→    () =>
+   401→      products
+   402→        .filter((p) => p.stockQty <= p.reorderLevel)
+   403→        .sort((a, b) => a.stockQty - b.stockQty)
+   404→        .slice(0, 6),
+   405→    [products]
+   406→  );
+   407→
+   408→  const recentOrders = useMemo(
+   409→    () =>
+   410→      [...orders]
+   411→        .sort(
+   412→          (a, b) =>
+   413→            new Date(b.orderDate).getTime() - new Date(a.orderDate).getTime()
+   414→        )
+   415→        .slice(0, 6),
+   416→    [orders]
+   417→  );
+   418→
+   419→  if (loading) {
+   420→    return (
+   421→      <div className="grid gap-4 lg:grid-cols-3">
+   422→        <Skeleton className="h-72 rounded-[4px] lg:col-span-2" />
+   423→        <Skeleton className="h-72 rounded-[4px]" />
+   424→        <Skeleton className="h-72 rounded-[4px]" />
+   425→        <Skeleton className="h-72 rounded-[4px] lg:col-span-2" />
+   426→      </div>
+   427→    );
+   428→  }
+   429→
+   430→  return (
+   431→    <div className="grid gap-4 lg:grid-cols-3">
+   432→      {/* Inventory value by category */}
+   433→      <Card className="rounded-[4px] lg:col-span-2">
+   434→        <CardHeader className="flex flex-row items-center justify-between pb-3">
+   435→          <CardTitle className="text-base font-semibold">
+   436→            Inventory Value by Category
+   437→          </CardTitle>
+   438→          <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+   439→            Cost basis
+   440→          </Badge>
+   441→        </CardHeader>
+   442→        <CardContent>
+   443→          <div className="h-64 w-full">
+   444→            <ResponsiveContainer width="100%" height="100%">
+   445→              <BarChart data={valueByCat} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+   446→                <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" vertical={false} />
+   447→                <XAxis
+   448→                  dataKey="name"
+   449→                  tick={{ fontSize: 11, fill: "#605E5C" }}
+   450→                  axisLine={false}
+   451→                  tickLine={false}
+   452→                />
+   453→                <YAxis
+   454→                  tick={{ fontSize: 11, fill: "#605E5C" }}
+   455→                  axisLine={false}
+   456→                  tickLine={false}
+   457→                  tickFormatter={(v) => `$${(v / 1000).toFixed(0)}K`}
+   458→                />
+   459→                <Tooltip
+   460→                  contentStyle={{
+   461→                    borderRadius: "4px",
+   462→                    border: "1px solid #EDEBE9",
+   463→                    fontSize: "12px",
+   464→                  }}
+   465→                  formatter={(v: any) => [fmtMoney(v), "Value"]}
+   466→                />
+   467→                <Bar dataKey="value" radius={[4, 4, 0, 0]} fill={ERP_ORANGE} />
+   468→              </BarChart>
+   469→            </ResponsiveContainer>
+   470→          </div>
+   471→        </CardContent>
+   472→      </Card>
+   473→
+   474→      {/* Stock status pie */}
+   475→      <Card className="rounded-[4px]">
+   476→        <CardHeader className="pb-3">
+   477→          <CardTitle className="text-base font-semibold">Stock Status</CardTitle>
+   478→        </CardHeader>
+   479→        <CardContent>
+   480→          <div className="h-44">
+   481→            <ResponsiveContainer width="100%" height="100%">
+   482→              <PieChart>
+   483→                <Pie
+   484→                  data={stockDist}
+   485→                  dataKey="value"
+   486→                  nameKey="name"
+   487→                  cx="50%"
+   488→                  cy="50%"
+   489→                  innerRadius={42}
+   490→                  outerRadius={64}
+   491→                  paddingAngle={2}
+   492→                >
+   493→                  {stockDist.map((entry, i) => (
+   494→                    <Cell key={i} fill={entry.color} />
+   495→                  ))}
+   496→                </Pie>
+   497→                <Tooltip
+   498→                  contentStyle={{
+   499→                    borderRadius: "4px",
+   500→                    border: "1px solid #EDEBE9",
+   501→                    fontSize: "12px",
+   502→                  }}
+   503→                />
+   504→              </PieChart>
+   505→            </ResponsiveContainer>
+   506→          </div>
+   507→          <div className="mt-3 space-y-1.5">
+   508→            {stockDist.map((d) => (
+   509→              <div
+   510→                key={d.name}
+   511→                className="flex items-center justify-between text-xs"
+   512→              >
+   513→                <div className="flex items-center gap-2">
+   514→                  <span
+   515→                    className="h-2.5 w-2.5 rounded-[2px]"
+   516→                    style={{ backgroundColor: d.color }}
+   517→                  />
+   518→                  <span className="text-muted-foreground">{d.name}</span>
+   519→                </div>
+   520→                <span className="font-semibold">{d.value}</span>
+   521→              </div>
+   522→            ))}
+   523→          </div>
+   524→        </CardContent>
+   525→      </Card>
+   526→
+   527→      {/* Low stock alerts */}
+   528→      <Card className="rounded-[4px]">
+   529→        <CardHeader className="flex flex-row items-center justify-between pb-3">
+   530→          <CardTitle className="text-base font-semibold">Low Stock Alerts</CardTitle>
+   531→          <AlertTriangle className="h-4 w-4" style={{ color: WARNING }} />
+   532→        </CardHeader>
+   533→        <CardContent>
+   534→          <ScrollArea className="h-56 pr-3">
+   535→            {lowStockItems.length === 0 ? (
+   536→              <div className="py-8 text-center text-sm text-muted-foreground">
+   537→                All products well stocked ✓
+   538→              </div>
+   539→            ) : (
+   540→              <div className="space-y-2.5">
+   541→                {lowStockItems.map((p) => {
+   542→                  const lvl = stockLevel(p);
+   543→                  return (
+   544→                    <div
+   545→                      key={p.id}
+   546→                      className="flex items-center gap-3 rounded-[4px] border border-border bg-card p-2.5"
+   547→                    >
+   548→                      <StockDot level={lvl} />
+   549→                      <div className="min-w-0 flex-1">
+   550→                        <div className="truncate text-sm font-medium">{p.name}</div>
+   551→                        <div className="text-[10px] text-muted-foreground">
+   552→                          {p.sku} · {p.category || "Uncategorized"}
+   553→                        </div>
+   554→                      </div>
+   555→                      <div className="text-right">
+   556→                        <div
+   557→                          className="text-sm font-bold"
+   558→                          style={{
+   559→                            color:
+   560→                              lvl === "out"
+   561→                                ? DANGER
+   562→                                : lvl === "low"
+   563→                                ? WARNING
+   564→                                : SUCCESS,
+   565→                          }}
+   566→                        >
+   567→                          {p.stockQty} {p.unit}
+   568→                        </div>
+   569→                        <div className="text-[10px] text-muted-foreground">
+   570→                          reorder: {p.reorderLevel}
+   571→                        </div>
+   572→                      </div>
+   573→                    </div>
+   574→                  );
+   575→                })}
+   576→              </div>
+   577→            )}
+   578→          </ScrollArea>
+   579→        </CardContent>
+   580→      </Card>
+   581→
+   582→      {/* Recent orders */}
+   583→      <Card className="rounded-[4px] lg:col-span-2">
+   584→        <CardHeader className="flex flex-row items-center justify-between pb-3">
+   585→          <CardTitle className="text-base font-semibold">Recent Orders</CardTitle>
+   586→          <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+   587→            {orders.length} total
+   588→          </Badge>
+   589→        </CardHeader>
+   590→        <CardContent>
+   591→          <div className="overflow-x-auto">
+   592→            <table className="w-full text-sm">
+   593→              <thead>
+   594→                <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+   595→                  <th className="pb-2 pr-3 font-medium">Order</th>
+   596→                  <th className="pb-2 pr-3 font-medium">Type</th>
+   597→                  <th className="pb-2 pr-3 font-medium">Status</th>
+   598→                  <th className="pb-2 pr-3 font-medium">Total</th>
+   599→                  <th className="pb-2 font-medium">Date</th>
+   600→                </tr>
+   601→              </thead>
+   602→              <tbody>
+   603→                {recentOrders.length === 0 ? (
+   604→                  <tr>
+   605→                    <td colSpan={5} className="py-6 text-center text-sm text-muted-foreground">
+   606→                      No orders yet
+   607→                    </td>
+   608→                  </tr>
+   609→                ) : (
+   610→                  recentOrders.map((o) => (
+   611→                    <tr
+   612→                      key={o.id}
+   613→                      className="border-b border-border/60 last:border-0"
+   614→                    >
+   615→                      <td className="py-2.5 pr-3 font-mono text-xs font-medium">
+   616→                        {o.orderNo}
+   617→                      </td>
+   618→                      <td className="py-2.5 pr-3">
+   619→                        <Badge
+   620→                          variant="secondary"
+   621→                          className="rounded-[4px] text-[10px] capitalize"
+   622→                        >
+   623→                          {o.type}
+   624→                        </Badge>
+   625→                      </td>
+   626→                      <td className="py-2.5 pr-3">
+   627→                        <StatusBadge status={o.status} />
+   628→                      </td>
+   629→                      <td className="py-2.5 pr-3 font-semibold">
+   630→                        {fmtMoney(o.total, o.currency)}
+   631→                      </td>
+   632→                      <td className="py-2.5 text-xs text-muted-foreground">
+   633→                        {fmtDate(o.orderDate)}
+   634→                      </td>
+   635→                    </tr>
+   636→                  ))
+   637→                )}
+   638→              </tbody>
+   639→            </table>
+   640→          </div>
+   641→        </CardContent>
+   642→      </Card>
+   643→    </div>
+   644→  );
+   645→}
+   646→
+   647→// ============================================================
+   648→// PRODUCTS TAB
+   649→// ============================================================
+   650→function ProductsTab({ products, loading }: { products: any[]; loading: boolean }) {
+   651→  const [search, setSearch] = useState("");
+   652→  const [cat, setCat] = useState("all");
+   653→  const [addOpen, setAddOpen] = useState(false);
+   654→  const [editItem, setEditItem] = useState<any | null>(null);
+   655→
+   656→  const filtered = useMemo(() => {
+   657→    return products.filter((p) => {
+   658→      if (cat !== "all" && p.category !== cat) return false;
+   659→      if (search) {
+   660→        const q = search.toLowerCase();
+   661→        return (
+   662→          p.name.toLowerCase().includes(q) ||
+   663→          p.sku.toLowerCase().includes(q) ||
+   664→          (p.description || "").toLowerCase().includes(q)
+   665→        );
+   666→      }
+   667→      return true;
+   668→    });
+   669→  }, [products, search, cat]);
+   670→
+   671→  return (
+   672→    <Card className="rounded-[4px]">
+   673→      <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+   674→        <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+   675→          <div className="relative w-full sm:max-w-xs">
+   676→            <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+   677→            <Input
+   678→              value={search}
+   679→              onChange={(e) => setSearch(e.target.value)}
+   680→              placeholder="Search by name, SKU, description…"
+   681→              className="rounded-[4px] pl-8"
+   682→            />
+   683→          </div>
+   684→          <Select value={cat} onValueChange={setCat}>
+   685→            <SelectTrigger className="w-full rounded-[4px] sm:w-44">
+   686→              <Filter className="mr-1.5 h-3.5 w-3.5 text-muted-foreground" />
+   687→              <SelectValue placeholder="Category" />
+   688→            </SelectTrigger>
+   689→            <SelectContent className="rounded-[4px]">
+   690→              <SelectItem value="all">All categories</SelectItem>
+   691→              {PRODUCT_CATEGORIES.map((c) => (
+   692→                <SelectItem key={c} value={c}>
+   693→                  {c}
+   694→                </SelectItem>
+   695→              ))}
+   696→            </SelectContent>
+   697→          </Select>
+   698→        </div>
+   699→        <Button
+   700→          size="sm"
+   701→          className="rounded-[4px]"
+   702→          style={{ backgroundColor: ERP_ORANGE }}
+   703→          onClick={() => setAddOpen(true)}
+   704→        >
+   705→          <Plus className="mr-1.5 h-4 w-4" />
+   706→          Add Product
+   707→        </Button>
+   708→      </CardHeader>
+   709→      <CardContent>
+   710→        {loading ? (
+   711→          <div className="space-y-2">
+   712→            {Array.from({ length: 6 }).map((_, i) => (
+   713→              <Skeleton key={i} className="h-12 w-full rounded-[4px]" />
+   714→            ))}
+   715→          </div>
+   716→        ) : filtered.length === 0 ? (
+   717→          <div className="py-12 text-center">
+   718→            <PackageSearch className="mx-auto h-8 w-8 text-muted-foreground/50" />
+   719→            <p className="mt-2 text-sm font-medium">No products found</p>
+   720→            <p className="text-xs text-muted-foreground">
+   721→              Try adjusting filters or add a new product.
+   722→            </p>
+   723→          </div>
+   724→        ) : (
+   725→          <div className="overflow-x-auto">
+   726→            <table className="w-full text-sm">
+   727→              <thead>
+   728→                <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+   729→                  <th className="pb-2 pr-3 font-medium">SKU</th>
+   730→                  <th className="pb-2 pr-3 font-medium">Name</th>
+   731→                  <th className="pb-2 pr-3 font-medium">Category</th>
+   732→                  <th className="pb-2 pr-3 text-right font-medium">Price</th>
+   733→                  <th className="pb-2 pr-3 text-right font-medium">Stock</th>
+   734→                  <th className="pb-2 pr-3 font-medium">Status</th>
+   735→                  <th className="pb-2 text-right font-medium">Actions</th>
+   736→                </tr>
+   737→              </thead>
+   738→              <tbody className="max-h-96 overflow-y-auto">
+   739→                {filtered.map((p) => {
+   740→                  const lvl = stockLevel(p);
+   741→                  return (
+   742→                    <tr
+   743→                      key={p.id}
+   744→                      className="border-b border-border/60 transition-colors last:border-0 hover:bg-muted/40"
+   745→                    >
+   746→                      <td className="py-2.5 pr-3 font-mono text-xs font-medium">
+   747→                        {p.sku}
+   748→                      </td>
+   749→                      <td className="py-2.5 pr-3 font-medium">{p.name}</td>
+   750→                      <td className="py-2.5 pr-3">
+   751→                        {p.category ? (
+   752→                          <Badge
+   753→                            variant="secondary"
+   754→                            className="rounded-[4px] text-[10px]"
+   755→                          >
+   756→                            {p.category}
+   757→                          </Badge>
+   758→                        ) : (
+   759→                          <span className="text-xs text-muted-foreground">—</span>
+   760→                        )}
+   761→                      </td>
+   762→                      <td className="py-2.5 pr-3 text-right font-semibold">
+   763→                        {fmtMoney(p.price)}
+   764→                      </td>
+   765→                      <td className="py-2.5 pr-3 text-right">
+   766→                        <div className="flex items-center justify-end gap-1.5">
+   767→                          <StockDot level={lvl} />
+   768→                          <span
+   769→                            className="font-semibold"
+   770→                            style={{
+   771→                              color:
+   772→                                lvl === "out"
+   773→                                  ? DANGER
+   774→                                  : lvl === "low"
+   775→                                  ? WARNING
+   776→                                  : "inherit",
+   777→                            }}
+   778→                          >
+   779→                            {p.stockQty}
+   780→                          </span>
+   781→                          <span className="text-[10px] text-muted-foreground">
+   782→                            /{p.reorderLevel}
+   783→                          </span>
+   784→                        </div>
+   785→                      </td>
+   786→                      <td className="py-2.5 pr-3">
+   787→                        <span
+   788→                          className="inline-flex items-center rounded-[4px] border px-2 py-0.5 text-[10px] font-medium"
+   789→                          style={
+   790→                            p.status === "active"
+   791→                              ? {
+   792→                                  backgroundColor: "#DFF6DD",
+   793→                                  color: "#0B6A0B",
+   794→                                  borderColor: SUCCESS,
+   795→                                }
+   796→                              : {
+   797→                                  backgroundColor: "#F3F2F1",
+   798→                                  color: "#605E5C",
+   799→                                  borderColor: "#EDEBE9",
+   800→                                }
+   801→                          }
+   802→                        >
+   803→                          {p.status}
+   804→                        </span>
+   805→                      </td>
+   806→                      <td className="py-2.5 text-right">
+   807→                        <Button
+   808→                          variant="ghost"
+   809→                          size="sm"
+   810→                          className="h-7 rounded-[4px] px-2"
+   811→                          onClick={() => setEditItem(p)}
+   812→                        >
+   813→                          <Edit3 className="h-3.5 w-3.5" />
+   814→                        </Button>
+   815→                      </td>
+   816→                    </tr>
+   817→                  );
+   818→                })}
+   819→              </tbody>
+   820→            </table>
+   821→          </div>
+   822→        )}
+   823→      </CardContent>
+   824→
+   825→      <ProductFormDialog
+   826→        open={addOpen}
+   827→        onOpenChange={setAddOpen}
+   828→        mode="create"
+   829→      />
+   830→      <ProductFormDialog
+   831→        open={!!editItem}
+   832→        onOpenChange={(o) => !o && setEditItem(null)}
+   833→        mode="edit"
+   834→        product={editItem}
+   835→      />
+   836→    </Card>
+   837→  );
+   838→}
+   839→
+   840→// ============================================================
+   841→// INVENTORY TAB
+   842→// ============================================================
+   843→function InventoryTab({ products, loading }: { products: any[]; loading: boolean }) {
+   844→  const qc = useQueryClient();
+   845→  const [adjust, setAdjust] = useState<any | null>(null);
+   846→
+   847→  const adjustMut = useMutation({
+   848→    mutationFn: (body: any) =>
+   849→      api.patch(`/api/erp/products/${body.id}`, { stockQty: body.stockQty }),
+   850→    onSuccess: () => {
+   851→      toast.success("Stock updated");
+   852→      qc.invalidateQueries({ queryKey: ["erp-products"] });
+   853→      setAdjust(null);
+   854→    },
+   855→    onError: (e: any) => toast.error(e.message || "Failed to update stock"),
+   856→  });
+   857→
+   858→  return (
+   859→    <Card className="rounded-[4px]">
+   860→      <CardHeader className="pb-3">
+   861→        <CardTitle className="text-base font-semibold">Inventory Grid</CardTitle>
+   862→      </CardHeader>
+   863→      <CardContent>
+   864→        {loading ? (
+   865→          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+   866→            {Array.from({ length: 8 }).map((_, i) => (
+   867→              <Skeleton key={i} className="h-32 rounded-[4px]" />
+   868→            ))}
+   869→          </div>
+   870→        ) : products.length === 0 ? (
+   871→          <div className="py-12 text-center text-sm text-muted-foreground">
+   872→            No products in inventory
+   873→          </div>
+   874→        ) : (
+   875→          <div className="grid max-h-[28rem] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4">
+   876→            {products.map((p) => {
+   877→              const lvl = stockLevel(p);
+   878→              const pct = Math.min(
+   879→                100,
+   880→                p.reorderLevel > 0
+   881→                  ? (p.stockQty / (p.reorderLevel * 3)) * 100
+   882→                  : 100
+   883→              );
+   884→              return (
+   885→                <div
+   886→                  key={p.id}
+   887→                  className="rounded-[4px] border border-border bg-card p-3 transition-all hover:shadow-md"
+   888→                >
+   889→                  <div className="flex items-start justify-between">
+   890→                    <span className="font-mono text-[10px] text-muted-foreground">
+   891→                      {p.sku}
+   892→                    </span>
+   893→                    <span
+   894→                      className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[9px] font-semibold capitalize"
+   895→                      style={{
+   896→                        backgroundColor:
+   897→                          lvl === "ok"
+   898→                            ? "#DFF6DD"
+   899→                            : lvl === "low"
+   900→                            ? "#FFF4CE"
+   901→                            : "#FDE7E9",
+   902→                        color:
+   903→                          lvl === "ok"
+   904→                            ? "#0B6A0B"
+   905→                            : lvl === "low"
+   906→                            ? "#806B00"
+   907→                            : "#A4262C",
+   908→                      }}
+   909→                    >
+   910→                      {lvl === "ok" ? "In stock" : lvl === "low" ? "Low" : "Out"}
+   911→                    </span>
+   912→                  </div>
+   913→                  <div className="mt-1 line-clamp-2 text-sm font-semibold">
+   914→                    {p.name}
+   915→                  </div>
+   916→                  <div className="mt-0.5 text-[10px] text-muted-foreground">
+   917→                    {p.category || "Uncategorized"}
+   918→                  </div>
+   919→                  <div className="mt-2">
+   920→                    <div className="mb-1 flex justify-between text-[10px]">
+   921→                      <span className="text-muted-foreground">Stock</span>
+   922→                      <span className="font-semibold">
+   923→                        {p.stockQty} {p.unit}
+   924→                      </span>
+   925→                    </div>
+   926→                    <Progress
+   927→                      value={pct}
+   928→                      className="h-1.5 rounded-[4px]"
+   929→                      style={
+   930→                        {
+   931→                          "--progress-color":
+   932→                            lvl === "ok"
+   933→                              ? SUCCESS
+   934→                              : lvl === "low"
+   935→                              ? WARNING
+   936→                              : DANGER,
+   937→                        } as React.CSSProperties
+   938→                      }
+   939→                    />
+   940→                    <div className="mt-1 text-[10px] text-muted-foreground">
+   941→                      Reorder at {p.reorderLevel} · Cost {fmtMoney(p.cost)}
+   942→                    </div>
+   943→                  </div>
+   944→                  <Button
+   945→                    variant="outline"
+   946→                    size="sm"
+   947→                    className="mt-2 h-7 w-full rounded-[4px] text-xs"
+   948→                    onClick={() => setAdjust(p)}
+   949→                  >
+   950→                    Adjust stock
+   951→                  </Button>
+   952→                </div>
+   953→              );
+   954→            })}
+   955→          </div>
+   956→        )}
+   957→      </CardContent>
+   958→
+   959→      <AdjustStockDialog
+   960→        product={adjust}
+   961→        open={!!adjust}
+   962→        onOpenChange={(o) => !o && setAdjust(null)}
+   963→        onSubmit={(qty) =>
+   964→          adjust && adjustMut.mutate({ id: adjust.id, stockQty: qty })
+   965→        }
+   966→        loading={adjustMut.isPending}
+   967→      />
+   968→    </Card>
+   969→  );
+   970→}
+   971→
+   972→// ============================================================
+   973→// ORDERS TAB
+   974→// ============================================================
+   975→function OrdersTab({ orders, loading }: { orders: any[]; loading: boolean }) {
+   976→  const [statusFilter, setStatusFilter] = useState("all");
+   977→  const [view, setView] = useState<any | null>(null);
+   978→
+   979→  const filtered = useMemo(() => {
+   980→    if (statusFilter === "all") return orders;
+   981→    return orders.filter((o) => o.status === statusFilter);
+   982→  }, [orders, statusFilter]);
+   983→
+   984→  return (
+   985→    <Card className="rounded-[4px]">
+   986→      <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+   987→        <CardTitle className="text-base font-semibold">Orders</CardTitle>
+   988→        <Select value={statusFilter} onValueChange={setStatusFilter}>
+   989→          <SelectTrigger className="w-full rounded-[4px] sm:w-48">
+   990→            <Filter className="mr-1.5 h-3.5 w-3.5 text-muted-foreground" />
+   991→            <SelectValue placeholder="Status" />
+   992→          </SelectTrigger>
+   993→          <SelectContent className="rounded-[4px]">
+   994→            <SelectItem value="all">All statuses</SelectItem>
+   995→            {ORDER_STATUSES.map((s) => (
+   996→              <SelectItem key={s} value={s} className="capitalize">
+   997→                {s}
+   998→              </SelectItem>
+   999→            ))}
+  1000→          </SelectContent>
+  1001→        </Select>
+  1002→      </CardHeader>
+  1003→      <CardContent>
+  1004→        {loading ? (
+  1005→          <div className="space-y-2">
+  1006→            {Array.from({ length: 5 }).map((_, i) => (
+  1007→              <Skeleton key={i} className="h-12 w-full rounded-[4px]" />
+  1008→            ))}
+  1009→          </div>
+  1010→        ) : filtered.length === 0 ? (
+  1011→          <div className="py-12 text-center">
+  1012→            <ShoppingCart className="mx-auto h-8 w-8 text-muted-foreground/50" />
+  1013→            <p className="mt-2 text-sm font-medium">No orders found</p>
+  1014→            <p className="text-xs text-muted-foreground">
+  1015→              Try changing the filter.
+  1016→            </p>
+  1017→          </div>
+  1018→        ) : (
+  1019→          <div className="overflow-x-auto">
+  1020→            <table className="w-full text-sm">
+  1021→              <thead>
+  1022→                <tr className="border-b border-border text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+  1023→                  <th className="pb-2 pr-3 font-medium">Order No</th>
+  1024→                  <th className="pb-2 pr-3 font-medium">Type</th>
+  1025→                  <th className="pb-2 pr-3 font-medium">Counterparty</th>
+  1026→                  <th className="pb-2 pr-3 font-medium">Status</th>
+  1027→                  <th className="pb-2 pr-3 text-right font-medium">Total</th>
+  1028→                  <th className="pb-2 pr-3 font-medium">Date</th>
+  1029→                  <th className="pb-2 text-right font-medium">Action</th>
+  1030→                </tr>
+  1031→              </thead>
+  1032→              <tbody>
+  1033→                {filtered.map((o) => (
+  1034→                  <tr
+  1035→                    key={o.id}
+  1036→                    className="border-b border-border/60 last:border-0 hover:bg-muted/40"
+  1037→                  >
+  1038→                    <td className="py-2.5 pr-3 font-mono text-xs font-medium">
+  1039→                      {o.orderNo}
+  1040→                    </td>
+  1041→                    <td className="py-2.5 pr-3">
+  1042→                      <Badge
+  1043→                        variant="secondary"
+  1044→                        className="rounded-[4px] text-[10px] capitalize"
+  1045→                      >
+  1046→                        {o.type}
+  1047→                      </Badge>
+  1048→                    </td>
+  1049→                    <td className="py-2.5 pr-3 text-xs text-muted-foreground">
+  1050→                      {o.customerId
+  1051→                        ? `Customer ${o.customerId.slice(-6)}`
+  1052→                        : o.supplierId
+  1053→                        ? `Supplier ${o.supplierId.slice(-6)}`
+  1054→                        : "—"}
+  1055→                    </td>
+  1056→                    <td className="py-2.5 pr-3">
+  1057→                      <StatusBadge status={o.status} />
+  1058→                    </td>
+  1059→                    <td className="py-2.5 pr-3 text-right font-semibold">
+  1060→                      {fmtMoney(o.total, o.currency)}
+  1061→                    </td>
+  1062→                    <td className="py-2.5 pr-3 text-xs text-muted-foreground">
+  1063→                      {fmtDate(o.orderDate)}
+  1064→                    </td>
+  1065→                    <td className="py-2.5 text-right">
+  1066→                      <Button
+  1067→                        variant="ghost"
+  1068→                        size="sm"
+  1069→                        className="h-7 rounded-[4px] px-2"
+  1070→                        onClick={() => setView(o)}
+  1071→                      >
+  1072→                        <Eye className="mr-1 h-3.5 w-3.5" />
+  1073→                        View
+  1074→                      </Button>
+  1075→                    </td>
+  1076→                  </tr>
+  1077→                ))}
+  1078→              </tbody>
+  1079→            </table>
+  1080→          </div>
+  1081→        )}
+  1082→      </CardContent>
+  1083→
+  1084→      <OrderDetailDialog
+  1085→        order={view}
+  1086→        open={!!view}
+  1087→        onOpenChange={(o) => !o && setView(null)}
+  1088→      />
+  1089→    </Card>
+  1090→  );
+  1091→}
+  1092→
+  1093→// ============================================================
+  1094→// SUPPLIERS TAB
+  1095→// ============================================================
+  1096→function SuppliersTab({
+  1097→  suppliers,
+  1098→  loading,
+  1099→}: {
+  1100→  suppliers: any[];
+  1101→  loading: boolean;
+  1102→}) {
+  1103→  const qc = useQueryClient();
+  1104→  const [addOpen, setAddOpen] = useState(false);
+  1105→
+  1106→  const addMut = useMutation({
+  1107→    mutationFn: (body: any) => api.post("/api/erp/suppliers", body),
+  1108→    onSuccess: () => {
+  1109→      toast.success("Supplier added");
+  1110→      qc.invalidateQueries({ queryKey: ["erp-suppliers"] });
+  1111→      setAddOpen(false);
+  1112→    },
+  1113→    onError: (e: any) => toast.error(e.message || "Failed to add supplier"),
+  1114→  });
+  1115→
+  1116→  return (
+  1117→    <Card className="rounded-[4px]">
+  1118→      <CardHeader className="flex flex-row items-center justify-between pb-3">
+  1119→        <CardTitle className="text-base font-semibold">Suppliers</CardTitle>
+  1120→        <Button
+  1121→          size="sm"
+  1122→          className="rounded-[4px]"
+  1123→          style={{ backgroundColor: ERP_ORANGE }}
+  1124→          onClick={() => setAddOpen(true)}
+  1125→        >
+  1126→          <Plus className="mr-1.5 h-4 w-4" />
+  1127→          Add Supplier
+  1128→        </Button>
+  1129→      </CardHeader>
+  1130→      <CardContent>
+  1131→        {loading ? (
+  1132→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  1133→            {Array.from({ length: 3 }).map((_, i) => (
+  1134→              <Skeleton key={i} className="h-44 rounded-[4px]" />
+  1135→            ))}
+  1136→          </div>
+  1137→        ) : suppliers.length === 0 ? (
+  1138→          <div className="py-12 text-center">
+  1139→            <Truck className="mx-auto h-8 w-8 text-muted-foreground/50" />
+  1140→            <p className="mt-2 text-sm font-medium">No suppliers yet</p>
+  1141→            <p className="text-xs text-muted-foreground">Add your first supplier.</p>
+  1142→          </div>
+  1143→        ) : (
+  1144→          <div className="grid max-h-[28rem] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
+  1145→            {suppliers.map((s) => (
+  1146→              <div
+  1147→                key={s.id}
+  1148→                className="rounded-[4px] border border-border bg-card p-4 transition-all hover:shadow-md"
+  1149→              >
+  1150→                <div className="flex items-start justify-between">
+  1151→                  <div className="flex items-center gap-3">
+  1152→                    <div
+  1153→                      className="flex h-10 w-10 items-center justify-center rounded-[4px] text-xs font-bold text-white"
+  1154→                      style={{ backgroundColor: ERP_ORANGE }}
+  1155→                    >
+  1156→                      {s.name.slice(0, 2).toUpperCase()}
+  1157→                    </div>
+  1158→                    <div>
+  1159→                      <div className="text-sm font-semibold">{s.name}</div>
+  1160→                      <div className="text-[10px] text-muted-foreground">
+  1161→                        {s.contactPerson || "No contact"}
+  1162→                      </div>
+  1163→                    </div>
+  1164→                  </div>
+  1165→                  <span
+  1166→                    className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[9px] font-semibold capitalize"
+  1167→                    style={
+  1168→                      s.status === "active"
+  1169→                        ? {
+  1170→                            backgroundColor: "#DFF6DD",
+  1171→                            color: "#0B6A0B",
+  1172→                          }
+  1173→                        : {
+  1174→                            backgroundColor: "#F3F2F1",
+  1175→                            color: "#605E5C",
+  1176→                          }
+  1177→                    }
+  1178→                  >
+  1179→                    {s.status}
+  1180→                  </span>
+  1181→                </div>
+  1182→
+  1183→                <div className="mt-3 flex items-center gap-0.5">
+  1184→                  {Array.from({ length: 5 }).map((_, i) => (
+  1185→                    <Star
+  1186→                      key={i}
+  1187→                      className={`h-3.5 w-3.5 ${
+  1188→                        i < s.rating
+  1189→                          ? "fill-current"
+  1190→                          : "text-muted-foreground/30"
+  1191→                      }`}
+  1192→                      style={{ color: i < s.rating ? WARNING : undefined }}
+  1193→                    />
+  1194→                  ))}
+  1195→                  <span className="ml-1 text-[10px] text-muted-foreground">
+  1196→                    {s.rating}.0
+  1197→                  </span>
+  1198→                </div>
+  1199→
+  1200→                <div className="mt-3 space-y-1.5 text-xs">
+  1201→                  {s.email && (
+  1202→                    <div className="flex items-center gap-2 text-muted-foreground">
+  1203→                      <Mail className="h-3 w-3 shrink-0" />
+  1204→                      <span className="truncate">{s.email}</span>
+  1205→                    </div>
+  1206→                  )}
+  1207→                  {s.phone && (
+  1208→                    <div className="flex items-center gap-2 text-muted-foreground">
+  1209→                      <Phone className="h-3 w-3 shrink-0" />
+  1210→                      <span>{s.phone}</span>
+  1211→                    </div>
+  1212→                  )}
+  1213→                  {s.address && (
+  1214→                    <div className="flex items-center gap-2 text-muted-foreground">
+  1215→                      <MapPin className="h-3 w-3 shrink-0" />
+  1216→                      <span className="truncate">{s.address}</span>
+  1217→                    </div>
+  1218→                  )}
+  1219→                </div>
+  1220→              </div>
+  1221→            ))}
+  1222→          </div>
+  1223→        )}
+  1224→      </CardContent>
+  1225→
+  1226→      <SupplierFormDialog
+  1227→        open={addOpen}
+  1228→        onOpenChange={setAddOpen}
+  1229→        onSubmit={(body) => addMut.mutate(body)}
+  1230→        loading={addMut.isPending}
+  1231→      />
+  1232→    </Card>
+  1233→  );
+  1234→}
+  1235→
+  1236→// ============================================================
+  1237→// PRODUCT FORM DIALOG
+  1238→// ============================================================
+  1239→function ProductFormDialog({
+  1240→  open,
+  1241→  onOpenChange,
+  1242→  mode,
+  1243→  product,
+  1244→}: {
+  1245→  open: boolean;
+  1246→  onOpenChange: (o: boolean) => void;
+  1247→  mode: "create" | "edit";
+  1248→  product?: any | null;
+  1249→}) {
+  1250→  const qc = useQueryClient();
+  1251→  const [form, setForm] = useState<any>({
+  1252→    sku: "",
+  1253→    name: "",
+  1254→    description: "",
+  1255→    category: "",
+  1256→    price: 0,
+  1257→    cost: 0,
+  1258→    unit: "pcs",
+  1259→    stockQty: 0,
+  1260→    reorderLevel: 10,
+  1261→    status: "active",
+  1262→  });
+  1263→
+  1264→  // Sync when dialog opens
+  1265→  useEffect(() => {
+  1266→    if (open) {
+  1267→      if (mode === "edit" && product) {
+  1268→        setForm({
+  1269→          sku: product.sku || "",
+  1270→          name: product.name || "",
+  1271→          description: product.description || "",
+  1272→          category: product.category || "",
+  1273→          price: product.price || 0,
+  1274→          cost: product.cost || 0,
+  1275→          unit: product.unit || "pcs",
+  1276→          stockQty: product.stockQty || 0,
+  1277→          reorderLevel: product.reorderLevel || 0,
+  1278→          status: product.status || "active",
+  1279→        });
+  1280→      } else {
+  1281→        setForm({
+  1282→          sku: "",
+  1283→          name: "",
+  1284→          description: "",
+  1285→          category: "",
+  1286→          price: 0,
+  1287→          cost: 0,
+  1288→          unit: "pcs",
+  1289→          stockQty: 0,
+  1290→          reorderLevel: 10,
+  1291→          status: "active",
+  1292→        });
+  1293→      }
+  1294→    }
+  1295→  }, [open, mode, product]);
+  1296→
+  1297→  const mut = useMutation({
+  1298→    mutationFn: (body: any) =>
+  1299→      mode === "create"
+  1300→        ? api.post("/api/erp/products", body)
+  1301→        : api.patch(`/api/erp/products/${product.id}`, body),
+  1302→    onSuccess: () => {
+  1303→      toast.success(mode === "create" ? "Product created" : "Product updated");
+  1304→      qc.invalidateQueries({ queryKey: ["erp-products"] });
+  1305→      onOpenChange(false);
+  1306→    },
+  1307→    onError: (e: any) =>
+  1308→      toast.error(e.message || "Failed to save product"),
+  1309→  });
+  1310→
+  1311→  return (
+  1312→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1313→      <DialogContent className="max-w-lg rounded-[4px]">
+  1314→        <DialogHeader>
+  1315→          <DialogTitle>
+  1316→            {mode === "create" ? "Add Product" : "Edit Product"}
+  1317→          </DialogTitle>
+  1318→          <DialogDescription>
+  1319→            {mode === "create"
+  1320→              ? "Create a new product or stock item."
+  1321→              : "Update the product details below."}
+  1322→          </DialogDescription>
+  1323→        </DialogHeader>
+  1324→        <div className="grid gap-3 py-1">
+  1325→          <div className="grid grid-cols-2 gap-3">
+  1326→            <div className="space-y-1">
+  1327→              <Label className="text-xs">SKU *</Label>
+  1328→              <Input
+  1329→                value={form.sku}
+  1330→                onChange={(e) => setForm({ ...form, sku: e.target.value })}
+  1331→                placeholder="ORYX-XXX-001"
+  1332→                className="rounded-[4px]"
+  1333→              />
+  1334→            </div>
+  1335→            <div className="space-y-1">
+  1336→              <Label className="text-xs">Category</Label>
+  1337→              <Select
+  1338→                value={form.category || "none"}
+  1339→                onValueChange={(v) =>
+  1340→                  setForm({ ...form, category: v === "none" ? "" : v })
+  1341→                }
+  1342→              >
+  1343→                <SelectTrigger className="rounded-[4px]">
+  1344→                  <SelectValue placeholder="Select…" />
+  1345→                </SelectTrigger>
+  1346→                <SelectContent className="rounded-[4px]">
+  1347→                  <SelectItem value="none">— None —</SelectItem>
+  1348→                  {PRODUCT_CATEGORIES.map((c) => (
+  1349→                    <SelectItem key={c} value={c}>
+  1350→                      {c}
+  1351→                    </SelectItem>
+  1352→                  ))}
+  1353→                </SelectContent>
+  1354→              </Select>
+  1355→            </div>
+  1356→          </div>
+  1357→          <div className="space-y-1">
+  1358→            <Label className="text-xs">Name *</Label>
+  1359→            <Input
+  1360→              value={form.name}
+  1361→              onChange={(e) => setForm({ ...form, name: e.target.value })}
+  1362→              placeholder="Product name"
+  1363→              className="rounded-[4px]"
+  1364→            />
+  1365→          </div>
+  1366→          <div className="space-y-1">
+  1367→            <Label className="text-xs">Description</Label>
+  1368→            <Textarea
+  1369→              value={form.description}
+  1370→              onChange={(e) =>
+  1371→                setForm({ ...form, description: e.target.value })
+  1372→              }
+  1373→              rows={2}
+  1374→              placeholder="Short description"
+  1375→              className="rounded-[4px]"
+  1376→            />
+  1377→          </div>
+  1378→          <div className="grid grid-cols-2 gap-3">
+  1379→            <div className="space-y-1">
+  1380→              <Label className="text-xs">Price ($)</Label>
+  1381→              <Input
+  1382→                type="number"
+  1383→                value={form.price}
+  1384→                onChange={(e) =>
+  1385→                  setForm({ ...form, price: Number(e.target.value) })
+  1386→                }
+  1387→                className="rounded-[4px]"
+  1388→              />
+  1389→            </div>
+  1390→            <div className="space-y-1">
+  1391→              <Label className="text-xs">Cost ($)</Label>
+  1392→              <Input
+  1393→                type="number"
+  1394→                value={form.cost}
+  1395→                onChange={(e) =>
+  1396→                  setForm({ ...form, cost: Number(e.target.value) })
+  1397→                }
+  1398→                className="rounded-[4px]"
+  1399→              />
+  1400→            </div>
+  1401→          </div>
+  1402→          <div className="grid grid-cols-3 gap-3">
+  1403→            <div className="space-y-1">
+  1404→              <Label className="text-xs">Stock Qty</Label>
+  1405→              <Input
+  1406→                type="number"
+  1407→                value={form.stockQty}
+  1408→                onChange={(e) =>
+  1409→                  setForm({ ...form, stockQty: Number(e.target.value) })
+  1410→                }
+  1411→                className="rounded-[4px]"
+  1412→              />
+  1413→            </div>
+  1414→            <div className="space-y-1">
+  1415→              <Label className="text-xs">Reorder Level</Label>
+  1416→              <Input
+  1417→                type="number"
+  1418→                value={form.reorderLevel}
+  1419→                onChange={(e) =>
+  1420→                  setForm({ ...form, reorderLevel: Number(e.target.value) })
+  1421→                }
+  1422→                className="rounded-[4px]"
+  1423→              />
+  1424→            </div>
+  1425→            <div className="space-y-1">
+  1426→              <Label className="text-xs">Unit</Label>
+  1427→              <Input
+  1428→                value={form.unit}
+  1429→                onChange={(e) => setForm({ ...form, unit: e.target.value })}
+  1430→                className="rounded-[4px]"
+  1431→              />
+  1432→            </div>
+  1433→          </div>
+  1434→          <div className="space-y-1">
+  1435→            <Label className="text-xs">Status</Label>
+  1436→            <Select
+  1437→              value={form.status}
+  1438→              onValueChange={(v) => setForm({ ...form, status: v })}
+  1439→            >
+  1440→              <SelectTrigger className="rounded-[4px]">
+  1441→                <SelectValue />
+  1442→              </SelectTrigger>
+  1443→              <SelectContent className="rounded-[4px]">
+  1444→                <SelectItem value="active">Active</SelectItem>
+  1445→                <SelectItem value="discontinued">Discontinued</SelectItem>
+  1446→              </SelectContent>
+  1447→            </Select>
+  1448→          </div>
+  1449→        </div>
+  1450→        <DialogFooter>
+  1451→          <Button
+  1452→            variant="outline"
+  1453→            className="rounded-[4px]"
+  1454→            onClick={() => onOpenChange(false)}
+  1455→          >
+  1456→            Cancel
+  1457→          </Button>
+  1458→          <Button
+  1459→            className="rounded-[4px]"
+  1460→            style={{ backgroundColor: ERP_ORANGE }}
+  1461→            disabled={!form.name || !form.sku || mut.isPending}
+  1462→            onClick={() => mut.mutate(form)}
+  1463→          >
+  1464→            {mut.isPending
+  1465→              ? "Saving…"
+  1466→              : mode === "create"
+  1467→              ? "Create product"
+  1468→              : "Save changes"}
+  1469→          </Button>
+  1470→        </DialogFooter>
+  1471→      </DialogContent>
+  1472→    </Dialog>
+  1473→  );
+  1474→}
+  1475→
+  1476→// ============================================================
+  1477→// ADJUST STOCK DIALOG
+  1478→// ============================================================
+  1479→function AdjustStockDialog({
+  1480→  product,
+  1481→  open,
+  1482→  onOpenChange,
+  1483→  onSubmit,
+  1484→  loading,
+  1485→}: {
+  1486→  product: any | null;
+  1487→  open: boolean;
+  1488→  onOpenChange: (o: boolean) => void;
+  1489→  onSubmit: (qty: number) => void;
+  1490→  loading: boolean;
+  1491→}) {
+  1492→  const [qty, setQty] = useState(0);
+  1493→  useEffect(() => {
+  1494→    if (product) setQty(product.stockQty || 0);
+  1495→  }, [product]);
+  1496→  if (!product) return null;
+  1497→
+  1498→  return (
+  1499→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1500→      <DialogContent className="max-w-sm rounded-[4px]">
+  1501→        <DialogHeader>
+  1502→          <DialogTitle>Adjust Stock</DialogTitle>
+  1503→          <DialogDescription>
+  1504→            Set the new stock quantity for <b>{product.name}</b>.
+  1505→          </DialogDescription>
+  1506→        </DialogHeader>
+  1507→        <div className="space-y-2 py-1">
+  1508→          <Label className="text-xs">Current: {product.stockQty} {product.unit}</Label>
+  1509→          <Input
+  1510→            type="number"
+  1511→            value={qty}
+  1512→            onChange={(e) => setQty(Number(e.target.value))}
+  1513→            className="rounded-[4px]"
+  1514→          />
+  1515→          <div className="flex gap-2">
+  1516→            <Button
+  1517→              variant="outline"
+  1518→              size="sm"
+  1519→              className="flex-1 rounded-[4px]"
+  1520→              onClick={() => setQty(Math.max(0, qty - 1))}
+  1521→            >
+  1522→              <Minus className="h-3.5 w-3.5" />
+  1523→            </Button>
+  1524→            <Button
+  1525→              variant="outline"
+  1526→              size="sm"
+  1527→              className="flex-1 rounded-[4px]"
+  1528→              onClick={() => setQty(qty + 1)}
+  1529→            >
+  1530→              <Plus className="h-3.5 w-3.5" />
+  1531→            </Button>
+  1532→            <Button
+  1533→              variant="outline"
+  1534→              size="sm"
+  1535→              className="flex-1 rounded-[4px]"
+  1536→              onClick={() => setQty(product.reorderLevel)}
+  1537→            >
+  1538→              Reorder
+  1539→            </Button>
+  1540→          </div>
+  1541→        </div>
+  1542→        <DialogFooter>
+  1543→          <Button
+  1544→            variant="outline"
+  1545→            className="rounded-[4px]"
+  1546→            onClick={() => onOpenChange(false)}
+  1547→          >
+  1548→            Cancel
+  1549→          </Button>
+  1550→          <Button
+  1551→            className="rounded-[4px]"
+  1552→            style={{ backgroundColor: ERP_ORANGE }}
+  1553→            disabled={loading}
+  1554→            onClick={() => onSubmit(qty)}
+  1555→          >
+  1556→            {loading ? "Saving…" : "Save"}
+  1557→          </Button>
+  1558→        </DialogFooter>
+  1559→      </DialogContent>
+  1560→    </Dialog>
+  1561→  );
+  1562→}
+  1563→
+  1564→// ============================================================
+  1565→// ORDER DETAIL DIALOG
+  1566→// ============================================================
+  1567→function OrderDetailDialog({
+  1568→  order,
+  1569→  open,
+  1570→  onOpenChange,
+  1571→}: {
+  1572→  order: any | null;
+  1573→  open: boolean;
+  1574→  onOpenChange: (o: boolean) => void;
+  1575→}) {
+  1576→  const qc = useQueryClient();
+  1577→  const [status, setStatus] = useState<string>("");
+  1578→
+  1579→  useEffect(() => {
+  1580→    if (order) setStatus(order.status);
+  1581→  }, [order]);
+  1582→
+  1583→  const statusMut = useMutation({
+  1584→    mutationFn: (s: string) =>
+  1585→      api.patch(`/api/erp/orders/${order.id}`, { status: s }),
+  1586→    onSuccess: () => {
+  1587→      toast.success("Order status updated");
+  1588→      qc.invalidateQueries({ queryKey: ["erp-orders"] });
+  1589→      onOpenChange(false);
+  1590→    },
+  1591→    onError: (e: any) => toast.error(e.message || "Failed to update"),
+  1592→  });
+  1593→
+  1594→  if (!order) return null;
+  1595→  const items = order.items || [];
+  1596→
+  1597→  return (
+  1598→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1599→      <DialogContent className="max-w-2xl rounded-[4px]">
+  1600→        <DialogHeader>
+  1601→          <DialogTitle className="flex items-center gap-2">
+  1602→            <span className="font-mono text-sm">{order.orderNo}</span>
+  1603→            <Badge variant="secondary" className="rounded-[4px] text-[10px] capitalize">
+  1604→              {order.type}
+  1605→            </Badge>
+  1606→          </DialogTitle>
+  1607→          <DialogDescription>
+  1608→            Placed {fmtDate(order.orderDate)} · {order.currency}
+  1609→          </DialogDescription>
+  1610→        </DialogHeader>
+  1611→
+  1612→        <div className="space-y-3 py-1">
+  1613→          {/* Items */}
+  1614→          <div className="rounded-[4px] border border-border">
+  1615→            <div className="border-b border-border bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+  1616→              Line items ({items.length})
+  1617→            </div>
+  1618→            <div className="max-h-56 overflow-y-auto">
+  1619→              <table className="w-full text-sm">
+  1620→                <thead className="sticky top-0 bg-background">
+  1621→                  <tr className="border-b border-border text-left text-[10px] uppercase text-muted-foreground">
+  1622→                    <th className="px-3 py-1.5 font-medium">Product</th>
+  1623→                    <th className="px-3 py-1.5 text-right font-medium">Qty</th>
+  1624→                    <th className="px-3 py-1.5 text-right font-medium">Unit</th>
+  1625→                    <th className="px-3 py-1.5 text-right font-medium">Total</th>
+  1626→                  </tr>
+  1627→                </thead>
+  1628→                <tbody>
+  1629→                  {items.length === 0 ? (
+  1630→                    <tr>
+  1631→                      <td colSpan={4} className="px-3 py-4 text-center text-xs text-muted-foreground">
+  1632→                        No items
+  1633→                      </td>
+  1634→                    </tr>
+  1635→                  ) : (
+  1636→                    items.map((it: any) => (
+  1637→                      <tr key={it.id} className="border-b border-border/60 last:border-0">
+  1638→                        <td className="px-3 py-2">
+  1639→                          <div className="text-sm font-medium">
+  1640→                            {it.productName || "—"}
+  1641→                          </div>
+  1642→                          <div className="text-[10px] text-muted-foreground">
+  1643→                            {it.productSku}
+  1644→                          </div>
+  1645→                        </td>
+  1646→                        <td className="px-3 py-2 text-right text-sm">{it.quantity}</td>
+  1647→                        <td className="px-3 py-2 text-right text-sm">{fmtMoney(it.unitPrice)}</td>
+  1648→                        <td className="px-3 py-2 text-right text-sm font-semibold">
+  1649→                          {fmtMoney(it.total)}
+  1650→                        </td>
+  1651→                      </tr>
+  1652→                    ))
+  1653→                  )}
+  1654→                </tbody>
+  1655→                <tfoot>
+  1656→                  <tr className="border-t border-border bg-muted/30">
+  1657→                    <td colSpan={3} className="px-3 py-2 text-right text-xs font-medium">
+  1658→                      Grand total
+  1659→                    </td>
+  1660→                    <td className="px-3 py-2 text-right text-sm font-bold">
+  1661→                      {fmtMoney(order.total, order.currency)}
+  1662→                    </td>
+  1663→                  </tr>
+  1664→                </tfoot>
+  1665→              </table>
+  1666→            </div>
+  1667→          </div>
+  1668→
+  1669→          {/* Status update */}
+  1670→          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+  1671→            <div className="flex items-center gap-2">
+  1672→              <Label className="text-xs">Status:</Label>
+  1673→              <Select value={status} onValueChange={setStatus}>
+  1674→                <SelectTrigger className="h-8 w-40 rounded-[4px]">
+  1675→                  <SelectValue />
+  1676→                </SelectTrigger>
+  1677→                <SelectContent className="rounded-[4px]">
+  1678→                  {ORDER_STATUSES.map((s) => (
+  1679→                    <SelectItem key={s} value={s} className="capitalize">
+  1680→                      {s}
+  1681→                    </SelectItem>
+  1682→                  ))}
+  1683→                </SelectContent>
+  1684→              </Select>
+  1685→              <StatusBadge status={status} />
+  1686→            </div>
+  1687→            <Button
+  1688→              size="sm"
+  1689→              className="rounded-[4px]"
+  1690→              style={{ backgroundColor: ERP_ORANGE }}
+  1691→              disabled={status === order.status || statusMut.isPending}
+  1692→              onClick={() => statusMut.mutate(status)}
+  1693→            >
+  1694→              {statusMut.isPending ? "Updating…" : "Update status"}
+  1695→            </Button>
+  1696→          </div>
+  1697→
+  1698→          {order.notes && (
+  1699→            <div className="rounded-[4px] border border-border bg-muted/30 p-2 text-xs">
+  1700→              <span className="font-semibold">Notes: </span>
+  1701→              {order.notes}
+  1702→            </div>
+  1703→          )}
+  1704→        </div>
+  1705→      </DialogContent>
+  1706→    </Dialog>
+  1707→  );
+  1708→}
+  1709→
+  1710→// ============================================================
+  1711→// SUPPLIER FORM DIALOG
+  1712→// ============================================================
+  1713→function SupplierFormDialog({
+  1714→  open,
+  1715→  onOpenChange,
+  1716→  onSubmit,
+  1717→  loading,
+  1718→}: {
+  1719→  open: boolean;
+  1720→  onOpenChange: (o: boolean) => void;
+  1721→  onSubmit: (body: any) => void;
+  1722→  loading: boolean;
+  1723→}) {
+  1724→  const [form, setForm] = useState<any>({
+  1725→    name: "",
+  1726→    email: "",
+  1727→    phone: "",
+  1728→    contactPerson: "",
+  1729→    address: "",
+  1730→    rating: 3,
+  1731→    status: "active",
+  1732→  });
+  1733→
+  1734→  useEffect(() => {
+  1735→    if (open) {
+  1736→      setForm({
+  1737→        name: "",
+  1738→        email: "",
+  1739→        phone: "",
+  1740→        contactPerson: "",
+  1741→        address: "",
+  1742→        rating: 3,
+  1743→        status: "active",
+  1744→      });
+  1745→    }
+  1746→  }, [open]);
+  1747→
+  1748→  return (
+  1749→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1750→      <DialogContent className="max-w-lg rounded-[4px]">
+  1751→        <DialogHeader>
+  1752→          <DialogTitle>Add Supplier</DialogTitle>
+  1753→          <DialogDescription>Register a new vendor or supplier.</DialogDescription>
+  1754→        </DialogHeader>
+  1755→        <div className="grid gap-3 py-1">
+  1756→          <div className="grid grid-cols-2 gap-3">
+  1757→            <div className="space-y-1">
+  1758→              <Label className="text-xs">Name *</Label>
+  1759→              <Input
+  1760→                value={form.name}
+  1761→                onChange={(e) => setForm({ ...form, name: e.target.value })}
+  1762→                placeholder="Supplier name"
+  1763→                className="rounded-[4px]"
+  1764→              />
+  1765→            </div>
+  1766→            <div className="space-y-1">
+  1767→              <Label className="text-xs">Contact person</Label>
+  1768→              <Input
+  1769→                value={form.contactPerson}
+  1770→                onChange={(e) =>
+  1771→                  setForm({ ...form, contactPerson: e.target.value })
+  1772→                }
+  1773→                placeholder="Contact person"
+  1774→                className="rounded-[4px]"
+  1775→              />
+  1776→            </div>
+  1777→          </div>
+  1778→          <div className="grid grid-cols-2 gap-3">
+  1779→            <div className="space-y-1">
+  1780→              <Label className="text-xs">Email</Label>
+  1781→              <Input
+  1782→                type="email"
+  1783→                value={form.email}
+  1784→                onChange={(e) => setForm({ ...form, email: e.target.value })}
+  1785→                placeholder="sales@supplier.com"
+  1786→                className="rounded-[4px]"
+  1787→              />
+  1788→            </div>
+  1789→            <div className="space-y-1">
+  1790→              <Label className="text-xs">Phone</Label>
+  1791→              <Input
+  1792→                value={form.phone}
+  1793→                onChange={(e) => setForm({ ...form, phone: e.target.value })}
+  1794→                placeholder="+1 555 0100"
+  1795→                className="rounded-[4px]"
+  1796→              />
+  1797→            </div>
+  1798→          </div>
+  1799→          <div className="space-y-1">
+  1800→            <Label className="text-xs">Address</Label>
+  1801→            <Textarea
+  1802→              value={form.address}
+  1803→              onChange={(e) => setForm({ ...form, address: e.target.value })}
+  1804→              rows={2}
+  1805→              className="rounded-[4px]"
+  1806→            />
+  1807→          </div>
+  1808→          <div className="grid grid-cols-2 gap-3">
+  1809→            <div className="space-y-1">
+  1810→              <Label className="text-xs">Rating</Label>
+  1811→              <Select
+  1812→                value={String(form.rating)}
+  1813→                onValueChange={(v) => setForm({ ...form, rating: Number(v) })}
+  1814→              >
+  1815→                <SelectTrigger className="rounded-[4px]">
+  1816→                  <SelectValue />
+  1817→                </SelectTrigger>
+  1818→                <SelectContent className="rounded-[4px]">
+  1819→                  {[5, 4, 3, 2, 1].map((r) => (
+  1820→                    <SelectItem key={r} value={String(r)}>
+  1821→                      {"★".repeat(r)} ({r}.0)
+  1822→                    </SelectItem>
+  1823→                  ))}
+  1824→                </SelectContent>
+  1825→              </Select>
+  1826→            </div>
+  1827→            <div className="space-y-1">
+  1828→              <Label className="text-xs">Status</Label>
+  1829→              <Select
+  1830→                value={form.status}
+  1831→                onValueChange={(v) => setForm({ ...form, status: v })}
+  1832→              >
+  1833→                <SelectTrigger className="rounded-[4px]">
+  1834→                  <SelectValue />
+  1835→                </SelectTrigger>
+  1836→                <SelectContent className="rounded-[4px]">
+  1837→                  <SelectItem value="active">Active</SelectItem>
+  1838→                  <SelectItem value="inactive">Inactive</SelectItem>
+  1839→                </SelectContent>
+  1840→              </Select>
+  1841→            </div>
+  1842→          </div>
+  1843→        </div>
+  1844→        <DialogFooter>
+  1845→          <Button
+  1846→            variant="outline"
+  1847→            className="rounded-[4px]"
+  1848→            onClick={() => onOpenChange(false)}
+  1849→          >
+  1850→            Cancel
+  1851→          </Button>
+  1852→          <Button
+  1853→            className="rounded-[4px]"
+  1854→            style={{ backgroundColor: ERP_ORANGE }}
+  1855→            disabled={!form.name || loading}
+  1856→            onClick={() => onSubmit(form)}
+  1857→          >
+  1858→            {loading ? "Adding…" : "Add supplier"}
+  1859→          </Button>
+  1860→        </DialogFooter>
+  1861→      </DialogContent>
+  1862→    </Dialog>
+  1863→  );
+  1864→}
+  1865→

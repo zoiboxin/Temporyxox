@@ -1,0 +1,751 @@
+     1→"use client";
+     2→
+     3→import { useQuery } from "@tanstack/react-query";
+     4→import { api } from "@/lib/api-client";
+     5→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+     6→import { Badge } from "@/components/ui/badge";
+     7→import { Button } from "@/components/ui/button";
+     8→import { Progress } from "@/components/ui/progress";
+     9→import { ScrollArea } from "@/components/ui/scroll-area";
+    10→import { AnimatedCounter, parseDisplayValue } from "@/components/oryxos/shared/animated-counter";
+    11→import {
+    12→  Users,
+    13→  Contact,
+    14→  KanbanSquare,
+    15→  Package,
+    16→  DollarSign,
+    17→  TrendingUp,
+    18→  CheckSquare,
+    19→  Activity as ActivityIcon,
+    20→  ArrowUpRight,
+    21→  ArrowDownRight,
+    22→  Calendar,
+    23→  Sparkles,
+    24→  Building2,
+    25→  MessageSquare,
+    26→  Briefcase,
+    27→  AlertTriangle,
+    28→  AlertOctagon,
+    29→  Clock,
+    30→  Receipt,
+    31→  Trophy,
+    32→  Target,
+    33→  UserPlus,
+    34→  Zap,
+    35→  Plus,
+    36→  FileText,
+    37→  Phone,
+    38→  Mail,
+    39→  ChevronRight,
+    40→  Lightbulb,
+    41→} from "lucide-react";
+    42→import {
+    43→  BarChart,
+    44→  Bar,
+    45→  XAxis,
+    46→  YAxis,
+    47→  Tooltip,
+    48→  ResponsiveContainer,
+    49→  PieChart,
+    50→  Pie,
+    51→  Cell,
+    52→  Area,
+    53→  AreaChart,
+    54→  CartesianGrid,
+    55→} from "recharts";
+    56→import { useAppStore } from "@/stores/app-store";
+    57→
+    58→export function OverviewModule() {
+    59→  const setModule = useAppStore((s) => s.setModule);
+    60→  const { data, isLoading } = useQuery({
+    61→    queryKey: ["dashboard"],
+    62→    queryFn: () => api.get<any>("/api/dashboard"),
+    63→  });
+    64→
+    65→  const stats = data?.stats;
+    66→  const trend = data?.revenueTrend || [];
+    67→  const distribution = data?.moduleDistribution || [];
+    68→  const taskBreakdown = data?.taskBreakdown || [];
+    69→  const recentActivity = data?.recentActivity || [];
+    70→  const upcomingProjects = data?.upcomingProjects || [];
+    71→
+    72→  const kpis = [
+    73→    {
+    74→      label: "Total Revenue",
+    75→      value: stats ? `$${(stats.revenue / 1000).toFixed(0)}K` : "—",
+    76→      change: "+12.5%",
+    77→      up: true,
+    78→      icon: DollarSign,
+    79→      color: "#107C10",
+    80→      module: "erp" as const,
+    81→      spark: [40, 55, 45, 70, 65, 80, 95],
+    82→    },
+    83→    {
+    84→      label: "Pipeline Value",
+    85→      value: stats ? `$${(stats.pipelineValue / 1000).toFixed(0)}K` : "—",
+    86→      change: "+8.2%",
+    87→      up: true,
+    88→      icon: TrendingUp,
+    89→      color: "#0078D4",
+    90→      module: "crm" as const,
+    91→      spark: [30, 42, 38, 55, 60, 72, 85],
+    92→    },
+    93→    {
+    94→      label: "Active Projects",
+    95→      value: stats ? `${stats.activeProjects}` : "—",
+    96→      change: "+2",
+    97→      up: true,
+    98→      icon: KanbanSquare,
+    99→      color: "#5C2D91",
+   100→      module: "projects" as const,
+   101→      spark: [8, 10, 9, 12, 14, 13, 16],
+   102→    },
+   103→    {
+   104→      label: "Open Tasks",
+   105→      value: stats ? `${stats.openTasks}` : "—",
+   106→      change: "-5",
+   107→      up: false,
+   108→      icon: CheckSquare,
+   109→      color: "#D83B01",
+   110→      module: "projects" as const,
+   111→      spark: [25, 22, 28, 20, 18, 15, 12],
+   112→    },
+   113→    {
+   114→      label: "Employees",
+   115→      value: stats ? `${stats.employees}` : "—",
+   116→      change: "+3",
+   117→      up: true,
+   118→      icon: Users,
+   119→      color: "#107C10",
+   120→      module: "hr" as const,
+   121→      spark: [200, 205, 210, 215, 220, 225, 228],
+   122→    },
+   123→    {
+   124→      label: "Customers",
+   125→      value: stats ? `${stats.customers}` : "—",
+   126→      change: "+4",
+   127→      up: true,
+   128→      icon: Contact,
+   129→      color: "#0078D4",
+   130→      module: "crm" as const,
+   131→      spark: [120, 128, 135, 140, 148, 155, 162],
+   132→    },
+   133→    {
+   134→      label: "Products",
+   135→      value: stats ? `${stats.products}` : "—",
+   136→      change: "0",
+   137→      up: true,
+   138→      icon: Package,
+   139→      color: "#D83B01",
+   140→      module: "erp" as const,
+   141→      spark: [60, 60, 60, 60, 60, 60, 60],
+   142→    },
+   143→    {
+   144→      label: "Pending Leaves",
+   145→      value: stats ? `${stats.pendingLeaves}` : "—",
+   146→      change: stats?.pendingLeaves > 0 ? "needs action" : "all clear",
+   147→      up: stats?.pendingLeaves > 0,
+   148→      icon: Calendar,
+   149→      color: "#FFB900",
+   150→      module: "hr" as const,
+   151→      spark: [2, 1, 3, 2, 4, 3, 5],
+   152→    },
+   153→  ];
+   154→
+   155→  return (
+   156→    <div className="p-4 sm:p-6">
+   157→      {/* Header */}
+   158→      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+   159→        <div>
+   160→          <h1 className="text-2xl font-bold tracking-tight">Welcome back 👋</h1>
+   161→          <p className="mt-1 text-sm text-muted-foreground">
+   162→            Here's what's happening across your workspace today.
+   163→          </p>
+   164→        </div>
+   165→        <div className="flex gap-2">
+   166→          <Button
+   167→            size="sm"
+   168→            className="rounded-[4px] border border-primary/30 bg-primary/10 text-primary hover:bg-primary/15"
+   169→            onClick={() => setModule("ai-assistant")}
+   170→          >
+   171→            <Sparkles className="mr-1.5 h-4 w-4" />
+   172→            Ask AI
+   173→          </Button>
+   174→          <Button size="sm" className="rounded-[4px] bg-primary shadow-sm hover:bg-primary/90">
+   175→            <Briefcase className="mr-1.5 h-4 w-4" />
+   176→            New project
+   177→          </Button>
+   178→        </div>
+   179→      </div>
+   180→
+   181→      {/* KPI cards */}
+   182→      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+   183→        {kpis.map((kpi) => {
+   184→          const max = Math.max(...kpi.spark);
+   185→          const min = Math.min(...kpi.spark);
+   186→          const range = max - min || 1;
+   187→          const pts = kpi.spark
+   188→            .map((v, i) => `${(i / (kpi.spark.length - 1)) * 100},${30 - ((v - min) / range) * 26 - 2}`)
+   189→            .join(" ");
+   190→          return (
+   191→            <Card
+   192→              key={kpi.label}
+   193→              className="group relative cursor-pointer overflow-hidden rounded-[4px] border-border transition-all hover:-translate-y-1 hover:shadow-lg"
+   194→              onClick={() => setModule(kpi.module)}
+   195→            >
+   196→              {/* Colored top accent that grows on hover */}
+   197→              <div
+   198→                className="absolute inset-x-0 top-0 h-0.5 transition-all duration-300 group-hover:h-1"
+   199→                style={{ backgroundColor: kpi.color }}
+   200→              />
+   201→              {/* Subtle gradient glow on hover */}
+   202→              <div
+   203→                className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+   204→                style={{
+   205→                  background: `radial-gradient(circle at 50% 0%, ${kpi.color}08 0%, transparent 70%)`,
+   206→                }}
+   207→              />
+   208→              <CardContent className="relative p-5">
+   209→                <div className="flex items-start justify-between">
+   210→                  <div
+   211→                    className="flex h-10 w-10 items-center justify-center rounded-[4px] transition-transform group-hover:scale-110"
+   212→                    style={{ backgroundColor: `${kpi.color}15` }}
+   213→                  >
+   214→                    <kpi.icon className="h-5 w-5" style={{ color: kpi.color }} />
+   215→                  </div>
+   216→                  <div
+   217→                    className={`flex items-center gap-0.5 rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold ${
+   218→                      kpi.up ? "bg-[#107C10]/10 text-[#107C10]" : "bg-[#D83B01]/10 text-[#D83B01]"
+   219→                    }`}
+   220→                  >
+   221→                    {kpi.up ? (
+   222→                      <ArrowUpRight className="h-3 w-3" />
+   223→                    ) : (
+   224→                      <ArrowDownRight className="h-3 w-3" />
+   225→                    )}
+   226→                    {kpi.change}
+   227→                  </div>
+   228→                </div>
+   229→                <div className="mt-4 text-2xl font-bold tracking-tight">
+   230→                  {isLoading ? (
+   231→                    <div className="h-7 w-16 animate-pulse rounded-[4px] bg-muted" />
+   232→                  ) : (
+   233→                    <AnimatedValue display={kpi.value} color={kpi.color} />
+   234→                  )}
+   235→                </div>
+   236→                <div className="mt-1 text-xs font-medium text-muted-foreground">
+   237→                  {kpi.label}
+   238→                </div>
+   239→                {/* Sparkline */}
+   240→                <div className="mt-2.5 h-6 w-full">
+   241→                  <svg viewBox="0 0 100 30" preserveAspectRatio="none" className="h-full w-full">
+   242→                    <defs>
+   243→                      <linearGradient id={`spark-${kpi.label}`} x1="0" y1="0" x2="0" y2="1">
+   244→                        <stop offset="0%" stopColor={kpi.color} stopOpacity="0.3" />
+   245→                        <stop offset="100%" stopColor={kpi.color} stopOpacity="0" />
+   246→                      </linearGradient>
+   247→                    </defs>
+   248→                    <polyline
+   249→                      points={`0,30 ${pts} 100,30`}
+   250→                      fill={`url(#spark-${kpi.label})`}
+   251→                      stroke="none"
+   252→                    />
+   253→                    <polyline
+   254→                      points={pts}
+   255→                      fill="none"
+   256→                      stroke={kpi.color}
+   257→                      strokeWidth="1.5"
+   258→                      strokeLinecap="round"
+   259→                      strokeLinejoin="round"
+   260→                      vectorEffect="non-scaling-stroke"
+   261→                    />
+   262→                  </svg>
+   263→                </div>
+   264→              </CardContent>
+   265→            </Card>
+   266→          );
+   267→        })}
+   268→      </div>
+   269→
+   270→      {/* AI Insights + Quick Actions row */}
+   271→      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+   272→        <AiInsightsPanel />
+   273→        <QuickActionsWidget />
+   274→      </div>
+   275→
+   276→      {/* Charts row */}
+   277→      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+   278→        {/* Revenue trend */}
+   279→        <Card className="rounded-[4px] lg:col-span-2">
+   280→          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
+   281→            <CardTitle className="text-base font-semibold">Revenue Overview</CardTitle>
+   282→            <div className="flex gap-1.5">
+   283→              <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+   284→                Last 6 months
+   285→              </Badge>
+   286→            </div>
+   287→          </CardHeader>
+   288→          <CardContent>
+   289→            <div className="h-64 w-full">
+   290→              <ResponsiveContainer width="100%" height="100%">
+   291→                <AreaChart data={trend} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+   292→                  <defs>
+   293→                    <linearGradient id="revGradient" x1="0" y1="0" x2="0" y2="1">
+   294→                      <stop offset="5%" stopColor="#0078D4" stopOpacity={0.3} />
+   295→                      <stop offset="95%" stopColor="#0078D4" stopOpacity={0} />
+   296→                    </linearGradient>
+   297→                  </defs>
+   298→                  <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" vertical={false} />
+   299→                  <XAxis
+   300→                    dataKey="label"
+   301→                    tick={{ fontSize: 11, fill: "#605E5C" }}
+   302→                    axisLine={false}
+   303→                    tickLine={false}
+   304→                  />
+   305→                  <YAxis
+   306→                    tick={{ fontSize: 11, fill: "#605E5C" }}
+   307→                    axisLine={false}
+   308→                    tickLine={false}
+   309→                    tickFormatter={(v) => `$${v / 1000}K`}
+   310→                  />
+   311→                  <Tooltip
+   312→                    contentStyle={{
+   313→                      borderRadius: "4px",
+   314→                      border: "1px solid #EDEBE9",
+   315→                      fontSize: "12px",
+   316→                    }}
+   317→                    formatter={(v: any) => [`$${v.toLocaleString()}`, "Revenue"]}
+   318→                  />
+   319→                  <Area
+   320→                    type="monotone"
+   321→                    dataKey="value"
+   322→                    stroke="#0078D4"
+   323→                    strokeWidth={2}
+   324→                    fill="url(#revGradient)"
+   325→                  />
+   326→                </AreaChart>
+   327→              </ResponsiveContainer>
+   328→            </div>
+   329→          </CardContent>
+   330→        </Card>
+   331→
+   332→        {/* Module distribution */}
+   333→        <Card className="rounded-[4px]">
+   334→          <CardHeader className="pb-3">
+   335→            <CardTitle className="text-base font-semibold">Workspace Distribution</CardTitle>
+   336→          </CardHeader>
+   337→          <CardContent>
+   338→            <div className="h-44">
+   339→              <ResponsiveContainer width="100%" height="100%">
+   340→                <PieChart>
+   341→                  <Pie
+   342→                    data={distribution}
+   343→                    dataKey="value"
+   344→                    nameKey="label"
+   345→                    cx="50%"
+   346→                    cy="50%"
+   347→                    innerRadius={42}
+   348→                    outerRadius={64}
+   349→                    paddingAngle={2}
+   350→                  >
+   351→                    {distribution.map((entry: any, i: number) => (
+   352→                      <Cell key={i} fill={entry.color} />
+   353→                    ))}
+   354→                  </Pie>
+   355→                  <Tooltip
+   356→                    contentStyle={{
+   357→                      borderRadius: "4px",
+   358→                      border: "1px solid #EDEBE9",
+   359→                      fontSize: "12px",
+   360→                    }}
+   361→                  />
+   362→                </PieChart>
+   363→              </ResponsiveContainer>
+   364→            </div>
+   365→            <div className="mt-3 space-y-1.5">
+   366→              {distribution.map((d: any) => (
+   367→                <div key={d.label} className="flex items-center justify-between text-xs">
+   368→                  <div className="flex items-center gap-2">
+   369→                    <span
+   370→                      className="h-2.5 w-2.5 rounded-[2px]"
+   371→                      style={{ backgroundColor: d.color }}
+   372→                    />
+   373→                    <span className="text-muted-foreground">{d.label}</span>
+   374→                  </div>
+   375→                  <span className="font-semibold">{d.value}</span>
+   376→                </div>
+   377→              ))}
+   378→            </div>
+   379→          </CardContent>
+   380→        </Card>
+   381→      </div>
+   382→
+   383→      {/* Bottom row */}
+   384→      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+   385→        {/* Task breakdown */}
+   386→        <Card className="rounded-[4px]">
+   387→          <CardHeader className="pb-3">
+   388→            <CardTitle className="text-base font-semibold">Task Status</CardTitle>
+   389→          </CardHeader>
+   390→          <CardContent>
+   391→            <div className="h-40">
+   392→              <ResponsiveContainer width="100%" height="100%">
+   393→                <BarChart data={taskBreakdown} layout="vertical" margin={{ left: 10, right: 10 }}>
+   394→                  <XAxis type="number" hide />
+   395→                  <YAxis
+   396→                    type="category"
+   397→                    dataKey="status"
+   398→                    tick={{ fontSize: 11, fill: "#605E5C" }}
+   399→                    axisLine={false}
+   400→                    tickLine={false}
+   401→                    width={80}
+   402→                    tickFormatter={(v) =>
+   403→                      v.replace("-", " ").replace(/\b\w/g, (c) => c.toUpperCase())
+   404→                    }
+   405→                  />
+   406→                  <Tooltip
+   407→                    contentStyle={{
+   408→                      borderRadius: "4px",
+   409→                      border: "1px solid #EDEBE9",
+   410→                      fontSize: "12px",
+   411→                    }}
+   412→                  />
+   413→                  <Bar dataKey="count" radius={[0, 4, 4, 0]}>
+   414→                    {taskBreakdown.map((t: any, i: number) => (
+   415→                      <Cell key={i} fill={t.color} />
+   416→                    ))}
+   417→                  </Bar>
+   418→                </BarChart>
+   419→              </ResponsiveContainer>
+   420→            </div>
+   421→          </CardContent>
+   422→        </Card>
+   423→
+   424→        {/* Recent activity */}
+   425→        <Card className="rounded-[4px] lg:col-span-2">
+   426→          <CardHeader className="flex flex-row items-center justify-between pb-3">
+   427→            <CardTitle className="text-base font-semibold">Recent Activity</CardTitle>
+   428→            <Button variant="ghost" size="sm" className="rounded-[4px] text-xs">
+   429→              View all
+   430→            </Button>
+   431→          </CardHeader>
+   432→          <CardContent>
+   433→            <ScrollArea className="h-48 pr-4">
+   434→              <div className="space-y-3">
+   435→                {recentActivity.length === 0 ? (
+   436→                  <div className="py-8 text-center text-sm text-muted-foreground">
+   437→                    No recent activity
+   438→                  </div>
+   439→                ) : (
+   440→                  recentActivity.map((a: any) => (
+   441→                    <div key={a.id} className="flex gap-3">
+   442→                      <div
+   443→                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px]"
+   444→                        style={{
+   445→                          backgroundColor:
+   446→                            a.type === "call"
+   447→                              ? "#DEECF9"
+   448→                              : a.type === "email"
+   449→                              ? "#DFF6DD"
+   450→                              : a.type === "meeting"
+   451→                              ? "#EAE3F2"
+   452→                              : "#FFF4CE",
+   453→                        }}
+   454→                      >
+   455→                        <ActivityIcon
+   456→                          className="h-4 w-4"
+   457→                          style={{
+   458→                            color:
+   459→                              a.type === "call"
+   460→                                ? "#0078D4"
+   461→                                : a.type === "email"
+   462→                                ? "#107C10"
+   463→                                : a.type === "meeting"
+   464→                                ? "#5C2D91"
+   465→                                : "#D83B01",
+   466→                          }}
+   467→                        />
+   468→                      </div>
+   469→                      <div className="min-w-0 flex-1">
+   470→                        <div className="flex items-center justify-between gap-2">
+   471→                          <span className="truncate text-sm font-medium">{a.title}</span>
+   472→                          <span className="shrink-0 text-[10px] text-muted-foreground">
+   473→                            {new Date(a.createdAt).toLocaleDateString("en-US", {
+   474→                              month: "short",
+   475→                              day: "numeric",
+   476→                            })}
+   477→                          </span>
+   478→                        </div>
+   479→                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+   480→                          <Badge
+   481→                            variant="secondary"
+   482→                            className="rounded-[4px] px-1.5 py-0 text-[9px] capitalize"
+   483→                          >
+   484→                            {a.type}
+   485→                          </Badge>
+   486→                          {a.userName && <span>by {a.userName}</span>}
+   487→                          {a.customerName && <span>· {a.customerName}</span>}
+   488→                        </div>
+   489→                      </div>
+   490→                    </div>
+   491→                  ))
+   492→                )}
+   493→              </div>
+   494→            </ScrollArea>
+   495→          </CardContent>
+   496→        </Card>
+   497→      </div>
+   498→
+   499→      {/* Upcoming projects */}
+   500→      <Card className="mt-4 rounded-[4px]">
+   501→        <CardHeader className="flex flex-row items-center justify-between pb-3">
+   502→          <CardTitle className="text-base font-semibold">Active Projects</CardTitle>
+   503→          <Button
+   504→            variant="ghost"
+   505→            size="sm"
+   506→            className="rounded-[4px] text-xs"
+   507→            onClick={() => setModule("projects")}
+   508→          >
+   509→            View all
+   510→          </Button>
+   511→        </CardHeader>
+   512→        <CardContent>
+   513→          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+   514→            {upcomingProjects.length === 0 ? (
+   515→              <div className="col-span-full py-8 text-center text-sm text-muted-foreground">
+   516→                No active projects
+   517→              </div>
+   518→            ) : (
+   519→              upcomingProjects.map((p: any) => (
+   520→                <div
+   521→                  key={p.id}
+   522→                  className="cursor-pointer rounded-[4px] border border-border bg-card p-3 transition-all hover:shadow-md"
+   523→                  onClick={() => setModule("projects")}
+   524→                >
+   525→                  <div className="flex items-center gap-2">
+   526→                    <span
+   527→                      className="flex h-7 w-7 items-center justify-center rounded-[4px] text-[10px] font-bold text-white"
+   528→                      style={{ backgroundColor: p.color }}
+   529→                    >
+   530→                      {p.key}
+   531→                    </span>
+   532→                    <span className="truncate text-sm font-semibold">{p.name}</span>
+   533→                  </div>
+   534→                  <div className="mt-3">
+   535→                    <div className="mb-1 flex justify-between text-[10px] text-muted-foreground">
+   536→                      <span>Progress</span>
+   537→                      <span className="font-medium">{p.progress}%</span>
+   538→                    </div>
+   539→                    <Progress
+   540→                      value={p.progress}
+   541→                      className="h-1.5 rounded-[4px]"
+   542→                      style={
+   543→                        { "--progress-color": p.color } as React.CSSProperties
+   544→                      }
+   545→                    />
+   546→                  </div>
+   547→                  <div className="mt-2 flex items-center justify-between">
+   548→                    <Badge
+   549→                      variant="secondary"
+   550→                      className="rounded-[4px] px-1.5 py-0 text-[9px] capitalize"
+   551→                    >
+   552→                      {p.priority}
+   553→                    </Badge>
+   554→                    {p.dueDate && (
+   555→                      <span className="text-[10px] text-muted-foreground">
+   556→                        {new Date(p.dueDate).toLocaleDateString("en-US", {
+   557→                          month: "short",
+   558→                          day: "numeric",
+   559→                        })}
+   560→                      </span>
+   561→                    )}
+   562→                  </div>
+   563→                </div>
+   564→              ))
+   565→            )}
+   566→          </div>
+   567→        </CardContent>
+   568→      </Card>
+   569→    </div>
+   570→  );
+   571→}
+   572→
+   573→// Helper: renders either an AnimatedCounter or plain text depending on parseability
+   574→function AnimatedValue({ display, color }: { display: string; color: string }) {
+   575→  const parsed = parseDisplayValue(display);
+   576→  if (parsed) {
+   577→    return (
+   578→      <AnimatedCounter
+   579→        value={parsed.value}
+   580→        prefix={parsed.prefix}
+   581→        suffix={parsed.suffix}
+   582→        decimals={parsed.decimals}
+   583→        style={{ color }}
+   584→      />
+   585→    );
+   586→  }
+   587→  return <span style={{ color }}>{display}</span>;
+   588→}
+   589→
+   590→// ===== AI Insights Panel =====
+   591→const INSIGHT_ICONS: Record<string, any> = {
+   592→  AlertTriangle,
+   593→  AlertOctagon,
+   594→  Clock,
+   595→  Receipt,
+   596→  Trophy,
+   597→  Target,
+   598→  UserPlus,
+   599→  Package,
+   600→  TrendingUp,
+   601→  Calendar,
+   602→  Lightbulb,
+   603→};
+   604→
+   605→function AiInsightsPanel() {
+   606→  const setModule = useAppStore((s) => s.setModule);
+   607→  const { data, isLoading } = useQuery({
+   608→    queryKey: ["ai-insights"],
+   609→    queryFn: () => api.get<any>("/api/ai/insights"),
+   610→    refetchInterval: 60000, // refresh every 60s
+   611→  });
+   612→
+   613→  const insights = data?.insights || [];
+   614→  const summary = data?.summary;
+   615→
+   616→  return (
+   617→    <Card className="overflow-hidden rounded-[4px] lg:col-span-2">
+   618→      <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-border bg-gradient-to-r from-primary/5 to-transparent pb-3">
+   619→        <div className="flex items-center gap-2">
+   620→          <div className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-primary">
+   621→            <Sparkles className="h-4 w-4 text-white" />
+   622→          </div>
+   623→          <div>
+   624→            <CardTitle className="text-base font-semibold">AI Insights</CardTitle>
+   625→            <p className="text-[10px] text-muted-foreground">Smart recommendations from your data</p>
+   626→          </div>
+   627→        </div>
+   628→        {summary && summary.total > 0 && (
+   629→          <div className="flex items-center gap-1.5">
+   630→            {summary.high > 0 && (
+   631→              <Badge className="rounded-[4px] bg-[#A4262C]/10 text-[10px] text-[#A4262C]">
+   632→                {summary.high} urgent
+   633→              </Badge>
+   634→            )}
+   635→            {summary.medium > 0 && (
+   636→              <Badge className="rounded-[4px] bg-[#FFB900]/10 text-[10px] text-[#926800]">
+   637→                {summary.medium} medium
+   638→              </Badge>
+   639→            )}
+   640→          </div>
+   641→        )}
+   642→      </CardHeader>
+   643→      <CardContent className="p-3">
+   644→        {isLoading ? (
+   645→          <div className="space-y-2">
+   646→            {[1, 2, 3].map((i) => (
+   647→              <div key={i} className="h-14 animate-pulse rounded-[4px] bg-muted/40" />
+   648→            ))}
+   649→          </div>
+   650→        ) : insights.length === 0 ? (
+   651→          <div className="flex flex-col items-center py-8 text-center">
+   652→            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#107C10]/10">
+   653→              <CheckSquare className="h-6 w-6 text-[#107C10]" />
+   654→            </div>
+   655→            <p className="mt-3 text-sm font-medium text-foreground">All clear!</p>
+   656→            <p className="text-xs text-muted-foreground">No urgent items need your attention</p>
+   657→          </div>
+   658→        ) : (
+   659→          <ScrollArea className="max-h-[280px]">
+   660→            <div className="space-y-1.5 pr-2">
+   661→              {insights.map((insight: any) => {
+   662→                const Icon = INSIGHT_ICONS[insight.icon] || Lightbulb;
+   663→                return (
+   664→                  <div
+   665→                    key={insight.id}
+   666→                    className="group flex cursor-pointer items-start gap-3 rounded-[4px] border border-border/60 p-2.5 transition-all hover:border-primary/30 hover:bg-accent/30"
+   667→                    onClick={() => setModule(insight.module)}
+   668→                  >
+   669→                    <div
+   670→                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] transition-transform group-hover:scale-110"
+   671→                      style={{ backgroundColor: `${insight.color}15` }}
+   672→                    >
+   673→                      <Icon className="h-4 w-4" style={{ color: insight.color }} />
+   674→                    </div>
+   675→                    <div className="min-w-0 flex-1">
+   676→                      <div className="flex items-center justify-between gap-2">
+   677→                        <span className="truncate text-xs font-semibold">{insight.title}</span>
+   678→                        <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
+   679→                      </div>
+   680→                      <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+   681→                        {insight.description}
+   682→                      </p>
+   683→                    </div>
+   684→                  </div>
+   685→                );
+   686→              })}
+   687→            </div>
+   688→          </ScrollArea>
+   689→        )}
+   690→      </CardContent>
+   691→    </Card>
+   692→  );
+   693→}
+   694→
+   695→// ===== Quick Actions Widget =====
+   696→function QuickActionsWidget() {
+   697→  const setModule = useAppStore((s) => s.setModule);
+   698→
+   699→  const actions = [
+   700→    { label: "New Invoice", icon: FileText, color: "#008575", module: "finance" as const },
+   701→    { label: "Add Task", icon: CheckSquare, color: "#5C2D91", module: "projects" as const },
+   702→    { label: "Log Expense", icon: Receipt, color: "#D83B01", module: "finance" as const },
+   703→    { label: "Schedule", icon: Calendar, color: "#0078D4", module: "calendar" as const },
+   704→    { label: "Add Employee", icon: UserPlus, color: "#107C10", module: "hr" as const },
+   705→    { label: "Send Message", icon: Mail, color: "#6264A7", module: "collaboration" as const },
+   706→  ];
+   707→
+   708→  return (
+   709→    <Card className="overflow-hidden rounded-[4px]">
+   710→      <CardHeader className="border-b border-border bg-gradient-to-r from-[#5C2D91]/5 to-transparent pb-3">
+   711→        <div className="flex items-center gap-2">
+   712→          <div className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-[#5C2D91]">
+   713→            <Zap className="h-4 w-4 text-white" />
+   714→          </div>
+   715→          <div>
+   716→            <CardTitle className="text-base font-semibold">Quick Actions</CardTitle>
+   717→            <p className="text-[10px] text-muted-foreground">Jump to common tasks</p>
+   718→          </div>
+   719→        </div>
+   720→      </CardHeader>
+   721→      <CardContent className="p-3">
+   722→        <div className="grid grid-cols-2 gap-2">
+   723→          {actions.map((action) => (
+   724→            <button
+   725→              key={action.label}
+   726→              onClick={() => setModule(action.module)}
+   727→              className="group flex items-center gap-2.5 rounded-[4px] border border-border/60 p-2.5 transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-sm"
+   728→            >
+   729→              <div
+   730→                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[4px] transition-transform group-hover:scale-110"
+   731→                style={{ backgroundColor: `${action.color}15` }}
+   732→              >
+   733→                <action.icon className="h-4 w-4" style={{ color: action.color }} />
+   734→              </div>
+   735→              <span className="text-xs font-medium">{action.label}</span>
+   736→            </button>
+   737→          ))}
+   738→        </div>
+   739→        <div className="mt-3 rounded-[4px] border border-dashed border-border bg-muted/20 p-2.5">
+   740→          <div className="flex items-center gap-2">
+   741→            <Lightbulb className="h-3.5 w-3.5 shrink-0 text-[#FFB900]" />
+   742→            <p className="text-[10px] text-muted-foreground">
+   743→              Press <kbd className="rounded-[4px] border border-border bg-background px-1 py-0.5 text-[9px] font-semibold">⌘K</kbd> to open the command palette
+   744→            </p>
+   745→          </div>
+   746→        </div>
+   747→      </CardContent>
+   748→    </Card>
+   749→  );
+   750→}
+   751→

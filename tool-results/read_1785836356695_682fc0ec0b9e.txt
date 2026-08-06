@@ -1,0 +1,1196 @@
+     1→"use client";
+     2→
+     3→import { useState } from "react";
+     4→import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+     5→import { api } from "@/lib/api-client";
+     6→import { useAppStore } from "@/stores/app-store";
+     7→import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+     8→import { Badge } from "@/components/ui/badge";
+     9→import { Button } from "@/components/ui/button";
+    10→import { Input } from "@/components/ui/input";
+    11→import { Label } from "@/components/ui/label";
+    12→import { Textarea } from "@/components/ui/textarea";
+    13→import { Switch } from "@/components/ui/switch";
+    14→import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+    15→import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+    16→import {
+    17→  Select,
+    18→  SelectContent,
+    19→  SelectItem,
+    20→  SelectTrigger,
+    21→  SelectValue,
+    22→} from "@/components/ui/select";
+    23→import { Skeleton } from "@/components/ui/skeleton";
+    24→import { Separator } from "@/components/ui/separator";
+    25→import { toast } from "sonner";
+    26→import { useTheme } from "next-themes";
+    27→import {
+    28→  Settings as SettingsIcon,
+    29→  User,
+    30→  Building2,
+    31→  Bell,
+    32→  Shield,
+    33→  Palette,
+    34→  Mail,
+    35→  Phone,
+    36→  Briefcase,
+    37→  MapPin,
+    38→  Globe,
+    39→  Clock,
+    40→  Check,
+    41→  Smartphone,
+    42→  Monitor,
+    43→  Moon,
+    44→  Sun,
+    45→  Laptop,
+    46→  Lock,
+    47→  KeyRound,
+    48→  Smartphone as SmartphoneIcon,
+    49→  LogOut,
+    50→  Eye,
+    51→  EyeOff,
+    52→  Loader2,
+    53→  Camera,
+    54→  Crown,
+    55→  Users,
+    56→  Languages,
+    57→  CheckCircle2,
+    58→  AlertCircle,
+    59→} from "lucide-react";
+    60→import { PLAN_LABELS } from "@/lib/modules";
+    61→
+    62→const SETTINGS_ACCENT = "#605E5C";
+    63→
+    64→const COUNTRIES = [
+    65→  "Qatar",
+    66→  "United Arab Emirates",
+    67→  "Saudi Arabia",
+    68→  "Kuwait",
+    69→  "Bahrain",
+    70→  "Oman",
+    71→  "Egypt",
+    72→  "Jordan",
+    73→  "United States",
+    74→  "United Kingdom",
+    75→  "Germany",
+    76→  "France",
+    77→  "Singapore",
+    78→  "Japan",
+    79→  "Australia",
+    80→];
+    81→
+    82→const TIMEZONES = [
+    83→  "UTC",
+    84→  "Asia/Qatar",
+    85→  "Asia/Dubai",
+    86→  "Asia/Riyadh",
+    87→  "Asia/Kuwait",
+    88→  "Asia/Bahrain",
+    89→  "Asia/Muscat",
+    90→  "Africa/Cairo",
+    91→  "Asia/Amman",
+    92→  "America/New_York",
+    93→  "America/Los_Angeles",
+    94→  "Europe/London",
+    95→  "Europe/Berlin",
+    96→  "Europe/Paris",
+    97→  "Asia/Singapore",
+    98→  "Asia/Tokyo",
+    99→  "Australia/Sydney",
+   100→];
+   101→
+   102→const INDUSTRIES = [
+   103→  "Technology",
+   104→  "Finance",
+   105→  "Healthcare",
+   106→  "Education",
+   107→  "Manufacturing",
+   108→  "Retail",
+   109→  "Real Estate",
+   110→  "Construction",
+   111→  "Media",
+   112→  "Government",
+   113→  "Non-profit",
+   114→  "Other",
+   115→];
+   116→
+   117→function initialsOf(name?: string) {
+   118→  if (!name) return "U";
+   119→  return name
+   120→    .split(" ")
+   121→    .filter(Boolean)
+   122→    .map((p) => p[0])
+   123→    .slice(0, 2)
+   124→    .join("")
+   125→    .toUpperCase();
+   126→}
+   127→
+   128→// ============ Main Module ============
+   129→export function SettingsModule() {
+   130→  const [tab, setTab] = useState("profile");
+   131→
+   132→  const { data, isLoading } = useQuery({
+   133→    queryKey: ["auth-profile"],
+   134→    queryFn: () => api.get<{ item: any }>("/api/auth/profile"),
+   135→  });
+   136→
+   137→  const profile = data?.item;
+   138→
+   139→  return (
+   140→    <div className="p-4 sm:p-6">
+   141→      {/* Header */}
+   142→      <div className="mb-6 flex items-center gap-3">
+   143→        <div
+   144→          className="flex h-10 w-10 items-center justify-center rounded-[4px]"
+   145→          style={{ backgroundColor: `${SETTINGS_ACCENT}15` }}
+   146→        >
+   147→          <SettingsIcon className="h-5 w-5" style={{ color: SETTINGS_ACCENT }} />
+   148→        </div>
+   149→        <div>
+   150→          <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+   151→          <p className="mt-0.5 text-sm text-muted-foreground">
+   152→            Manage your account, workspace, and preferences
+   153→          </p>
+   154→        </div>
+   155→      </div>
+   156→
+   157→      <Tabs value={tab} onValueChange={setTab} className="flex flex-col gap-4 lg:flex-row">
+   158→        <TabsList
+   159→          className="flex h-auto w-full shrink-0 flex-col items-stretch gap-1 rounded-[4px] p-1 lg:w-56"
+   160→        >
+   161→          <TabsTrigger
+   162→            value="profile"
+   163→            className="justify-start rounded-[4px] px-3 py-2 text-sm"
+   164→          >
+   165→            <User className="mr-2 h-4 w-4" />
+   166→            Profile
+   167→          </TabsTrigger>
+   168→          <TabsTrigger
+   169→            value="workspace"
+   170→            className="justify-start rounded-[4px] px-3 py-2 text-sm"
+   171→          >
+   172→            <Building2 className="mr-2 h-4 w-4" />
+   173→            Workspace
+   174→          </TabsTrigger>
+   175→          <TabsTrigger
+   176→            value="notifications"
+   177→            className="justify-start rounded-[4px] px-3 py-2 text-sm"
+   178→          >
+   179→            <Bell className="mr-2 h-4 w-4" />
+   180→            Notifications
+   181→          </TabsTrigger>
+   182→          <TabsTrigger
+   183→            value="security"
+   184→            className="justify-start rounded-[4px] px-3 py-2 text-sm"
+   185→          >
+   186→            <Shield className="mr-2 h-4 w-4" />
+   187→            Security
+   188→          </TabsTrigger>
+   189→          <TabsTrigger
+   190→            value="appearance"
+   191→            className="justify-start rounded-[4px] px-3 py-2 text-sm"
+   192→          >
+   193→            <Palette className="mr-2 h-4 w-4" />
+   194→            Appearance
+   195→          </TabsTrigger>
+   196→        </TabsList>
+   197→
+   198→        <div className="flex-1">
+   199→          {isLoading ? (
+   200→            <Card className="rounded-[4px]">
+   201→              <CardContent className="p-6">
+   202→                <div className="space-y-3">
+   203→                  <Skeleton className="h-8 w-48 rounded-[4px]" />
+   204→                  <Skeleton className="h-4 w-32 rounded-[4px]" />
+   205→                  <div className="mt-4 grid gap-3">
+   206→                    <Skeleton className="h-16 w-full rounded-[4px]" />
+   207→                    <Skeleton className="h-16 w-full rounded-[4px]" />
+   208→                    <Skeleton className="h-16 w-full rounded-[4px]" />
+   209→                  </div>
+   210→                </div>
+   211→              </CardContent>
+   212→            </Card>
+   213→          ) : (
+   214→            <>
+   215→              <TabsContent value="profile" className="mt-0">
+   216→                <ProfileTab profile={profile} />
+   217→              </TabsContent>
+   218→              <TabsContent value="workspace" className="mt-0">
+   219→                <WorkspaceTab profile={profile} />
+   220→              </TabsContent>
+   221→              <TabsContent value="notifications" className="mt-0">
+   222→                <NotificationsTab />
+   223→              </TabsContent>
+   224→              <TabsContent value="security" className="mt-0">
+   225→                <SecurityTab profile={profile} />
+   226→              </TabsContent>
+   227→              <TabsContent value="appearance" className="mt-0">
+   228→                <AppearanceTab />
+   229→              </TabsContent>
+   230→            </>
+   231→          )}
+   232→        </div>
+   233→      </Tabs>
+   234→    </div>
+   235→  );
+   236→}
+   237→
+   238→// ============ Profile Tab ============
+   239→function ProfileTab({ profile }: { profile?: any }) {
+   240→  const qc = useQueryClient();
+   241→  const { user, setUser } = useAppStore();
+   242→  const [form, setForm] = useState({
+   243→    name: profile?.name || user?.name || "",
+   244→    firstName: profile?.firstName || "",
+   245→    lastName: profile?.lastName || "",
+   246→    jobTitle: profile?.jobTitle || user?.jobTitle || "",
+   247→    phone: profile?.phone || "",
+   248→    email: profile?.email || user?.email || "",
+   249→    bio: "",
+   250→  });
+   251→
+   252→  // Sync form when profile loads
+   253→  const [lastProfileId, setLastProfileId] = useState<string | null>(null);
+   254→  if (profile?.id && profile.id !== lastProfileId) {
+   255→    setLastProfileId(profile.id);
+   256→    setForm({
+   257→      name: profile.name || "",
+   258→      firstName: profile.firstName || "",
+   259→      lastName: profile.lastName || "",
+   260→      jobTitle: profile.jobTitle || "",
+   261→      phone: profile.phone || "",
+   262→      email: profile.email || "",
+   263→      bio: "",
+   264→    });
+   265→  }
+   266→
+   267→  const mutation = useMutation({
+   268→    mutationFn: (data: any) => api.patch("/api/auth/profile", data),
+   269→    onSuccess: (res: any) => {
+   270→      toast.success("Profile updated");
+   271→      qc.invalidateQueries({ queryKey: ["auth-profile"] });
+   272→      if (res.item && user) {
+   273→        setUser({
+   274→          ...user,
+   275→          name: res.item.name,
+   276→          jobTitle: res.item.jobTitle,
+   277→          avatarUrl: res.item.avatarUrl,
+   278→        });
+   279→      }
+   280→    },
+   281→    onError: (e: any) => toast.error(e.message || "Failed to update profile"),
+   282→  });
+   283→
+   284→  const initials = initialsOf(form.name);
+   285→
+   286→  return (
+   287→    <div className="space-y-4">
+   288→      <Card className="rounded-[4px]">
+   289→        <CardHeader className="border-b border-border pb-3">
+   290→          <CardTitle className="text-base font-semibold">Profile Picture</CardTitle>
+   291→        </CardHeader>
+   292→        <CardContent className="flex items-center gap-4 pt-4">
+   293→          <Avatar className="h-20 w-20 rounded-[4px]">
+   294→            <AvatarImage src={profile?.avatarUrl || undefined} />
+   295→            <AvatarFallback
+   296→              className="rounded-[4px] text-xl font-semibold"
+   297→              style={{ backgroundColor: `${SETTINGS_ACCENT}20`, color: SETTINGS_ACCENT }}
+   298→            >
+   299→              {initials}
+   300→            </AvatarFallback>
+   301→          </Avatar>
+   302→          <div className="space-y-1">
+   303→            <div className="flex gap-2">
+   304→              <Button variant="outline" size="sm" className="rounded-[4px]">
+   305→                <Camera className="mr-1.5 h-3.5 w-3.5" />
+   306→                Upload new
+   307→              </Button>
+   308→              <Button
+   309→                variant="ghost"
+   310→                size="sm"
+   311→                className="rounded-[4px] text-destructive hover:text-destructive"
+   312→                onClick={() => toast.info("Avatar removed (demo)")}
+   313→              >
+   314→                Remove
+   315→              </Button>
+   316→            </div>
+   317→            <p className="text-[11px] text-muted-foreground">
+   318→              JPG, PNG or GIF. Max size 2MB.
+   319→            </p>
+   320→          </div>
+   321→        </CardContent>
+   322→      </Card>
+   323→
+   324→      <Card className="rounded-[4px]">
+   325→        <CardHeader className="border-b border-border pb-3">
+   326→          <CardTitle className="text-base font-semibold">Personal Information</CardTitle>
+   327→          <p className="text-xs text-muted-foreground">
+   328→            Update your personal details. These are visible to your teammates.
+   329→          </p>
+   330→        </CardHeader>
+   331→        <CardContent className="pt-4">
+   332→          <form
+   333→            onSubmit={(e) => {
+   334→              e.preventDefault();
+   335→              mutation.mutate(form);
+   336→            }}
+   337→            className="space-y-4"
+   338→          >
+   339→            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   340→              <div className="space-y-1.5">
+   341→                <Label className="text-xs">First name</Label>
+   342→                <Input
+   343→                  value={form.firstName}
+   344→                  onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+   345→                  className="rounded-[4px]"
+   346→                />
+   347→              </div>
+   348→              <div className="space-y-1.5">
+   349→                <Label className="text-xs">Last name</Label>
+   350→                <Input
+   351→                  value={form.lastName}
+   352→                  onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+   353→                  className="rounded-[4px]"
+   354→                />
+   355→              </div>
+   356→            </div>
+   357→            <div className="space-y-1.5">
+   358→              <Label className="text-xs">Display name</Label>
+   359→              <Input
+   360→                value={form.name}
+   361→                onChange={(e) => setForm({ ...form, name: e.target.value })}
+   362→                className="rounded-[4px]"
+   363→              />
+   364→            </div>
+   365→            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   366→              <div className="space-y-1.5">
+   367→                <Label className="text-xs">Email</Label>
+   368→                <Input
+   369→                  type="email"
+   370→                  value={form.email}
+   371→                  disabled
+   372→                  className="rounded-[4px] bg-muted/40 text-muted-foreground"
+   373→                />
+   374→                <p className="text-[10px] text-muted-foreground">
+   375→                  Email cannot be changed. Contact your admin.
+   376→                </p>
+   377→              </div>
+   378→              <div className="space-y-1.5">
+   379→                <Label className="text-xs">Phone</Label>
+   380→                <Input
+   381→                  value={form.phone}
+   382→                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+   383→                  placeholder="+974 5555 0100"
+   384→                  className="rounded-[4px]"
+   385→                />
+   386→              </div>
+   387→            </div>
+   388→            <div className="space-y-1.5">
+   389→              <Label className="text-xs">Job title</Label>
+   390→              <Input
+   391→                value={form.jobTitle}
+   392→                onChange={(e) => setForm({ ...form, jobTitle: e.target.value })}
+   393→                placeholder="e.g. Senior Product Designer"
+   394→                className="rounded-[4px]"
+   395→              />
+   396→            </div>
+   397→            <div className="space-y-1.5">
+   398→              <Label className="text-xs">Bio</Label>
+   399→              <Textarea
+   400→                value={form.bio}
+   401→                onChange={(e) => setForm({ ...form, bio: e.target.value })}
+   402→                placeholder="Tell us about yourself…"
+   403→                className="min-h-[80px] rounded-[4px]"
+   404→              />
+   405→              <p className="text-[10px] text-muted-foreground">
+   406→                Brief description for your profile. Max 200 characters.
+   407→              </p>
+   408→            </div>
+   409→            <div className="flex justify-end border-t border-border pt-3">
+   410→              <Button
+   411→                type="submit"
+   412→                disabled={mutation.isPending}
+   413→                className="rounded-[4px]"
+   414→              >
+   415→                {mutation.isPending ? (
+   416→                  <>
+   417→                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+   418→                    Saving…
+   419→                  </>
+   420→                ) : (
+   421→                  <>
+   422→                    <Check className="mr-1.5 h-3.5 w-3.5" />
+   423→                    Save changes
+   424→                  </>
+   425→                )}
+   426→              </Button>
+   427→            </div>
+   428→          </form>
+   429→        </CardContent>
+   430→      </Card>
+   431→    </div>
+   432→  );
+   433→}
+   434→
+   435→// ============ Workspace Tab ============
+   436→function WorkspaceTab({ profile }: { profile?: any }) {
+   437→  const tenant = profile?.tenant;
+   438→  const plan = PLAN_LABELS[tenant?.plan || "starter"] || PLAN_LABELS.starter;
+   439→
+   440→  const [form, setForm] = useState({
+   441→    name: tenant?.name || "",
+   442→    slug: tenant?.slug || "",
+   443→    industry: tenant?.industry || "",
+   444→    country: tenant?.country || "",
+   445→    timezone: tenant?.timezone || "UTC",
+   446→  });
+   447→
+   448→  const [lastTenantId, setLastTenantId] = useState<string | null>(null);
+   449→  if (tenant?.id && tenant.id !== lastTenantId) {
+   450→    setLastTenantId(tenant.id);
+   451→    setForm({
+   452→      name: tenant.name || "",
+   453→      slug: tenant.slug || "",
+   454→      industry: tenant.industry || "",
+   455→      country: tenant.country || "",
+   456→      timezone: tenant.timezone || "UTC",
+   457→    });
+   458→  }
+   459→
+   460→  return (
+   461→    <div className="space-y-4">
+   462→      <Card className="rounded-[4px]">
+   463→        <CardHeader className="border-b border-border pb-3">
+   464→          <div className="flex items-center justify-between">
+   465→            <div>
+   466→              <CardTitle className="text-base font-semibold">Workspace Overview</CardTitle>
+   467→              <p className="text-xs text-muted-foreground">
+   468→                Your organization&apos;s details
+   469→              </p>
+   470→            </div>
+   471→            <Badge
+   472→              className="rounded-[4px]"
+   473→              style={{ backgroundColor: `${plan.color}20`, color: plan.color }}
+   474→            >
+   475→              <Crown className="mr-1 h-3 w-3" />
+   476→              {plan.label} plan
+   477→            </Badge>
+   478→          </div>
+   479→        </CardHeader>
+   480→        <CardContent className="pt-4">
+   481→          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+   482→            <StatBox icon={Users} label="Seats" value={`${tenant?.seats || 10}`} />
+   483→            <StatBox icon={Building2} label="Status" value={tenant?.status || "active"} />
+   484→            <StatBox icon={Globe} label="Country" value={tenant?.country || "—"} />
+   485→            <StatBox icon={Clock} label="Timezone" value={tenant?.timezone || "UTC"} />
+   486→          </div>
+   487→        </CardContent>
+   488→      </Card>
+   489→
+   490→      <Card className="rounded-[4px]">
+   491→        <CardHeader className="border-b border-border pb-3">
+   492→          <CardTitle className="text-base font-semibold">Workspace Details</CardTitle>
+   493→          <p className="text-xs text-muted-foreground">
+   494→            Update your organization information. Only workspace owners can edit these.
+   495→          </p>
+   496→        </CardHeader>
+   497→        <CardContent className="pt-4">
+   498→          <form
+   499→            onSubmit={(e) => {
+   500→              e.preventDefault();
+   501→              toast.info("Workspace updates require owner permissions (demo)");
+   502→            }}
+   503→            className="space-y-4"
+   504→          >
+   505→            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   506→              <div className="space-y-1.5">
+   507→                <Label className="text-xs">Workspace name</Label>
+   508→                <Input
+   509→                  value={form.name}
+   510→                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+   511→                  className="rounded-[4px]"
+   512→                />
+   513→              </div>
+   514→              <div className="space-y-1.5">
+   515→                <Label className="text-xs">Slug</Label>
+   516→                <div className="flex items-center">
+   517→                  <span className="rounded-l-[4px] border border-r-0 border-input bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground">
+   518→                    oryxos.com/
+   519→                  </span>
+   520→                  <Input
+   521→                    value={form.slug}
+   522→                    onChange={(e) =>
+   523→                      setForm({ ...form, slug: e.target.value.toLowerCase().replace(/\s/g, "-") })
+   524→                    }
+   525→                    className="rounded-l-none rounded-r-[4px]"
+   526→                  />
+   527→                </div>
+   528→              </div>
+   529→            </div>
+   530→            <div className="space-y-1.5">
+   531→              <Label className="text-xs">Industry</Label>
+   532→              <Select
+   533→                value={form.industry}
+   534→                onValueChange={(v) => setForm({ ...form, industry: v })}
+   535→              >
+   536→                <SelectTrigger className="rounded-[4px]">
+   537→                  <SelectValue placeholder="Select industry" />
+   538→                </SelectTrigger>
+   539→                <SelectContent className="rounded-[4px]">
+   540→                  {INDUSTRIES.map((i) => (
+   541→                    <SelectItem key={i} value={i}>
+   542→                      {i}
+   543→                    </SelectItem>
+   544→                  ))}
+   545→                </SelectContent>
+   546→              </Select>
+   547→            </div>
+   548→            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   549→              <div className="space-y-1.5">
+   550→                <Label className="text-xs">Country</Label>
+   551→                <Select
+   552→                  value={form.country}
+   553→                  onValueChange={(v) => setForm({ ...form, country: v })}
+   554→                >
+   555→                  <SelectTrigger className="rounded-[4px]">
+   556→                    <SelectValue placeholder="Select country" />
+   557→                  </SelectTrigger>
+   558→                  <SelectContent className="rounded-[4px]">
+   559→                    {COUNTRIES.map((c) => (
+   560→                      <SelectItem key={c} value={c}>
+   561→                        {c}
+   562→                      </SelectItem>
+   563→                    ))}
+   564→                  </SelectContent>
+   565→                </Select>
+   566→              </div>
+   567→              <div className="space-y-1.5">
+   568→                <Label className="text-xs">Timezone</Label>
+   569→                <Select
+   570→                  value={form.timezone}
+   571→                  onValueChange={(v) => setForm({ ...form, timezone: v })}
+   572→                >
+   573→                  <SelectTrigger className="rounded-[4px]">
+   574→                    <SelectValue placeholder="Select timezone" />
+   575→                  </SelectTrigger>
+   576→                  <SelectContent className="rounded-[4px]">
+   577→                    {TIMEZONES.map((t) => (
+   578→                      <SelectItem key={t} value={t}>
+   579→                        {t}
+   580→                      </SelectItem>
+   581→                    ))}
+   582→                  </SelectContent>
+   583→                </Select>
+   584→              </div>
+   585→            </div>
+   586→            <div className="flex justify-end border-t border-border pt-3">
+   587→              <Button type="submit" className="rounded-[4px]">
+   588→                <Check className="mr-1.5 h-3.5 w-3.5" />
+   589→                Save workspace
+   590→              </Button>
+   591→            </div>
+   592→          </form>
+   593→        </CardContent>
+   594→      </Card>
+   595→
+   596→      <Card className="rounded-[4px]">
+   597→        <CardHeader className="border-b border-border pb-3">
+   598→          <CardTitle className="text-base font-semibold">Plan & Billing</CardTitle>
+   599→        </CardHeader>
+   600→        <CardContent className="pt-4">
+   601→          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+   602→            <div className="flex items-center gap-3">
+   603→              <div
+   604→                className="flex h-12 w-12 items-center justify-center rounded-[4px]"
+   605→                style={{ backgroundColor: `${plan.color}20` }}
+   606→              >
+   607→                <Crown className="h-6 w-6" style={{ color: plan.color }} />
+   608→              </div>
+   609→              <div>
+   610→                <div className="flex items-center gap-2">
+   611→                  <span className="text-sm font-semibold">{plan.label} Plan</span>
+   612→                  <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+   613→                    Active
+   614→                  </Badge>
+   615→                </div>
+   616→                <p className="text-xs text-muted-foreground">
+   617→                  {tenant?.seats || 10} seats · Renews on{" "}
+   618→                  {new Date(Date.now() + 30 * 86400000).toLocaleDateString("en-US", {
+   619→                    month: "long",
+   620→                    day: "numeric",
+   621→                    year: "numeric",
+   622→                  })}
+   623→                </p>
+   624→              </div>
+   625→            </div>
+   626→            <div className="flex gap-2">
+   627→              <Button variant="outline" size="sm" className="rounded-[4px]">
+   628→                View invoices
+   629→              </Button>
+   630→              <Button size="sm" className="rounded-[4px] bg-primary">
+   631→                <Crown className="mr-1.5 h-3.5 w-3.5" />
+   632→                Upgrade plan
+   633→              </Button>
+   634→            </div>
+   635→          </div>
+   636→        </CardContent>
+   637→      </Card>
+   638→    </div>
+   639→  );
+   640→}
+   641→
+   642→function StatBox({
+   643→  icon: Icon,
+   644→  label,
+   645→  value,
+   646→}: {
+   647→  icon: any;
+   648→  label: string;
+   649→  value: string;
+   650→}) {
+   651→  return (
+   652→    <div className="rounded-[4px] border border-border p-3">
+   653→      <div className="flex items-center gap-1.5 text-muted-foreground">
+   654→        <Icon className="h-3 w-3" />
+   655→        <span className="text-[10px] font-medium uppercase tracking-wide">{label}</span>
+   656→      </div>
+   657→      <div className="mt-1 truncate text-sm font-semibold capitalize">{value}</div>
+   658→    </div>
+   659→  );
+   660→}
+   661→
+   662→// ============ Notifications Tab ============
+   663→function NotificationsTab() {
+   664→  const [prefs, setPrefs] = useState({
+   665→    emailMentions: true,
+   666→    emailTasks: true,
+   667→    emailWeekly: false,
+   668→    pushMessages: true,
+   669→    pushMentions: true,
+   670→    pushDeadlines: true,
+   671→    inAppTasks: true,
+   672→    inAppMessages: true,
+   673→    inAppAnnouncements: true,
+   674→    inAppMentions: true,
+   675→    digestDaily: false,
+   676→    digestWeekly: true,
+   677→  });
+   678→
+   679→  const sections = [
+   680→    {
+   681→      title: "Email notifications",
+   682→      icon: Mail,
+   683→      items: [
+   684→        { key: "emailMentions", label: "Mentions & replies", desc: "When someone @mentions you" },
+   685→        { key: "emailTasks", label: "Task assignments", desc: "When a task is assigned to you" },
+   686→        { key: "emailWeekly", label: "Weekly summary", desc: "Recap of last week's activity" },
+   687→      ],
+   688→    },
+   689→    {
+   690→      title: "Push notifications",
+   691→      icon: Smartphone,
+   692→      items: [
+   693→        { key: "pushMessages", label: "Direct messages", desc: "New DMs in collaboration" },
+   694→        { key: "pushMentions", label: "Mentions", desc: "@mentions across modules" },
+   695→        { key: "pushDeadlines", label: "Deadline reminders", desc: "24h before due dates" },
+   696→      ],
+   697→    },
+   698→    {
+   699→      title: "In-app notifications",
+   700→      icon: Bell,
+   701→      items: [
+   702→        { key: "inAppTasks", label: "Task updates", desc: "Status & assignment changes" },
+   703→        { key: "inAppMessages", label: "Channel messages", desc: "New messages in channels" },
+   704→        { key: "inAppAnnouncements", label: "Announcements", desc: "Workspace-wide announcements" },
+   705→        { key: "inAppMentions", label: "Mentions", desc: "@mentions across the workspace" },
+   706→      ],
+   707→    },
+   708→    {
+   709→      title: "Digest & summaries",
+   710→      icon: Globe,
+   711→      items: [
+   712→        { key: "digestDaily", label: "Daily digest", desc: "One email per day at 9 AM" },
+   713→        { key: "digestWeekly", label: "Weekly digest", desc: "Monday morning recap" },
+   714→      ],
+   715→    },
+   716→  ];
+   717→
+   718→  return (
+   719→    <Card className="rounded-[4px]">
+   720→      <CardHeader className="border-b border-border pb-3">
+   721→        <CardTitle className="text-base font-semibold">Notification Preferences</CardTitle>
+   722→        <p className="text-xs text-muted-foreground">
+   723→          Choose how and when you want to be notified.
+   724→        </p>
+   725→      </CardHeader>
+   726→      <CardContent className="p-0">
+   727→        <div className="divide-y divide-border">
+   728→          {sections.map((section) => (
+   729→            <div key={section.title} className="p-4">
+   730→              <div className="mb-3 flex items-center gap-2">
+   731→                <section.icon className="h-4 w-4 text-muted-foreground" />
+   732→                <span className="text-sm font-semibold">{section.title}</span>
+   733→              </div>
+   734→              <div className="space-y-1">
+   735→                {section.items.map((item) => (
+   736→                  <div
+   737→                    key={item.key}
+   738→                    className="flex items-center justify-between rounded-[4px] p-2 hover:bg-muted/40"
+   739→                  >
+   740→                    <div>
+   741→                      <div className="text-sm font-medium">{item.label}</div>
+   742→                      <div className="text-xs text-muted-foreground">{item.desc}</div>
+   743→                    </div>
+   744→                    <Switch
+   745→                      checked={(prefs as any)[item.key]}
+   746→                      onCheckedChange={(v) => {
+   747→                        setPrefs({ ...prefs, [item.key]: v });
+   748→                        toast.success(`${item.label} ${v ? "enabled" : "disabled"}`);
+   749→                      }}
+   750→                    />
+   751→                  </div>
+   752→                ))}
+   753→              </div>
+   754→            </div>
+   755→          ))}
+   756→        </div>
+   757→      </CardContent>
+   758→    </Card>
+   759→  );
+   760→}
+   761→
+   762→// ============ Security Tab ============
+   763→function SecurityTab({ profile }: { profile?: any }) {
+   764→  const [showCurrent, setShowCurrent] = useState(false);
+   765→  const [showNew, setShowNew] = useState(false);
+   766→  const [showConfirm, setShowConfirm] = useState(false);
+   767→  const [passwordForm, setPasswordForm] = useState({
+   768→    current: "",
+   769→    new: "",
+   770→    confirm: "",
+   771→  });
+   772→  const [twoFA, setTwoFA] = useState(false);
+   773→
+   774→  const sessions = [
+   775→    {
+   776→      id: 1,
+   777→      device: "MacBook Pro · Chrome",
+   778→      location: "Doha, Qatar",
+   779→      lastActive: "Active now",
+   780→      current: true,
+   781→      icon: Monitor,
+   782→    },
+   783→    {
+   784→      id: 2,
+   785→      device: "iPhone 15 · Safari",
+   786→      location: "Doha, Qatar",
+   787→      lastActive: "2 hours ago",
+   788→      current: false,
+   789→      icon: Smartphone,
+   790→    },
+   791→    {
+   792→      id: 3,
+   793→      device: "Windows · Edge",
+   794→      location: "Dubai, UAE",
+   795→      lastActive: "Yesterday",
+   796→      current: false,
+   797→      icon: Monitor,
+   798→    },
+   799→  ];
+   800→
+   801→  return (
+   802→    <div className="space-y-4">
+   803→      <Card className="rounded-[4px]">
+   804→        <CardHeader className="border-b border-border pb-3">
+   805→          <CardTitle className="text-base font-semibold">Change Password</CardTitle>
+   806→          <p className="text-xs text-muted-foreground">
+   807→            Use a strong password with at least 8 characters.
+   808→          </p>
+   809→        </CardHeader>
+   810→        <CardContent className="pt-4">
+   811→          <form
+   812→            onSubmit={(e) => {
+   813→              e.preventDefault();
+   814→              if (passwordForm.new !== passwordForm.confirm) {
+   815→                toast.error("Passwords do not match");
+   816→                return;
+   817→              }
+   818→              if (passwordForm.new.length < 8) {
+   819→                toast.error("Password must be at least 8 characters");
+   820→                return;
+   821→              }
+   822→              toast.success("Password updated");
+   823→              setPasswordForm({ current: "", new: "", confirm: "" });
+   824→            }}
+   825→            className="space-y-3"
+   826→          >
+   827→            <div className="space-y-1.5">
+   828→              <Label className="text-xs">Current password</Label>
+   829→              <div className="relative">
+   830→                <Input
+   831→                  type={showCurrent ? "text" : "password"}
+   832→                  value={passwordForm.current}
+   833→                  onChange={(e) =>
+   834→                    setPasswordForm({ ...passwordForm, current: e.target.value })
+   835→                  }
+   836→                  placeholder="Enter current password"
+   837→                  className="rounded-[4px] pr-9"
+   838→                  required
+   839→                />
+   840→                <button
+   841→                  type="button"
+   842→                  onClick={() => setShowCurrent(!showCurrent)}
+   843→                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+   844→                >
+   845→                  {showCurrent ? (
+   846→                    <EyeOff className="h-3.5 w-3.5" />
+   847→                  ) : (
+   848→                    <Eye className="h-3.5 w-3.5" />
+   849→                  )}
+   850→                </button>
+   851→              </div>
+   852→            </div>
+   853→            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+   854→              <div className="space-y-1.5">
+   855→                <Label className="text-xs">New password</Label>
+   856→                <div className="relative">
+   857→                  <Input
+   858→                    type={showNew ? "text" : "password"}
+   859→                    value={passwordForm.new}
+   860→                    onChange={(e) =>
+   861→                      setPasswordForm({ ...passwordForm, new: e.target.value })
+   862→                    }
+   863→                    placeholder="Min. 8 characters"
+   864→                    className="rounded-[4px] pr-9"
+   865→                    required
+   866→                  />
+   867→                  <button
+   868→                    type="button"
+   869→                    onClick={() => setShowNew(!showNew)}
+   870→                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+   871→                  >
+   872→                    {showNew ? (
+   873→                      <EyeOff className="h-3.5 w-3.5" />
+   874→                    ) : (
+   875→                      <Eye className="h-3.5 w-3.5" />
+   876→                    )}
+   877→                  </button>
+   878→                </div>
+   879→              </div>
+   880→              <div className="space-y-1.5">
+   881→                <Label className="text-xs">Confirm new password</Label>
+   882→                <div className="relative">
+   883→                  <Input
+   884→                    type={showConfirm ? "text" : "password"}
+   885→                    value={passwordForm.confirm}
+   886→                    onChange={(e) =>
+   887→                      setPasswordForm({ ...passwordForm, confirm: e.target.value })
+   888→                    }
+   889→                    placeholder="Re-enter new password"
+   890→                    className="rounded-[4px] pr-9"
+   891→                    required
+   892→                  />
+   893→                  <button
+   894→                    type="button"
+   895→                    onClick={() => setShowConfirm(!showConfirm)}
+   896→                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+   897→                  >
+   898→                    {showConfirm ? (
+   899→                      <EyeOff className="h-3.5 w-3.5" />
+   900→                    ) : (
+   901→                      <Eye className="h-3.5 w-3.5" />
+   902→                    )}
+   903→                  </button>
+   904→                </div>
+   905→              </div>
+   906→            </div>
+   907→            <div className="flex justify-end border-t border-border pt-3">
+   908→              <Button type="submit" className="rounded-[4px]">
+   909→                <KeyRound className="mr-1.5 h-3.5 w-3.5" />
+   910→                Update password
+   911→              </Button>
+   912→            </div>
+   913→          </form>
+   914→        </CardContent>
+   915→      </Card>
+   916→
+   917→      <Card className="rounded-[4px]">
+   918→        <CardHeader className="border-b border-border pb-3">
+   919→          <div className="flex items-center justify-between">
+   920→            <div>
+   921→              <CardTitle className="text-base font-semibold">Two-Factor Authentication</CardTitle>
+   922→              <p className="text-xs text-muted-foreground">
+   923→                Add an extra layer of security to your account.
+   924→              </p>
+   925→            </div>
+   926→            <Switch
+   927→              checked={twoFA}
+   928→              onCheckedChange={(v) => {
+   929→                setTwoFA(v);
+   930→                toast.success(`2FA ${v ? "enabled" : "disabled"}`);
+   931→              }}
+   932→            />
+   933→          </div>
+   934→        </CardHeader>
+   935→        <CardContent className="pt-4">
+   936→          <div
+   937→            className="flex items-start gap-3 rounded-[4px] border p-3"
+   938→            style={{
+   939→              borderColor: twoFA ? "#107C10" : "#EDEBE9",
+   940→              backgroundColor: twoFA ? "#DFF6DD" : "transparent",
+   941→            }}
+   942→          >
+   943→            {twoFA ? (
+   944→              <CheckCircle2 className="mt-0.5 h-4 w-4 text-[#107C10]" />
+   945→            ) : (
+   946→              <AlertCircle className="mt-0.5 h-4 w-4 text-[#FFB900]" />
+   947→            )}
+   948→            <div>
+   949→              <div className="text-sm font-medium">
+   950→                {twoFA ? "Two-factor authentication is enabled" : "Two-factor authentication is off"}
+   951→              </div>
+   952→              <p className="mt-0.5 text-xs text-muted-foreground">
+   953→                {twoFA
+   954→                  ? "You will be prompted for a verification code on every login."
+   955→                  : "Enable 2FA to protect your account with an authenticator app."}
+   956→              </p>
+   957→            </div>
+   958→          </div>
+   959→        </CardContent>
+   960→      </Card>
+   961→
+   962→      <Card className="rounded-[4px]">
+   963→        <CardHeader className="flex flex-row items-center justify-between border-b border-border pb-3">
+   964→          <div>
+   965→            <CardTitle className="text-base font-semibold">Active Sessions</CardTitle>
+   966→            <p className="text-xs text-muted-foreground">
+   967→              Devices currently signed into your account
+   968→            </p>
+   969→          </div>
+   970→          <Button
+   971→            variant="outline"
+   972→            size="sm"
+   973→            className="rounded-[4px] text-destructive hover:text-destructive"
+   974→            onClick={() => toast.info("Signed out of all other devices (demo)")}
+   975→          >
+   976→            <LogOut className="mr-1.5 h-3.5 w-3.5" />
+   977→            Sign out all
+   978→          </Button>
+   979→        </CardHeader>
+   980→        <CardContent className="p-0">
+   981→          <div className="divide-y divide-border">
+   982→            {sessions.map((s) => (
+   983→              <div
+   984→                key={s.id}
+   985→                className="flex items-center gap-3 p-3 hover:bg-muted/40"
+   986→              >
+   987→                <div className="flex h-9 w-9 items-center justify-center rounded-[4px] bg-muted/60">
+   988→                  <s.icon className="h-4 w-4 text-muted-foreground" />
+   989→                </div>
+   990→                <div className="min-w-0 flex-1">
+   991→                  <div className="flex items-center gap-2">
+   992→                    <span className="text-sm font-medium">{s.device}</span>
+   993→                    {s.current && (
+   994→                      <Badge
+   995→                        className="rounded-[4px] text-[9px]"
+   996→                        style={{ backgroundColor: "#DFF6DD", color: "#107C10" }}
+   997→                      >
+   998→                        Current
+   999→                      </Badge>
+  1000→                    )}
+  1001→                  </div>
+  1002→                  <div className="text-xs text-muted-foreground">
+  1003→                    {s.location} · {s.lastActive}
+  1004→                  </div>
+  1005→                </div>
+  1006→                {!s.current && (
+  1007→                  <Button
+  1008→                    variant="ghost"
+  1009→                    size="sm"
+  1010→                    className="rounded-[4px] text-destructive hover:text-destructive"
+  1011→                    onClick={() => toast.success(`Signed out of ${s.device}`)}
+  1012→                  >
+  1013→                    <LogOut className="h-3.5 w-3.5" />
+  1014→                  </Button>
+  1015→                )}
+  1016→              </div>
+  1017→            ))}
+  1018→          </div>
+  1019→        </CardContent>
+  1020→      </Card>
+  1021→    </div>
+  1022→  );
+  1023→}
+  1024→
+  1025→// ============ Appearance Tab ============
+  1026→function AppearanceTab() {
+  1027→  const { theme, setTheme } = useTheme();
+  1028→  const [density, setDensity] = useState("comfortable");
+  1029→  const [sidebarDefault, setSidebarDefault] = useState("expanded");
+  1030→  const [language, setLanguage] = useState("en");
+  1031→
+  1032→  const themes = [
+  1033→    { id: "light", label: "Light", icon: Sun, desc: "Bright background" },
+  1034→    { id: "dark", label: "Dark", icon: Moon, desc: "Easy on the eyes" },
+  1035→    { id: "system", label: "System", icon: Laptop, desc: "Match OS" },
+  1036→  ];
+  1037→
+  1038→  const densities = [
+  1039→    { id: "compact", label: "Compact", desc: "More content per screen" },
+  1040→    { id: "comfortable", label: "Comfortable", desc: "Balanced spacing" },
+  1041→    { id: "spacious", label: "Spacious", desc: "Maximum breathing room" },
+  1042→  ];
+  1043→
+  1044→  const languages = [
+  1045→    { id: "en", label: "English" },
+  1046→    { id: "ar", label: "العربية (Arabic)" },
+  1047→    { id: "fr", label: "Français" },
+  1048→    { id: "es", label: "Español" },
+  1049→    { id: "de", label: "Deutsch" },
+  1050→    { id: "zh", label: "中文" },
+  1051→    { id: "ja", label: "日本語" },
+  1052→  ];
+  1053→
+  1054→  return (
+  1055→    <div className="space-y-4">
+  1056→      <Card className="rounded-[4px]">
+  1057→        <CardHeader className="border-b border-border pb-3">
+  1058→          <CardTitle className="text-base font-semibold">Theme</CardTitle>
+  1059→          <p className="text-xs text-muted-foreground">
+  1060→            Choose how OryxOS looks to you.
+  1061→          </p>
+  1062→        </CardHeader>
+  1063→        <CardContent className="pt-4">
+  1064→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+  1065→            {themes.map((t) => (
+  1066→              <button
+  1067→                key={t.id}
+  1068→                onClick={() => {
+  1069→                  setTheme(t.id);
+  1070→                  toast.success(`Switched to ${t.label} theme`);
+  1071→                }}
+  1072→                className={`rounded-[4px] border-2 p-3 text-left transition-all ${
+  1073→                  theme === t.id
+  1074→                    ? "border-primary bg-primary/5"
+  1075→                    : "border-border hover:border-muted-foreground/40"
+  1076→                }`}
+  1077→              >
+  1078→                <div className="flex items-center justify-between">
+  1079→                  <div
+  1080→                    className={`flex h-9 w-9 items-center justify-center rounded-[4px] ${
+  1081→                      t.id === "light"
+  1082→                        ? "bg-white text-[#605E5C] border border-border"
+  1083→                        : t.id === "dark"
+  1084→                        ? "bg-slate-900 text-white"
+  1085→                        : "bg-gradient-to-br from-white to-slate-900 text-[#605E5C]"
+  1086→                    }`}
+  1087→                  >
+  1088→                    <t.icon className="h-4 w-4" />
+  1089→                  </div>
+  1090→                  {theme === t.id && (
+  1091→                    <CheckCircle2 className="h-4 w-4 text-primary" />
+  1092→                  )}
+  1093→                </div>
+  1094→                <div className="mt-2 text-sm font-semibold">{t.label}</div>
+  1095→                <div className="text-xs text-muted-foreground">{t.desc}</div>
+  1096→              </button>
+  1097→            ))}
+  1098→          </div>
+  1099→        </CardContent>
+  1100→      </Card>
+  1101→
+  1102→      <Card className="rounded-[4px]">
+  1103→        <CardHeader className="border-b border-border pb-3">
+  1104→          <CardTitle className="text-base font-semibold">Display Density</CardTitle>
+  1105→          <p className="text-xs text-muted-foreground">
+  1106→            Adjust spacing and sizing of interface elements.
+  1107→          </p>
+  1108→        </CardHeader>
+  1109→        <CardContent className="pt-4">
+  1110→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+  1111→            {densities.map((d) => (
+  1112→              <button
+  1113→                key={d.id}
+  1114→                onClick={() => {
+  1115→                  setDensity(d.id);
+  1116→                  toast.success(`Density set to ${d.label}`);
+  1117→                }}
+  1118→                className={`rounded-[4px] border-2 p-3 text-left transition-all ${
+  1119→                  density === d.id
+  1120→                    ? "border-primary bg-primary/5"
+  1121→                    : "border-border hover:border-muted-foreground/40"
+  1122→                }`}
+  1123→              >
+  1124→                <div className="flex items-center justify-between">
+  1125→                  <Palette className="h-4 w-4 text-muted-foreground" />
+  1126→                  {density === d.id && (
+  1127→                    <CheckCircle2 className="h-4 w-4 text-primary" />
+  1128→                  )}
+  1129→                </div>
+  1130→                <div className="mt-2 text-sm font-semibold">{d.label}</div>
+  1131→                <div className="text-xs text-muted-foreground">{d.desc}</div>
+  1132→              </button>
+  1133→            ))}
+  1134→          </div>
+  1135→        </CardContent>
+  1136→      </Card>
+  1137→
+  1138→      <Card className="rounded-[4px]">
+  1139→        <CardHeader className="border-b border-border pb-3">
+  1140→          <CardTitle className="text-base font-semibold">Layout & Language</CardTitle>
+  1141→        </CardHeader>
+  1142→        <CardContent className="space-y-4 pt-4">
+  1143→          <div className="space-y-1.5">
+  1144→            <Label className="text-xs">Sidebar default state</Label>
+  1145→            <Select
+  1146→              value={sidebarDefault}
+  1147→              onValueChange={(v) => {
+  1148→                setSidebarDefault(v);
+  1149→                toast.success(`Sidebar will default to ${v}`);
+  1150→              }}
+  1151→            >
+  1152→              <SelectTrigger className="rounded-[4px]">
+  1153→                <SelectValue />
+  1154→              </SelectTrigger>
+  1155→              <SelectContent className="rounded-[4px]">
+  1156→                <SelectItem value="expanded">Expanded</SelectItem>
+  1157→                <SelectItem value="collapsed">Collapsed</SelectItem>
+  1158→              </SelectContent>
+  1159→            </Select>
+  1160→          </div>
+  1161→
+  1162→          <Separator />
+  1163→
+  1164→          <div className="space-y-1.5">
+  1165→            <Label className="text-xs flex items-center gap-1.5">
+  1166→              <Languages className="h-3 w-3" />
+  1167→              Language
+  1168→            </Label>
+  1169→            <Select
+  1170→              value={language}
+  1171→              onValueChange={(v) => {
+  1172→                setLanguage(v);
+  1173→                toast.success("Language preference saved");
+  1174→              }}
+  1175→            >
+  1176→              <SelectTrigger className="rounded-[4px]">
+  1177→                <SelectValue />
+  1178→              </SelectTrigger>
+  1179→              <SelectContent className="rounded-[4px]">
+  1180→                {languages.map((l) => (
+  1181→                  <SelectItem key={l.id} value={l.id}>
+  1182→                    {l.label}
+  1183→                  </SelectItem>
+  1184→                ))}
+  1185→              </SelectContent>
+  1186→            </Select>
+  1187→            <p className="text-[10px] text-muted-foreground">
+  1188→              Changes will apply on next page reload.
+  1189→            </p>
+  1190→          </div>
+  1191→        </CardContent>
+  1192→      </Card>
+  1193→    </div>
+  1194→  );
+  1195→}
+  1196→
