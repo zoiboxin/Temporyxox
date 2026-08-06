@@ -3482,3 +3482,37 @@ Stage Summary:
 - Sidebar submenu clicks now properly drive settings content via the shared `settingsSubTab` Zustand state; the in-page horizontal pills provide a secondary navigation path that calls the same `setSettingsSubTab` action.
 - All existing functionality preserved (profile editing → PATCH /api/auth/profile, notification toggles, password change, 2FA, sessions, theme/density/language).
 - New functionality added: UsersPage fetches GET /api/cpanel/users and renders stats + table; RolesPage shows 4 role cards + permission matrix across 7 modules; BackupPage shows backup status, export options, retention policy, and danger zone; UpgradePage shows current plan, 3-tier plan comparison with feature checklists, and billing history table.
+
+---
+Task ID: SETTINGS-FINAL
+Agent: orchestrator (main)
+Task: Verify all 7 settings sub-pages work end-to-end after subagent rewrite, then commit.
+
+Work Log:
+- Read worklog.md to understand SETTINGS-FIX subagent's work (rewrote settings-module.tsx from 1195→2031 lines, added 6 new page components, lint 0 errors).
+- Verified lint: 0 errors, 0 warnings.
+- Verified dev server running: HTTP 200 on port 3000.
+- Browser verification with agent-browser (full login → settings → all 7 sub-pages):
+  1. Signed in as admin@oryxos.com → dashboard loaded
+  2. Dismissed onboarding tour
+  3. Clicked "Settings" in sidebar → module loaded with heading "Settings" + horizontal sub-nav pills (System, Configuration, Users, Roles, Appearance, Backup, Upgrade) + sidebar submenu items
+  4. **System page**: Workspace Overview (7/10 seats), Workspace Details, Plan & Billing (50 seats, renews Sep 5 2026), System Health (API/DB/Realtime/Jobs), Storage Usage — all rendering
+  5. **Configuration page**: Profile Picture + Personal Information (ProfileTab), Notification Preferences with email/push/in-app/digest toggles (NotificationsTab), Change Password + Two-Factor Authentication + Active Sessions (SecurityTab) — all 3 existing components combined into one scrollable page
+  6. **Users page**: TOTAL USERS / ACTIVE / ADMINS stat boxes, "Invite user" button, user table with real data (Sarah Al-Mansoori, admin@oryxos.com, Active role=owner), fetched from /api/cpanel/users
+  7. **Roles page**: 4 role cards (Owner, Admin, Manager, Member with descriptions), Permission Matrix table (Module × Owner/Admin/Manager/Member columns, Overview/HR/CRM/Projects/Finance rows)
+  8. **Appearance page**: Theme (Light/Dark/System), Display Density (Compact/Comfortable/Spacious), Layout & Language (sidebar default, language selector) — existing AppearanceTab preserved
+  9. **Backup page**: Backup Status (last backup, "Backup now" button), Export Data (CSV/JSON buttons), Data Retention Policy, Danger Zone
+  10. **Upgrade page**: Current Plan (Enterprise, "Manage billing"), 3-tier comparison (Starter/Growth Popular/Enterprise with feature checklists), Billing History table with invoices
+  11. Verified sidebar submenu click navigation: clicked "System" in sidebar submenu while on Upgrade page → correctly switched to System page
+  12. Zero console errors, zero runtime errors across all 7 pages
+- Committed to git (ae27863).
+
+Stage Summary:
+- Settings module fully fixed and verified:
+  - Root cause was: SettingsModule used local useState("profile") instead of settingsSubTab from useAppStore() → sidebar submenu clicks were ignored
+  - Fix: SettingsModule now reads settingsSubTab + setSettingsSubTab from useAppStore(), renders the correct page via switch, plus an in-page horizontal pills sub-nav for secondary navigation
+  - All 7 sub-pages functional: System, Configuration, Users, Roles, Appearance, Backup, Upgrade
+  - All existing tab components preserved: ProfileTab, WorkspaceTab, NotificationsTab, SecurityTab, AppearanceTab, StatBox
+  - 6 new page components + helpers added
+- Lint: 0 errors. Browser: zero errors. Git: committed (ae27863).
+- The settings now "functions same as before" — all existing functionality (profile editing, notification toggles, password change, 2FA, theme switching) still works, plus the sidebar submenu navigation is now wired correctly.
