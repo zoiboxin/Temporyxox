@@ -215,6 +215,10 @@ export function QuickDropFloatingPanel() {
     raf: number | null;
     moved: boolean;
   } | null>(null);
+  // Persists the "was a drag" flag past onUp cleanup so handleClick
+  // can suppress the expand. Without this, onClick fires after onUp
+  // has already nullified dragRef.current — causing expand after drag.
+  const wasDraggingRef = useRef(false);
 
   // Load settings on mount
   useEffect(() => {
@@ -284,6 +288,7 @@ export function QuickDropFloatingPanel() {
   const handleDragStart = (e: React.MouseEvent) => {
     e.preventDefault();
     setIsDragging(true);
+    wasDraggingRef.current = false; // reset at drag start
     dragRef.current = {
       startX: e.clientX,
       startY: e.clientY,
@@ -298,7 +303,10 @@ export function QuickDropFloatingPanel() {
       const ds = dragRef.current;
       const dx = ev.clientX - ds.startX;
       const dy = ev.clientY - ds.startY;
-      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) ds.moved = true;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+        ds.moved = true;
+        wasDraggingRef.current = true; // persist past onUp cleanup
+      }
 
       // Get actual element width — use 48px as fallback for collapsed,
       // 300px for expanded panel
@@ -369,8 +377,14 @@ export function QuickDropFloatingPanel() {
   };
 
   // ─── Click handler: only expand if NOT dragging ───
+  // Uses wasDraggingRef (persists past onUp) to reliably suppress
+  // the expand after a drag. Resets the flag so the next genuine
+  // click expands normally.
   const handleClick = () => {
-    if (dragRef.current?.moved) return; // was a drag, not a click
+    if (wasDraggingRef.current) {
+      wasDraggingRef.current = false; // consume the flag
+      return; // was a drag — stay minimized
+    }
     setCollapsed(false);
   };
 

@@ -474,10 +474,10 @@ function DockedQuickDrop({
       <TooltipTrigger asChild>
         <button
           type="button"
-          onClick={onOpen}
-          onDoubleClick={onUndock}
+          onClick={onUndock}
+          onDoubleClick={onOpen}
           className="relative flex h-8 w-8 items-center justify-center rounded-[4px] bg-[#10B981]/10 text-[#10B981] transition-transform hover:scale-110"
-          aria-label="QuickDrop docked — double-click to undock"
+          aria-label="QuickDrop docked — click to undock, double-click to open module"
         >
           <Zap className="h-[18px] w-[18px]" />
         </button>
@@ -485,7 +485,7 @@ function DockedQuickDrop({
       <TooltipContent side="left">
         <div>
           <div className="text-xs font-semibold">QuickDrop (docked)</div>
-          <div className="text-[10px] opacity-80">Click to open · double-click to undock</div>
+          <div className="text-[10px] opacity-80">Click to undock · double-click to open module</div>
         </div>
       </TooltipContent>
     </Tooltip>
