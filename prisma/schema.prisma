@@ -71,6 +71,7 @@ model User {
 
   tenant        Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   sessions      Session[]
+  preferences   UserPreference?
   employee      Employee?
   tasksAssigned Task[]    @relation("TaskAssignee")
   tasksCreated  Task[]    @relation("TaskCreator")
@@ -80,6 +81,33 @@ model User {
   auditLogs     AuditLog[]
 
   @@index([tenantId])
+}
+
+// ============================================================
+// USER PREFERENCES — Per-user settings synced across devices
+// ============================================================
+// Stores ALL user-specific UI/UX preferences as JSON so when a user
+// logs in from any device anywhere in the world, their workspace
+// looks exactly the same:
+//   - QuickDrop position + docked state + collapsed state
+//   - Sticky notes positions + docked note IDs + minimized states
+//   - Theme (light/dark) + accent color + density
+//   - Sidebar collapsed/hidden state + active module + active sub-tabs
+//   - Notification preferences
+//   - Language, timezone overrides
+// ============================================================
+
+model UserPreference {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  prefsJson       String   @default("{}") // JSON blob of all preferences
+  version         Int      @default(1)    // schema version for migrations
+  updatedAt       DateTime @updatedAt
+  createdAt       DateTime @default(now())
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Session {

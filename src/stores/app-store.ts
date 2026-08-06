@@ -314,6 +314,26 @@ export const useAppStore = create<AppState>()(
         user: s.user,
         sidebarCollapsed: s.sidebarCollapsed,
         sidebarHidden: s.sidebarHidden,
+        // Docked floating-icon states — persisted so icons stay
+        // in the right sidebar dock after page refresh
+        quickDropDocked: s.quickDropDocked,
+        stickyNotesDocked: s.stickyNotesDocked,
+        dockedNoteIds: s.dockedNoteIds,
+        // Sub-tab states — persisted so the active sub-tab is
+        // remembered after refresh
+        settingsSubTab: s.settingsSubTab,
+        hrmSubTab: s.hrmSubTab,
+        crmSubTab: s.crmSubTab,
+        erpSubTab: s.erpSubTab,
+        projectsSubTab: s.projectsSubTab,
+        financeSubTab: s.financeSubTab,
+        assetsSubTab: s.assetsSubTab,
+        procurementSubTab: s.procurementSubTab,
+        inventorySubTab: s.inventorySubTab,
+        vendorManagementSubTab: s.vendorManagementSubTab,
+        expensesSubTab: s.expensesSubTab,
+        pathologyLabSubTab: s.pathologyLabSubTab,
+        workspaceSubTab: s.workspaceSubTab,
       }),
     }
   )

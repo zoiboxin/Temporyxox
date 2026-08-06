@@ -60,6 +60,15 @@ export async function POST(req: NextRequest) {
       enabledModules = ["CRM", "HRM", "Inventory", "Project Management", "Finance", "Expenses", "Documents", "Forms", "Assets", "Tasks", "Analytics", "Messaging", "Sticky Notes", "Security Center", "Calendar", "QuickDrop", "Contacts", "Sales", "Procurement", "Vendor Management"];
     }
 
+    // Fetch user preferences (synced across devices)
+    let userPreferences = {};
+    try {
+      const pref = await db.userPreference.findUnique({ where: { userId: user.id } });
+      if (pref?.prefsJson) {
+        userPreferences = JSON.parse(pref.prefsJson);
+      }
+    } catch { /* non-fatal */ }
+
     const res = NextResponse.json({
       ok: true,
       user: {
@@ -74,6 +83,7 @@ export async function POST(req: NextRequest) {
         tenantSlug: user.tenant?.slug,
       },
       enabledModules,
+      userPreferences,
     });
     res.cookies.set(SESSION_COOKIE_NAME, token, {
       httpOnly: true,

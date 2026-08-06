@@ -61,6 +61,7 @@ import {
   PLAN_LABELS,
 } from "@/lib/modules";
 import { useEnabledModules } from "@/hooks/use-enabled-modules";
+import { useUserPreferences } from "@/hooks/use-user-preferences";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 
@@ -469,6 +470,10 @@ export function DashboardShell() {
   } = useAppStore();
   const { theme, setTheme } = useTheme();
   const { isModuleEnabled } = useEnabledModules();
+
+  // Sync user preferences across devices (QuickDrop pos, sticky notes,
+  // sidebar state, sub-tabs, theme — stored in DB, loaded on login)
+  useUserPreferences();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);

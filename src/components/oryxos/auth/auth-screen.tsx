@@ -407,7 +407,7 @@ function LoginPage() {
     setError(null);
     setLoading(true);
     try {
-      const res = await api.post<{ user: any; enabledModules?: string[] }>("/api/auth/signin", {
+      const res = await api.post<{ user: any; enabledModules?: string[]; userPreferences?: Record<string, any> }>("/api/auth/signin", {
         email,
         password: pwd,
       });
@@ -415,6 +415,39 @@ function LoginPage() {
       // Store enabled modules in localStorage for the dashboard to read
       if (res.enabledModules) {
         localStorage.setItem("oryxos_enabled_modules", JSON.stringify(res.enabledModules));
+      }
+      // Apply user preferences from server (cross-device sync)
+      if (res.userPreferences) {
+        const prefs = res.userPreferences;
+        // QuickDrop position
+        if (prefs.quickDropPos) {
+          try { localStorage.setItem("oryxos_quickdrop_pos", JSON.stringify(prefs.quickDropPos)); } catch {}
+        }
+        // QuickDrop settings
+        if (prefs.quickDropSettings) {
+          try { localStorage.setItem("oryxos_quickdrop_settings", JSON.stringify(prefs.quickDropSettings)); } catch {}
+        }
+        // Sticky notes data
+        if (prefs.stickyNotes) {
+          try { localStorage.setItem("oryxos_sticky_notes", JSON.stringify(prefs.stickyNotes)); } catch {}
+        }
+        // Apply Zustand store preferences (dock states, sidebar, sub-tabs)
+        const storeUpdates: Record<string, any> = {};
+        const syncKeys = [
+          "quickDropDocked", "stickyNotesDocked", "dockedNoteIds",
+          "sidebarCollapsed", "sidebarHidden", "module",
+          "settingsSubTab", "hrmSubTab", "crmSubTab", "erpSubTab",
+          "projectsSubTab", "financeSubTab", "assetsSubTab",
+          "procurementSubTab", "inventorySubTab", "vendorManagementSubTab",
+          "expensesSubTab", "pathologyLabSubTab", "workspaceSubTab",
+        ];
+        for (const key of syncKeys) {
+          if (prefs[key] !== undefined) storeUpdates[key] = prefs[key];
+        }
+        if (Object.keys(storeUpdates).length > 0) {
+          // Use a small delay to ensure store is ready
+          setTimeout(() => useAppStore.setState(storeUpdates), 100);
+        }
       }
       toast.success(`Welcome back, ${res.user.name.split(" ")[0]}!`);
       navigate("dashboard");
