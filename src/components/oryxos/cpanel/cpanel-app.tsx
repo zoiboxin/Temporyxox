@@ -548,7 +548,7 @@ function OverviewSection() {
     },
     {
       label: "MRR",
-      value: stats ? `$${stats.mrr.toLocaleString()}` : "—",
+      value: stats?.mrr ? `$${Number(stats.mrr).toLocaleString()}` : "—",
       change: "+8.2%",
       up: true,
       icon: DollarSign,
@@ -556,7 +556,7 @@ function OverviewSection() {
     },
     {
       label: "ARR (proj.)",
-      value: stats ? `$${(stats.arr / 1000).toFixed(0)}K` : "—",
+      value: stats?.arr ? `$${(Number(stats.arr) / 1000).toFixed(0)}K` : "—",
       change: "+8.2%",
       up: true,
       icon: TrendingUp,
@@ -1664,7 +1664,7 @@ function BillingSection() {
                         </span>
                       </span>
                       <span className="font-bold">
-                        ${rev.toLocaleString()}/mo
+                        ${(rev || 0).toLocaleString()}/mo
                       </span>
                     </div>
                     <div className="h-1.5 overflow-hidden rounded-[4px] bg-muted">
@@ -2180,7 +2180,7 @@ function HealthSection() {
                           Latency
                         </div>
                         <div className="text-sm font-bold">
-                          {s.latencyMs.toFixed(0)}ms
+                          {(s.latencyMs || 0).toFixed(0)}ms
                         </div>
                       </div>
                       <div>
@@ -2188,7 +2188,7 @@ function HealthSection() {
                           Uptime
                         </div>
                         <div className="text-sm font-bold text-[#107C10]">
-                          {s.uptimePct.toFixed(2)}%
+                          {(s.uptimePct || 0).toFixed(2)}%
                         </div>
                       </div>
                     </div>
