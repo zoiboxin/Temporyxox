@@ -24,6 +24,7 @@ const CATALOG_TO_MODULE_ID: Record<string, string> = {
   "HRM": "hr",
   "Inventory": "inventory",
   "Project Management": "projects",
+  "Projects": "projects", // Module Market card name
   "Finance": "finance",
   "Expenses": "expenses",
   "Documents": "documents",
@@ -54,10 +55,17 @@ const ALWAYS_ENABLED = new Set([
   "contacts", "forms", "collaboration", "visitors",
 ]);
 
+/**
+ * Re-read modules from localStorage. Dispatched by the Settings → Upgrade
+ * (Module Market) page after add/remove so the sidebar updates live
+ * without requiring a re-login.
+ */
+export const MODULES_UPDATED_EVENT = "oryxos:modules-updated";
+
 export function useEnabledModules() {
   const [enabledModules, setEnabledModules] = useState<string[] | null>(null);
 
-  useEffect(() => {
+  const readModules = useCallback(() => {
     try {
       const saved = localStorage.getItem("oryxos_enabled_modules");
       if (saved) {
@@ -71,6 +79,13 @@ export function useEnabledModules() {
     // If nothing saved, null means "all enabled" (backward compat)
     setEnabledModules(null);
   }, []);
+
+  useEffect(() => {
+    readModules();
+    // Live-update when modules are added/removed from the Upgrade page
+    window.addEventListener(MODULES_UPDATED_EVENT, readModules);
+    return () => window.removeEventListener(MODULES_UPDATED_EVENT, readModules);
+  }, [readModules]);
 
   const isModuleEnabled = useCallback(
     (moduleId: string): boolean => {

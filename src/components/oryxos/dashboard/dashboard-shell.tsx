@@ -311,11 +311,18 @@ const ERP_SUB_ITEMS: SubItem[] = [
 
 const PROJECTS_SUB_ITEMS: SubItem[] = [
   { id: "dashboard", label: "Dashboard" },
-  { id: "list", label: "List" },
+  { id: "list", label: "Projects" },
   { id: "board", label: "Board" },
   { id: "tasks", label: "Tasks" },
   { id: "milestones", label: "Milestones" },
   { id: "timeline", label: "Timeline" },
+  { id: "gantt", label: "Gantt" },
+  { id: "calendar", label: "Calendar" },
+  { id: "discussions", label: "Discussions" },
+  { id: "wiki", label: "Wiki" },
+  { id: "announcements", label: "Announcements" },
+  { id: "me", label: "Me" },
+  { id: "timesheets", label: "Timesheets" },
   { id: "reports", label: "Reports" },
   { id: "settings", label: "Settings" },
 ];

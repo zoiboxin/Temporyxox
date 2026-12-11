@@ -1571,6 +1571,16 @@ function UpgradePage({ profile }: { profile?: any }) {
     [selectedModules],
   );
 
+  // Write-through: persist the module list to localStorage + notify the
+  // sidebar (useEnabledModules listens for this event) so added/removed
+  // modules appear/disappear live without requiring a re-login.
+  const syncModulesEverywhere = (names: string[]) => {
+    try {
+      localStorage.setItem("oryxos_enabled_modules", JSON.stringify(names));
+    } catch { /* non-fatal */ }
+    window.dispatchEvent(new Event("oryxos:modules-updated"));
+  };
+
   // Add / Activate module
   const handleAddModule = async (module: MarketplaceModule) => {
     setUpdatingModule(module.name);
@@ -1585,6 +1595,7 @@ function UpgradePage({ profile }: { profile?: any }) {
       const data = await res.json();
       if (data.success) {
         setSelectedModules(data.selectedModules || updatedModulesList);
+        syncModulesEverywhere(data.selectedModules || updatedModulesList);
         toast.success(`${module.name} module added successfully`);
       } else {
         toast.error(data.error || "Failed to add module");
@@ -1621,6 +1632,7 @@ function UpgradePage({ profile }: { profile?: any }) {
       const data = await res.json();
       if (data.success) {
         setSelectedModules(data.selectedModules || updatedModulesList);
+        syncModulesEverywhere(data.selectedModules || updatedModulesList);
         toast.success(`${confirmingModule.name} module removed successfully`);
         setConfirmingModule(null);
         if (selectedModule?.id === confirmingModule.id) {

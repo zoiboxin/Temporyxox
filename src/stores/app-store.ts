@@ -92,7 +92,9 @@ export type ERPSubTab =
 
 export type ProjectsSubTab =
   | "dashboard" | "list" | "board" | "tasks" | "milestones"
-  | "timeline" | "reports" | "settings";
+  | "timeline" | "gantt" | "calendar"
+  | "discussions" | "wiki" | "announcements"
+  | "me" | "timesheets" | "reports" | "settings";
 
 export type FinanceSubTab =
   | "dashboard" | "invoices" | "expenses" | "transactions"

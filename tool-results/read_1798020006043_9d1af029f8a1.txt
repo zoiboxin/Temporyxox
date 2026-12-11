@@ -1,0 +1,1028 @@
+     1→"use client";
+     2→
+     3→// ============================================================
+     4→// Projects module — project-centric views:
+     5→// List (projects grid + detail), Tasks, Milestones, Timeline
+     6→// ============================================================
+     7→import * as React from "react";
+     8→const { useState, useMemo } = React;
+     9→import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+    10→import { api } from "@/lib/api-client";
+    11→import { toast } from "sonner";
+    12→import {
+    13→  Card,
+    14→  CardContent,
+    15→  CardDescription,
+    16→  CardHeader,
+    17→  CardTitle,
+    18→} from "@/components/ui/card";
+    19→import { Badge } from "@/components/ui/badge";
+    20→import { Button } from "@/components/ui/button";
+    21→import { Input } from "@/components/ui/input";
+    22→import { Progress } from "@/components/ui/progress";
+    23→import { Skeleton } from "@/components/ui/skeleton";
+    24→import {
+    25→  Select,
+    26→  SelectContent,
+    27→  SelectItem,
+    28→  SelectTrigger,
+    29→  SelectValue,
+    30→} from "@/components/ui/select";
+    31→import {
+    32→  ArrowLeft,
+    33→  Calendar,
+    34→  CalendarDays,
+    35→  CheckCircle2,
+    36→  ChevronRight,
+    37→  CircleDot,
+    38→  Flag,
+    39→  FolderKanban,
+    40→  ListChecks,
+    41→  Plus,
+    42→  Search,
+    43→  Workflow,
+    44→} from "lucide-react";
+    45→import {
+    46→  DEFAULT_STAGES,
+    47→  DANGER,
+    48→  INFO,
+    49→  NEUTRAL,
+    50→  PROJECTS_PURPLE,
+    51→  PROJECT_STATUS_META,
+    52→  PRIORITY_META,
+    53→  SUCCESS,
+    54→  WARNING,
+    55→  doneStageId,
+    56→  fmtDate,
+    57→  getStages,
+    58→  isOverdue,
+    59→  parseDate,
+    60→  stageIcon,
+    61→  WORKFLOW_PRESETS,
+    62→} from "./constants";
+    63→import { EmptyState, TaskRow } from "./shared";
+    64→import { MilestoneFormDialog } from "./dialogs";
+    65→
+    66→// ============================================================
+    67→// LIST TAB (Projects grid + detail)
+    68→// ============================================================
+    69→export function ListTab({
+    70→  projects, tasks, loading, detailId, setDetailId, onOpenTask, onNewTask,
+    71→}: {
+    72→  projects: any[];
+    73→  tasks: any[];
+    74→  loading: boolean;
+    75→  detailId: string | null;
+    76→  setDetailId: (id: string | null) => void;
+    77→  onOpenTask: (t: any) => void;
+    78→  onNewTask: (projectId: string) => void;
+    79→}) {
+    80→  const [search, setSearch] = useState("");
+    81→  const [addOpen, setAddOpen] = useState(false);
+    82→
+    83→  const filtered = useMemo(() => {
+    84→    if (!search) return projects;
+    85→    const q = search.toLowerCase();
+    86→    return projects.filter(
+    87→      (p) =>
+    88→        p.name.toLowerCase().includes(q) ||
+    89→        p.key.toLowerCase().includes(q) ||
+    90→        (p.description || "").toLowerCase().includes(q)
+    91→    );
+    92→  }, [projects, search]);
+    93→
+    94→  if (detailId) {
+    95→    const project = projects.find((p) => p.id === detailId);
+    96→    return (
+    97→      <ProjectDetail
+    98→        projectId={detailId}
+    99→        project={project}
+   100→        tasks={tasks}
+   101→        onBack={() => setDetailId(null)}
+   102→        onOpenTask={onOpenTask}
+   103→        onNewTask={onNewTask}
+   104→      />
+   105→    );
+   106→  }
+   107→
+   108→  return (
+   109→    <Card className="rounded-[4px]">
+   110→      <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
+   111→        <div className="relative w-full sm:max-w-xs">
+   112→          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+   113→          <Input
+   114→            value={search}
+   115→            onChange={(e) => setSearch(e.target.value)}
+   116→            placeholder="Search projects…"
+   117→            className="rounded-[4px] pl-8"
+   118→          />
+   119→        </div>
+   120→        <Button
+   121→          size="sm"
+   122→          className="rounded-[4px] text-white"
+   123→          style={{ backgroundColor: PROJECTS_PURPLE }}
+   124→          onClick={() => setAddOpen(true)}
+   125→        >
+   126→          <Plus className="mr-1.5 h-4 w-4" />
+   127→          New Project
+   128→        </Button>
+   129→      </CardHeader>
+   130→      <CardContent>
+   131→        {loading ? (
+   132→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+   133→            {Array.from({ length: 4 }).map((_, i) => (
+   134→              <Skeleton key={i} className="h-44 rounded-[4px]" />
+   135→            ))}
+   136→          </div>
+   137→        ) : filtered.length === 0 ? (
+   138→          <EmptyState
+   139→            icon={FolderKanban}
+   140→            title="No projects found"
+   141→            desc="Try a different search or create a new project."
+   142→          />
+   143→        ) : (
+   144→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+   145→            {filtered.map((p) => (
+   146→              <ProjectCard key={p.id} project={p} onOpen={() => setDetailId(p.id)} />
+   147→            ))}
+   148→          </div>
+   149→        )}
+   150→      </CardContent>
+   151→    </Card>
+   152→  );
+   153→}
+   154→
+   155→// ---------- Project card ----------
+   156→function ProjectCard({ project, onOpen }: { project: any; onOpen: () => void }) {
+   157→  const smeta = PROJECT_STATUS_META[project.status] || PROJECT_STATUS_META.planning;
+   158→  const stages = getStages(project);
+   159→  const overdue = isOverdue(project.dueDate) && project.status !== "completed";
+   160→
+   161→  return (
+   162→    <div
+   163→      onClick={onOpen}
+   164→      className="cursor-pointer overflow-hidden rounded-[4px] border border-border bg-card transition-all hover:shadow-md"
+   165→    >
+   166→      <div className="h-1 w-full" style={{ backgroundColor: project.color }} />
+   167→      <div className="p-4">
+   168→        <div className="flex items-start justify-between">
+   169→          <div className="flex items-center gap-2">
+   170→            <span
+   171→              className="flex h-8 w-8 items-center justify-center rounded-[4px] text-[10px] font-bold text-white"
+   172→              style={{ backgroundColor: project.color }}
+   173→            >
+   174→              {project.key}
+   175→            </span>
+   176→            <div>
+   177→              <div className="text-sm font-semibold leading-tight">{project.name}</div>
+   178→              <div className="text-[10px] text-muted-foreground">
+   179→                {project.taskCount || 0} tasks · {project.milestoneCount || 0} milestones
+   180→              </div>
+   181→            </div>
+   182→          </div>
+   183→          <span
+   184→            className="rounded-[4px] px-1.5 py-0.5 text-[9px] font-semibold"
+   185→            style={{ backgroundColor: smeta.bg, color: smeta.color }}
+   186→          >
+   187→            {smeta.label}
+   188→          </span>
+   189→        </div>
+   190→
+   191→        {project.description && (
+   192→          <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">{project.description}</p>
+   193→        )}
+   194→
+   195→        <div className="mt-3">
+   196→          <div className="mb-1 flex justify-between text-[10px]">
+   197→            <span className="text-muted-foreground">Progress</span>
+   198→            <span className="font-semibold">{project.completionRate ?? project.progress}%</span>
+   199→          </div>
+   200→          <Progress
+   201→            value={project.completionRate ?? project.progress}
+   202→            className="h-1.5 rounded-[4px]"
+   203→            style={{ "--progress-color": project.color } as React.CSSProperties}
+   204→          />
+   205→        </div>
+   206→
+   207→        <div className="mt-3 flex items-center justify-between">
+   208→          <span
+   209→            className="inline-flex items-center gap-1 text-[9px] text-muted-foreground"
+   210→            title={stages.map((s) => s.label).join(" → ")}
+   211→          >
+   212→            <Workflow className="h-2.5 w-2.5" />
+   213→            {stages.length} stages
+   214→          </span>
+   215→          {project.dueDate && (
+   216→            <span
+   217→              className={`flex items-center gap-1 text-[10px] ${overdue ? "font-semibold" : "text-muted-foreground"}`}
+   218→              style={{ color: overdue ? DANGER : undefined }}
+   219→            >
+   220→              <Calendar className="h-3 w-3" />
+   221→              {fmtDate(project.dueDate)}
+   222→            </span>
+   223→          )}
+   224→        </div>
+   225→      </div>
+   226→    </div>
+   227→  );
+   228→}
+   229→
+   230→// ============================================================
+   231→// PROJECT DETAIL VIEW
+   232→// ============================================================
+   233→function ProjectDetail({
+   234→  projectId, project, tasks, onBack, onOpenTask, onNewTask,
+   235→}: {
+   236→  projectId: string;
+   237→  project?: any;
+   238→  tasks: any[];
+   239→  onBack: () => void;
+   240→  onOpenTask: (t: any) => void;
+   241→  onNewTask: (projectId: string) => void;
+   242→}) {
+   243→  const qc = useQueryClient();
+   244→  const { data, isLoading } = useQuery({
+   245→    queryKey: ["project-detail", projectId],
+   246→    queryFn: () => api.get<{ item: any; tasks: any[]; milestones: any[] }>(`/api/ms/projects/${projectId}`),
+   247→  });
+   248→  const proj = data?.item || project;
+   249→  const detailTasks = data?.tasks || tasks.filter((t) => t.projectId === projectId);
+   250→  const milestones = data?.milestones || [];
+   251→  const [addMilestoneOpen, setAddMilestoneOpen] = useState(false);
+   252→
+   253→  const msMut = useMutation({
+   254→    mutationFn: (body: any) => api.post("/api/ms/milestones", body),
+   255→    onSuccess: () => {
+   256→      toast.success("Milestone added");
+   257→      qc.invalidateQueries({ queryKey: ["project-detail", projectId] });
+   258→      qc.invalidateQueries({ queryKey: ["projects-milestones-all"] });
+   259→      qc.invalidateQueries({ queryKey: ["projects"] });
+   260→      setAddMilestoneOpen(false);
+   261→    },
+   262→    onError: (e: any) => toast.error(e.message || "Failed"),
+   263→  });
+   264→
+   265→  const msStatusMut = useMutation({
+   266→    mutationFn: (body: any) => api.patch("/api/ms/milestones", body),
+   267→    onSuccess: () => {
+   268→      qc.invalidateQueries({ queryKey: ["project-detail", projectId] });
+   269→      qc.invalidateQueries({ queryKey: ["projects-milestones-all"] });
+   270→    },
+   271→    onError: (e: any) => toast.error(e.message || "Failed"),
+   272→  });
+   273→
+   274→  const workflowMut = useMutation({
+   275→    mutationFn: (body: any) => api.patch(`/api/ms/projects/${projectId}`, body),
+   276→    onSuccess: () => {
+   277→      toast.success("Workflow updated");
+   278→      qc.invalidateQueries({ queryKey: ["project-detail", projectId] });
+   279→      qc.invalidateQueries({ queryKey: ["projects"] });
+   280→    },
+   281→    onError: (e: any) => toast.error(e.message || "Failed"),
+   282→  });
+   283→
+   284→  if (isLoading || !proj) {
+   285→    return (
+   286→      <Card className="rounded-[4px]">
+   287→        <CardContent className="space-y-3 p-4">
+   288→          <Skeleton className="h-6 w-1/2 rounded-[4px]" />
+   289→          <Skeleton className="h-32 rounded-[4px]" />
+   290→          <Skeleton className="h-48 rounded-[4px]" />
+   291→        </CardContent>
+   292→      </Card>
+   293→    );
+   294→  }
+   295→
+   296→  const smeta = PROJECT_STATUS_META[proj.status] || PROJECT_STATUS_META.planning;
+   297→  const pri = PRIORITY_META[proj.priority] || PRIORITY_META.medium;
+   298→  const stages = getStages(proj);
+   299→  const currentPreset = WORKFLOW_PRESETS.find(
+   300→    (p) => JSON.stringify(p.stages) === JSON.stringify(stages)
+   301→  );
+   302→
+   303→  return (
+   304→    <div className="space-y-4">
+   305→      <div className="flex items-center gap-2">
+   306→        <Button variant="ghost" size="sm" className="rounded-[4px]" onClick={onBack}>
+   307→          <ArrowLeft className="mr-1 h-4 w-4" />
+   308→          Back to projects
+   309→        </Button>
+   310→      </div>
+   311→
+   312→      <Card className="overflow-hidden rounded-[4px]">
+   313→        <div className="h-1 w-full" style={{ backgroundColor: proj.color }} />
+   314→        <CardContent className="p-4">
+   315→          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+   316→            <div className="flex items-start gap-3">
+   317→              <div
+   318→                className="flex h-12 w-12 items-center justify-center rounded-[4px] text-xs font-bold text-white"
+   319→                style={{ backgroundColor: proj.color }}
+   320→              >
+   321→                {proj.key}
+   322→              </div>
+   323→              <div>
+   324→                <h2 className="text-lg font-bold tracking-tight">{proj.name}</h2>
+   325→                <div className="mt-1 flex flex-wrap items-center gap-2">
+   326→                  <span className="rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: smeta.bg, color: smeta.color }}>
+   327→                    {smeta.label}
+   328→                  </span>
+   329→                  <span className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold" style={{ backgroundColor: pri.bg, color: pri.color }}>
+   330→                    <Flag className="h-2.5 w-2.5" />
+   331→                    {pri.label}
+   332→                  </span>
+   333→                  <span className="text-[10px] text-muted-foreground">· Due {fmtDate(proj.dueDate)}</span>
+   334→                </div>
+   335→                {proj.description && (
+   336→                  <p className="mt-2 text-sm text-muted-foreground">{proj.description}</p>
+   337→                )}
+   338→              </div>
+   339→            </div>
+   340→            <div className="text-right">
+   341→              <div className="text-2xl font-bold">{proj.progress}%</div>
+   342→              <div className="text-[10px] text-muted-foreground">complete</div>
+   343→            </div>
+   344→          </div>
+   345→
+   346→          <div className="mt-4">
+   347→            <Progress
+   348→              value={proj.progress}
+   349→              className="h-2 rounded-[4px]"
+   350→              style={{ "--progress-color": proj.color } as React.CSSProperties}
+   351→            />
+   352→          </div>
+   353→
+   354→          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+   355→            <DetailStat label="Tasks" value={detailTasks.length} />
+   356→            <DetailStat label="Done" value={detailTasks.filter((t: any) => t.status === doneStageId(stages)).length} color={SUCCESS} />
+   357→            <DetailStat label="In progress" value={detailTasks.filter((t: any) => t.status === "in-progress").length} color={INFO} />
+   358→            <DetailStat label="Overdue" value={detailTasks.filter((t: any) => t.status !== "done" && isOverdue(t.dueDate)).length} color={DANGER} />
+   359→          </div>
+   360→        </CardContent>
+   361→      </Card>
+   362→
+   363→      {/* Workflow selector */}
+   364→      <Card className="rounded-[4px]">
+   365→        <CardHeader className="pb-3">
+   366→          <CardTitle className="flex items-center gap-1.5 text-sm font-semibold">
+   367→            <Workflow className="h-4 w-4" style={{ color: PROJECTS_PURPLE }} />
+   368→            Workflow
+   369→          </CardTitle>
+   370→          <CardDescription className="text-xs">
+   371→            Choose how work moves through this project — board columns follow these stages.
+   372→          </CardDescription>
+   373→        </CardHeader>
+   374→        <CardContent>
+   375→          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+   376→            {stages.map((s, i) => {
+   377→              const Icon = stageIcon(s.id);
+   378→              return (
+   379→                <React.Fragment key={s.id}>
+   380→                  {i > 0 && <ChevronRight className="h-3 w-3 text-muted-foreground/50" />}
+   381→                  <span
+   382→                    className="inline-flex items-center gap-1 rounded-[4px] px-2 py-1 text-[10px] font-semibold"
+   383→                    style={{ backgroundColor: `${s.color}12`, color: s.color }}
+   384→                  >
+   385→                    <Icon className="h-3 w-3" />
+   386→                    {s.label}
+   387→                  </span>
+   388→                </React.Fragment>
+   389→              );
+   390→            })}
+   391→          </div>
+   392→          <div className="flex flex-wrap gap-2">
+   393→            {WORKFLOW_PRESETS.map((preset) => (
+   394→              <Button
+   395→                key={preset.name}
+   396→                variant={currentPreset?.name === preset.name ? "default" : "outline"}
+   397→                size="sm"
+   398→                className="h-7 rounded-[4px] text-[11px]"
+   399→                style={
+   400→                  currentPreset?.name === preset.name
+   401→                    ? { backgroundColor: PROJECTS_PURPLE, color: "#fff" }
+   402→                    : undefined
+   403→                }
+   404→                disabled={(!!currentPreset && currentPreset.name === preset.name) || workflowMut.isPending}
+   405→                title={preset.desc}
+   406→                onClick={() => workflowMut.mutate({ metadata: { ...proj.metadata, workflowStages: preset.stages } })}
+   407→              >
+   408→                {preset.name}
+   409→              </Button>
+   410→            ))}
+   411→          </div>
+   412→          <p className="mt-2 text-[10px] text-muted-foreground">
+   413→            Full customization available in Settings → Workflow.
+   414→          </p>
+   415→        </CardContent>
+   416→      </Card>
+   417→
+   418→      <div className="grid gap-4 lg:grid-cols-3">
+   419→        {/* Tasks list */}
+   420→        <Card className="rounded-[4px] lg:col-span-2">
+   421→          <CardHeader className="flex flex-row items-center justify-between pb-3">
+   422→            <CardTitle className="text-base font-semibold">Tasks ({detailTasks.length})</CardTitle>
+   423→            <Button
+   424→              size="sm"
+   425→              className="rounded-[4px] text-white"
+   426→              style={{ backgroundColor: PROJECTS_PURPLE }}
+   427→              onClick={() => onNewTask(projectId)}
+   428→            >
+   429→              <Plus className="mr-1.5 h-4 w-4" />
+   430→              Add task
+   431→            </Button>
+   432→          </CardHeader>
+   433→          <CardContent>
+   434→            {detailTasks.length === 0 ? (
+   435→              <div className="py-8 text-center text-sm text-muted-foreground">No tasks yet</div>
+   436→            ) : (
+   437→              <div className="max-h-96 space-y-1.5 overflow-y-auto pr-1">
+   438→                {detailTasks.map((t: any) => (
+   439→                  <TaskRow key={t.id} task={t} showProject={false} onOpen={() => onOpenTask(t)} />
+   440→                ))}
+   441→              </div>
+   442→            )}
+   443→          </CardContent>
+   444→        </Card>
+   445→
+   446→        {/* Milestones */}
+   447→        <Card className="rounded-[4px]">
+   448→          <CardHeader className="flex flex-row items-center justify-between pb-3">
+   449→            <CardTitle className="text-base font-semibold">Milestones</CardTitle>
+   450→            <Button variant="outline" size="sm" className="h-7 rounded-[4px]" onClick={() => setAddMilestoneOpen(true)}>
+   451→              <Plus className="mr-1 h-3.5 w-3.5" />
+   452→              Add
+   453→            </Button>
+   454→          </CardHeader>
+   455→          <CardContent>
+   456→            {milestones.length === 0 ? (
+   457→              <div className="py-8 text-center text-sm text-muted-foreground">No milestones</div>
+   458→            ) : (
+   459→              <div className="relative space-y-3 pl-4">
+   460→                <div className="absolute bottom-1 left-[5px] top-1 w-px bg-border" />
+   461→                {milestones.map((m: any) => {
+   462→                  const closed = m.status === "closed" || m.status === "done";
+   463→                  const mOverdue = !closed && isOverdue(m.dueDate);
+   464→                  return (
+   465→                    <div key={m.id} className="relative">
+   466→                      <span
+   467→                        className="absolute -left-4 top-1 h-2.5 w-2.5 rounded-full ring-2 ring-background"
+   468→                        style={{ backgroundColor: closed ? SUCCESS : mOverdue ? DANGER : WARNING }}
+   469→                      />
+   470→                      <div
+   471→                        className="cursor-pointer rounded-[4px] border border-border bg-card p-2 transition-all hover:shadow-sm"
+   472→                        onClick={() => msStatusMut.mutate({ id: m.id, status: closed ? "open" : "closed" })}
+   473→                      >
+   474→                        <div className="flex items-center justify-between">
+   475→                          <span className={`text-sm font-medium ${closed ? "text-muted-foreground line-through" : ""}`}>
+   476→                            {m.title}
+   477→                          </span>
+   478→                          {closed ? (
+   479→                            <CheckCircle2 className="h-3.5 w-3.5" style={{ color: SUCCESS }} />
+   480→                          ) : (
+   481→                            <CircleDot className="h-3.5 w-3.5" style={{ color: mOverdue ? DANGER : WARNING }} />
+   482→                          )}
+   483→                        </div>
+   484→                        {m.dueDate && (
+   485→                          <div
+   486→                            className={`mt-1 flex items-center gap-1 text-[10px] ${mOverdue ? "font-semibold" : "text-muted-foreground"}`}
+   487→                            style={{ color: mOverdue ? DANGER : undefined }}
+   488→                          >
+   489→                            <Calendar className="h-2.5 w-2.5" />
+   490→                            {fmtDate(m.dueDate)}
+   491→                          </div>
+   492→                        )}
+   493→                      </div>
+   494→                    </div>
+   495→                  );
+   496→                })}
+   497→              </div>
+   498→            )}
+   499→          </CardContent>
+   500→        </Card>
+   501→      </div>
+   502→
+   503→      <MilestoneFormDialog
+   504→        open={addMilestoneOpen}
+   505→        onOpenChange={setAddMilestoneOpen}
+   506→        projectId={projectId}
+   507→        onSubmit={(body) => msMut.mutate(body)}
+   508→        loading={msMut.isPending}
+   509→      />
+   510→    </div>
+   511→  );
+   512→}
+   513→
+   514→function DetailStat({
+   515→  label, value, color,
+   516→}: {
+   517→  label: string;
+   518→  value: number | string;
+   519→  color?: string;
+   520→}) {
+   521→  return (
+   522→    <div className="rounded-[4px] border border-border bg-muted/30 p-3">
+   523→      <div className="text-xl font-bold" style={{ color }}>{value}</div>
+   524→      <div className="text-[10px] text-muted-foreground">{label}</div>
+   525→    </div>
+   526→  );
+   527→}
+   528→
+   529→// ============================================================
+   530→// TASKS TAB (all tasks with filters)
+   531→// ============================================================
+   532→export function TasksTab({
+   533→  projects, tasks, loading, depTitles, onOpenTask, onNewTask,
+   534→}: {
+   535→  projects: any[];
+   536→  tasks: any[];
+   537→  loading: boolean;
+   538→  depTitles: Record<string, string>;
+   539→  onOpenTask: (t: any) => void;
+   540→  onNewTask: (projectId: string) => void;
+   541→}) {
+   542→  const qc = useQueryClient();
+   543→  const [search, setSearch] = useState("");
+   544→  const [projectFilter, setProjectFilter] = useState("all");
+   545→  const [statusFilter, setStatusFilter] = useState("all");
+   546→  const [priorityFilter, setPriorityFilter] = useState("all");
+   547→
+   548→  const allStatuses = useMemo(() => {
+   549→    const set = new Set<string>(DEFAULT_STAGES.map((s) => s.id));
+   550→    for (const t of tasks) set.add(t.status);
+   551→    return Array.from(set);
+   552→  }, [tasks]);
+   553→
+   554→  const filtered = useMemo(() => {
+   555→    return tasks.filter((t) => {
+   556→      if (projectFilter !== "all" && t.projectId !== projectFilter) return false;
+   557→      if (statusFilter !== "all" && t.status !== statusFilter) return false;
+   558→      if (priorityFilter !== "all" && t.priority !== priorityFilter) return false;
+   559→      if (search) {
+   560→        const q = search.toLowerCase();
+   561→        if (!t.title.toLowerCase().includes(q) && !(t.description || "").toLowerCase().includes(q))
+   562→          return false;
+   563→      }
+   564→      return true;
+   565→    });
+   566→  }, [tasks, projectFilter, statusFilter, priorityFilter, search]);
+   567→
+   568→  const completeMut = useMutation({
+   569→    mutationFn: (body: { id: string; status: string }) => api.patch("/api/ms/tasks", body),
+   570→    onSuccess: () => {
+   571→      qc.invalidateQueries({ queryKey: ["projects-tasks-all"] });
+   572→      qc.invalidateQueries({ queryKey: ["projects"] });
+   573→    },
+   574→    onError: (e: any) => toast.error(e.message || "Failed"),
+   575→  });
+   576→
+   577→  return (
+   578→    <div className="space-y-3">
+   579→      {/* Filters */}
+   580→      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+   581→        <div className="relative flex-1 sm:max-w-xs">
+   582→          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+   583→          <Input
+   584→            value={search}
+   585→            onChange={(e) => setSearch(e.target.value)}
+   586→            placeholder="Search tasks…"
+   587→            className="rounded-[4px] pl-8"
+   588→          />
+   589→        </div>
+   590→        <Select value={projectFilter} onValueChange={setProjectFilter}>
+   591→          <SelectTrigger className="w-full rounded-[4px] sm:w-44">
+   592→            <SelectValue />
+   593→          </SelectTrigger>
+   594→          <SelectContent className="rounded-[4px]">
+   595→            <SelectItem value="all">All projects</SelectItem>
+   596→            {projects.map((p) => (
+   597→              <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+   598→            ))}
+   599→          </SelectContent>
+   600→        </Select>
+   601→        <Select value={statusFilter} onValueChange={setStatusFilter}>
+   602→          <SelectTrigger className="w-full rounded-[4px] sm:w-36">
+   603→            <SelectValue />
+   604→          </SelectTrigger>
+   605→          <SelectContent className="rounded-[4px]">
+   606→            <SelectItem value="all">All statuses</SelectItem>
+   607→            {allStatuses.map((s) => {
+   608→              const st = DEFAULT_STAGES.find((x) => x.id === s);
+   609→              return (
+   610→                <SelectItem key={s} value={s}>
+   611→                  <span className="inline-flex items-center gap-1.5">
+   612→                    <span
+   613→                      className="h-2 w-2 rounded-full"
+   614→                      style={{ backgroundColor: st?.color || NEUTRAL }}
+   615→                    />
+   616→                    {st?.label || s}
+   617→                  </span>
+   618→                </SelectItem>
+   619→              );
+   620→            })}
+   621→          </SelectContent>
+   622→        </Select>
+   623→        <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+   624→          <SelectTrigger className="w-full rounded-[4px] sm:w-32">
+   625→            <SelectValue />
+   626→          </SelectTrigger>
+   627→          <SelectContent className="rounded-[4px]">
+   628→            <SelectItem value="all">All priorities</SelectItem>
+   629→            {Object.entries(PRIORITY_META).map(([k, v]) => (
+   630→              <SelectItem key={k} value={k}>{v.label}</SelectItem>
+   631→            ))}
+   632→          </SelectContent>
+   633→        </Select>
+   634→        <Button
+   635→          size="sm"
+   636→          className="rounded-[4px] text-white"
+   637→          style={{ backgroundColor: PROJECTS_PURPLE }}
+   638→          onClick={() => onNewTask(projectFilter === "all" ? "" : projectFilter)}
+   639→        >
+   640→          <Plus className="mr-1.5 h-4 w-4" />
+   641→          Add Task
+   642→        </Button>
+   643→      </div>
+   644→
+   645→      <div className="text-xs text-muted-foreground">
+   646→        {filtered.length} of {tasks.length} tasks ·{" "}
+   647→        {filtered.filter((t) => t.status !== "done" && isOverdue(t.dueDate)).length} overdue
+   648→      </div>
+   649→
+   650→      {loading ? (
+   651→        <div className="space-y-2">
+   652→          {Array.from({ length: 6 }).map((_, i) => (
+   653→            <Skeleton key={i} className="h-14 w-full rounded-[4px]" />
+   654→          ))}
+   655→        </div>
+   656→      ) : filtered.length === 0 ? (
+   657→        <EmptyState
+   658→          icon={ListChecks}
+   659→          title="No tasks match your filters"
+   660→          desc="Adjust filters or add a new task."
+   661→          action={
+   662→            <Button size="sm" variant="outline" className="rounded-[4px]" onClick={() => onNewTask("")}>
+   663→              <Plus className="mr-1.5 h-3.5 w-3.5" /> Add task
+   664→            </Button>
+   665→          }
+   666→        />
+   667→      ) : (
+   668→        <div className="space-y-1.5">
+   669→          {filtered.map((t) => (
+   670→            <TaskRow
+   671→              key={t.id}
+   672→              task={t}
+   673→              depTitle={depTitles[t.dependsOn]}
+   674→              onOpen={() => onOpenTask(t)}
+   675→              onComplete={(done) =>
+   676→                completeMut.mutate({
+   677→                  id: t.id,
+   678→                  status: done
+   679→                    ? doneStageId(getStages(projects.find((p) => p.id === t.projectId)))
+   680→                    : "todo",
+   681→                })
+   682→              }
+   683→            />
+   684→          ))}
+   685→        </div>
+   686→      )}
+   687→    </div>
+   688→  );
+   689→}
+   690→
+   691→// ============================================================
+   692→// MILESTONES TAB
+   693→// ============================================================
+   694→export function MilestonesTab({
+   695→  projects, milestones, loading,
+   696→}: {
+   697→  projects: any[];
+   698→  milestones: any[];
+   699→  loading: boolean;
+   700→}) {
+   701→  const qc = useQueryClient();
+   702→  const [addOpen, setAddOpen] = useState(false);
+   703→  const [projectId, setProjectId] = useState("");
+   704→
+   705→  const toggleMut = useMutation({
+   706→    mutationFn: (body: any) => api.patch("/api/ms/milestones", body),
+   707→    onSuccess: () => {
+   708→      qc.invalidateQueries({ queryKey: ["projects-milestones-all"] });
+   709→      qc.invalidateQueries({ queryKey: ["project-detail"] });
+   710→    },
+   711→    onError: (e: any) => toast.error(e.message || "Failed"),
+   712→  });
+   713→
+   714→  const createMut = useMutation({
+   715→    mutationFn: (body: any) => api.post("/api/ms/milestones", body),
+   716→    onSuccess: () => {
+   717→      toast.success("Milestone added");
+   718→      qc.invalidateQueries({ queryKey: ["projects-milestones-all"] });
+   719→      qc.invalidateQueries({ queryKey: ["projects"] });
+   720→      qc.invalidateQueries({ queryKey: ["project-detail"] });
+   721→      setAddOpen(false);
+   722→    },
+   723→    onError: (e: any) => toast.error(e.message || "Failed"),
+   724→  });
+   725→
+   726→  const grouped = useMemo(() => {
+   727→    const map: Record<string, any[]> = {};
+   728→    for (const m of milestones) {
+   729→      const d = parseDate(m.dueDate) || new Date();
+   730→      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+   731→      if (!map[key]) map[key] = [];
+   732→      map[key].push(m);
+   733→    }
+   734→    return Object.entries(map).sort(([a], [b]) => a.localeCompare(b));
+   735→  }, [milestones]);
+   736→
+   737→  const openCount = milestones.filter((m) => m.status !== "closed" && m.status !== "done").length;
+   738→  const overdueCount = milestones.filter(
+   739→    (m) => m.status !== "closed" && m.status !== "done" && isOverdue(m.dueDate)
+   740→  ).length;
+   741→
+   742→  return (
+   743→    <div className="space-y-4">
+   744→      <div className="flex flex-wrap items-center justify-between gap-2">
+   745→        <div className="flex items-center gap-2">
+   746→          <Badge variant="outline" className="rounded-[4px] text-[10px]">
+   747→            {openCount} open
+   748→          </Badge>
+   749→          {overdueCount > 0 && (
+   750→            <Badge className="rounded-[4px] text-[10px]" style={{ backgroundColor: `${DANGER}15`, color: DANGER }}>
+   751→              {overdueCount} overdue
+   752→            </Badge>
+   753→          )}
+   754→        </div>
+   755→        <Button
+   756→          size="sm"
+   757→          className="rounded-[4px] text-white"
+   758→          style={{ backgroundColor: PROJECTS_PURPLE }}
+   759→          onClick={() => setAddOpen(true)}
+   760→        >
+   761→          <Plus className="mr-1.5 h-4 w-4" />
+   762→          New Milestone
+   763→        </Button>
+   764→      </div>
+   765→
+   766→      {loading ? (
+   767→        <div className="space-y-2">
+   768→          {Array.from({ length: 4 }).map((_, i) => (
+   769→            <Skeleton key={i} className="h-12 w-full rounded-[4px]" />
+   770→          ))}
+   771→        </div>
+   772→      ) : grouped.length === 0 ? (
+   773→        <EmptyState
+   774→          icon={Flag}
+   775→          title="No milestones scheduled"
+   776→          desc="Track key dates and releases with milestones."
+   777→          action={
+   778→            <Button size="sm" variant="outline" className="rounded-[4px]" onClick={() => setAddOpen(true)}>
+   779→              <Plus className="mr-1.5 h-3.5 w-3.5" /> Add milestone
+   780→            </Button>
+   781→          }
+   782→        />
+   783→      ) : (
+   784→        <div className="space-y-5">
+   785→          {grouped.map(([month, items]) => {
+   786→            const d = parseDate(`${month}-01`)!;
+   787→            return (
+   788→              <div key={month}>
+   789→                <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+   790→                  <CalendarDays className="h-3.5 w-3.5" />
+   791→                  {d.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
+   792→                  <span className="rounded-full bg-muted px-1.5 py-0 text-[9px] font-normal">
+   793→                    {items.length}
+   794→                  </span>
+   795→                </div>
+   796→                <div className="space-y-1.5">
+   797→                  {items.map((m) => {
+   798→                    const closed = m.status === "closed" || m.status === "done";
+   799→                    const mOverdue = !closed && isOverdue(m.dueDate);
+   800→                    return (
+   801→                      <div
+   802→                        key={m.id}
+   803→                        className="flex cursor-pointer items-center gap-3 rounded-[4px] border border-border bg-card p-2.5 transition-all hover:shadow-sm"
+   804→                        onClick={() => toggleMut.mutate({ id: m.id, status: closed ? "open" : "closed" })}
+   805→                      >
+   806→                        <span
+   807→                          className="flex h-7 w-8 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-bold text-white"
+   808→                          style={{ backgroundColor: m.projectColor || PROJECTS_PURPLE }}
+   809→                        >
+   810→                          {m.projectKey || "—"}
+   811→                        </span>
+   812→                        <div className="min-w-0 flex-1">
+   813→                          <div className={`truncate text-sm font-medium ${closed ? "text-muted-foreground line-through" : ""}`}>
+   814→                            {m.title}
+   815→                          </div>
+   816→                          <div className="text-[10px] text-muted-foreground">{m.projectName || ""}</div>
+   817→                        </div>
+   818→                        <div className="flex items-center gap-3 text-right">
+   819→                          <div>
+   820→                            <div
+   821→                              className={`text-[10px] font-medium ${mOverdue ? "" : "text-muted-foreground"}`}
+   822→                              style={{ color: mOverdue ? DANGER : undefined }}
+   823→                            >
+   824→                              {fmtDate(m.dueDate)}
+   825→                            </div>
+   826→                            <span
+   827→                              className="inline-flex items-center rounded-[2px] px-1 py-0 text-[9px] font-semibold"
+   828→                              style={
+   829→                                closed
+   830→                                  ? { backgroundColor: "#DFF6DD", color: SUCCESS }
+   831→                                  : mOverdue
+   832→                                    ? { backgroundColor: "#FDE7E9", color: DANGER }
+   833→                                    : { backgroundColor: "#FFF4CE", color: "#806B00" }
+   834→                              }
+   835→                            >
+   836→                              {closed ? "closed" : mOverdue ? "overdue" : "open"}
+   837→                            </span>
+   838→                          </div>
+   839→                          {closed ? (
+   840→                            <CheckCircle2 className="h-4 w-4" style={{ color: SUCCESS }} />
+   841→                          ) : (
+   842→                            <CircleDot className="h-4 w-4" style={{ color: mOverdue ? DANGER : WARNING }} />
+   843→                          )}
+   844→                        </div>
+   845→                      </div>
+   846→                    );
+   847→                  })}
+   848→                </div>
+   849→              </div>
+   850→            );
+   851→          })}
+   852→        </div>
+   853→      )}
+   854→
+   855→      <MilestoneFormDialog
+   856→        open={addOpen}
+   857→        onOpenChange={setAddOpen}
+   858→        projectId={projectId}
+   859→        projects={projects}
+   860→        projectIdRequired
+   861→        onPickProject={setProjectId}
+   862→        onSubmit={(body) => createMut.mutate(body)}
+   863→        loading={createMut.isPending}
+   864→      />
+   865→    </div>
+   866→  );
+   867→}
+   868→
+   869→// ============================================================
+   870→// TIMELINE TAB (project ranges + milestones by month)
+   871→// ============================================================
+   872→export function TimelineTab({ projects, loading }: { projects: any[]; loading: boolean }) {
+   873→  const milestonesQ = useQuery({
+   874→    queryKey: ["projects-milestones-all"],
+   875→    queryFn: () => api.get<{ items: any[] }>("/api/ms/milestones"),
+   876→  });
+   877→  const milestones = milestonesQ.data?.items || [];
+   878→
+   879→  const grouped = useMemo(() => {
+   880→    const map: Record<string, any[]> = {};
+   881→    for (const m of milestones) {
+   882→      const d = parseDate(m.dueDate) || new Date();
+   883→      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+   884→      if (!map[key]) map[key] = [];
+   885→      map[key].push(m);
+   886→    }
+   887→    return Object.entries(map).sort(([a], [b]) => a.localeCompare(b));
+   888→  }, [milestones]);
+   889→
+   890→  if (loading) {
+   891→    return (
+   892→      <div className="grid gap-4 lg:grid-cols-3">
+   893→        <Skeleton className="h-72 rounded-[4px] lg:col-span-2" />
+   894→        <Skeleton className="h-72 rounded-[4px]" />
+   895→      </div>
+   896→    );
+   897→  }
+   898→
+   899→  const today = new Date();
+   900→  const ranges = projects
+   901→    .filter((p) => p.startDate && p.dueDate)
+   902→    .map((p) => ({ ...p, start: parseDate(p.startDate)!, due: parseDate(p.dueDate)! }))
+   903→    .sort((a, b) => a.start.getTime() - b.start.getTime());
+   904→
+   905→  const minStart = ranges.length ? new Date(Math.min(...ranges.map((r) => r.start.getTime()))) : today;
+   906→  const maxDue = ranges.length ? new Date(Math.max(...ranges.map((r) => r.due.getTime()))) : today;
+   907→  const span = Math.max(1, maxDue.getTime() - minStart.getTime());
+   908→
+   909→  return (
+   910→    <div className="space-y-4">
+   911→      <Card className="rounded-[4px]">
+   912→        <CardHeader className="pb-3">
+   913→          <CardTitle className="text-base font-semibold">Project Timelines</CardTitle>
+   914→          <CardDescription className="text-xs">Start → due date for every project</CardDescription>
+   915→        </CardHeader>
+   916→        <CardContent>
+   917→          {ranges.length === 0 ? (
+   918→            <EmptyState icon={CalendarDays} title="No projects with start & due dates" />
+   919→          ) : (
+   920→            <div className="space-y-3">
+   921→              {ranges.map((r) => {
+   922→                const left = ((r.start.getTime() - minStart.getTime()) / span) * 100;
+   923→                const width = Math.max(2, ((r.due.getTime() - r.start.getTime()) / span) * 100);
+   924→                return (
+   925→                  <div key={r.id} className="space-y-1">
+   926→                    <div className="flex items-center justify-between text-xs">
+   927→                      <div className="flex items-center gap-2">
+   928→                        <span
+   929→                          className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[8px] font-bold text-white"
+   930→                          style={{ backgroundColor: r.color }}
+   931→                        >
+   932→                          {r.key}
+   933→                        </span>
+   934→                        <span className="font-medium">{r.name}</span>
+   935→                      </div>
+   936→                      <span className="text-[10px] text-muted-foreground">
+   937→                        {fmtDate(r.start)} → {fmtDate(r.due)}
+   938→                      </span>
+   939→                    </div>
+   940→                    <div className="relative h-5 w-full rounded-[4px] bg-muted/50">
+   941→                      <div
+   942→                        className="absolute top-0 h-5 rounded-[4px]"
+   943→                        style={{ left: `${left}%`, width: `${width}%`, backgroundColor: r.color, opacity: 0.85 }}
+   944→                        title={`${r.name}: ${fmtDate(r.start)} → ${fmtDate(r.due)}`}
+   945→                      >
+   946→                        <div className="flex h-full items-center justify-center text-[9px] font-semibold text-white">
+   947→                          {r.progress}%
+   948→                        </div>
+   949→                      </div>
+   950→                    </div>
+   951→                  </div>
+   952→                );
+   953→              })}
+   954→            </div>
+   955→          )}
+   956→        </CardContent>
+   957→      </Card>
+   958→
+   959→      <Card className="rounded-[4px]">
+   960→        <CardHeader className="pb-3">
+   961→          <CardTitle className="text-base font-semibold">Upcoming Milestones</CardTitle>
+   962→        </CardHeader>
+   963→        <CardContent>
+   964→          {milestonesQ.isLoading ? (
+   965→            <div className="space-y-2">
+   966→              {Array.from({ length: 4 }).map((_, i) => (
+   967→                <Skeleton key={i} className="h-10 w-full rounded-[4px]" />
+   968→              ))}
+   969→            </div>
+   970→          ) : grouped.length === 0 ? (
+   971→            <EmptyState icon={Flag} title="No milestones scheduled" />
+   972→          ) : (
+   973→            <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
+   974→              {grouped.map(([month, items]) => {
+   975→                const d = parseDate(`${month}-01`)!;
+   976→                return (
+   977→                  <div key={month}>
+   978→                    <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+   979→                      <CalendarDays className="h-3.5 w-3.5" />
+   980→                      {d.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
+   981→                    </div>
+   982→                    <div className="space-y-1.5">
+   983→                      {items.map((m) => {
+   984→                        const closed = m.status === "closed" || m.status === "done";
+   985→                        const mOverdue = !closed && isOverdue(m.dueDate);
+   986→                        return (
+   987→                          <div key={m.id} className="flex items-center gap-3 rounded-[4px] border border-border bg-card p-2">
+   988→                            <span
+   989→                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-bold text-white"
+   990→                              style={{ backgroundColor: m.projectColor || PROJECTS_PURPLE }}
+   991→                            >
+   992→                              {m.projectKey || "—"}
+   993→                            </span>
+   994→                            <div className="min-w-0 flex-1">
+   995→                              <div className={`truncate text-sm font-medium ${closed ? "text-muted-foreground line-through" : ""}`}>
+   996→                                {m.title}
+   997→                              </div>
+   998→                              <div className="text-[10px] text-muted-foreground">{m.projectName || ""}</div>
+   999→                            </div>
+  1000→                            <div className="text-right">
+  1001→                              <div
+  1002→                                className={`text-[10px] font-medium ${mOverdue ? "" : "text-muted-foreground"}`}
+  1003→                                style={{ color: mOverdue ? DANGER : undefined }}
+  1004→                              >
+  1005→                                {fmtDate(m.dueDate)}
+  1006→                              </div>
+  1007→                              <span
+  1008→                                className="inline-flex items-center rounded-[2px] px-1 py-0 text-[9px] font-semibold"
+  1009→                                style={closed ? { backgroundColor: "#DFF6DD", color: SUCCESS } : { backgroundColor: "#FFF4CE", color: "#806B00" }}
+  1010→                              >
+  1011→                                {closed ? "closed" : "open"}
+  1012→                              </span>
+  1013→                            </div>
+  1014→                          </div>
+  1015→                        );
+  1016→                      })}
+  1017→                    </div>
+  1018→                  </div>
+  1019→                );
+  1020→              })}
+  1021→            </div>
+  1022→          )}
+  1023→        </CardContent>
+  1024→      </Card>
+  1025→    </div>
+  1026→  );
+  1027→}
+  1028→
