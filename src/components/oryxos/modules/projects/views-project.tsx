@@ -63,13 +63,13 @@ import {
   WORKFLOW_PRESETS,
 } from "./constants";
 import { EmptyState, TaskRow } from "./shared";
-import { MilestoneFormDialog, ProjectFormDialog } from "./dialogs";
+import { MilestoneFormPage, ProjectFormPage } from "./dialogs";
 
 // ============================================================
 // LIST TAB (Projects grid + detail)
 // ============================================================
 export function ListTab({
-  projects, tasks, loading, detailId, setDetailId, onOpenTask, onNewTask,
+  projects, tasks, loading, detailId, setDetailId, onOpenTask, onNewTask, onNewProject,
 }: {
   projects: any[];
   tasks: any[];
@@ -78,9 +78,10 @@ export function ListTab({
   setDetailId: (id: string | null) => void;
   onOpenTask: (t: any) => void;
   onNewTask: (projectId: string) => void;
+  /** Open the New Project full-page form (template gallery) */
+  onNewProject?: () => void;
 }) {
   const [search, setSearch] = useState("");
-  const [addOpen, setAddOpen] = useState(false);
 
   const filtered = useMemo(() => {
     if (!search) return projects;
@@ -123,7 +124,8 @@ export function ListTab({
           size="sm"
           className="rounded-[4px] text-white"
           style={{ backgroundColor: PROJECTS_PURPLE }}
-          onClick={() => setAddOpen(true)}
+          onClick={() => (onNewProject ? onNewProject() : undefined)}
+          disabled={!onNewProject}
         >
           <Plus className="mr-1.5 h-4 w-4" />
           New Project
@@ -547,14 +549,14 @@ function ProjectDetail({
         </Card>
       </div>
 
-      <MilestoneFormDialog
+      <MilestoneFormPage
         open={addMilestoneOpen}
         onOpenChange={setAddMilestoneOpen}
         projectId={projectId}
         onSubmit={(body) => msMut.mutate(body)}
         loading={msMut.isPending}
       />
-      <ProjectFormDialog
+      <ProjectFormPage
         open={editOpen}
         onOpenChange={setEditOpen}
         project={proj}
@@ -904,7 +906,7 @@ export function MilestonesTab({
         </div>
       )}
 
-      <MilestoneFormDialog
+      <MilestoneFormPage
         open={addOpen}
         onOpenChange={setAddOpen}
         projectId={projectId}

@@ -8,6 +8,7 @@ const { useState, useEffect } = React;
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { toast } from "sonner";
+import { useAppStore } from "@/stores/app-store";
 import {
   Card,
   CardContent,
@@ -29,6 +30,7 @@ import {
 import {
   ChevronDown,
   ChevronUp,
+  ExternalLink,
   Plus,
   RotateCcw,
   Save,
@@ -40,6 +42,7 @@ import {
   NEUTRAL,
   PROJECTS_PURPLE,
   PROJECT_COLORS,
+  SUCCESS,
   WARNING,
   getStages,
   newId,
@@ -49,13 +52,32 @@ import {
 } from "./constants";
 import { EmptyState } from "./shared";
 
-export function SettingsTab({ projects, loading }: { projects: any[]; loading: boolean }) {
+// ============================================================
+// Settings view (custom workflows per project)
+//
+// Saving a workflow PATCHes the project's metadata.workflowStages
+// and invalidates the projects queries — the Board section reads
+// the same data, so its kanban columns change IMMEDIATELY after
+// saving. The selected project lives in the app store, so the
+// Board ↔ Settings round-trip keeps context (Board's "Edit
+// workflow" button preselects this project, and "View on board"
+// jumps back with the workflow applied).
+// ============================================================
+export function SettingsTab({ projects, loading, onViewBoard }: {
+  projects: any[];
+  loading: boolean;
+  /** Jump to the Board section with this project selected */
+  onViewBoard?: (projectId: string) => void;
+}) {
   const qc = useQueryClient();
-  const [projectId, setProjectId] = useState<string>("");
+  // Store-driven selection — survives section switches (Board → Settings)
+  const projectId = useAppStore((s) => s.projectsSettingsProject);
+  const setProjectId = useAppStore((s) => s.setProjectsSettingsProject);
   const project = projects.find((p) => p.id === projectId);
   const [stages, setStages] = useState<Stage[]>([]);
   const [dirty, setDirty] = useState(false);
   const [newLabel, setNewLabel] = useState("");
+  const [savedAt, setSavedAt] = useState<number | null>(null);
 
   useEffect(() => {
     if (project) {
@@ -67,10 +89,11 @@ export function SettingsTab({ projects, loading }: { projects: any[]; loading: b
   const saveMut = useMutation({
     mutationFn: (body: any) => api.patch(`/api/ms/projects/${projectId}`, body),
     onSuccess: () => {
-      toast.success("Workflow saved");
+      toast.success("Workflow saved — the board columns for this project now follow these stages");
       qc.invalidateQueries({ queryKey: ["projects"] });
       qc.invalidateQueries({ queryKey: ["project-detail"] });
       setDirty(false);
+      setSavedAt(Date.now());
     },
     onError: (e: any) => toast.error(e.message || "Failed to save"),
   });
@@ -255,11 +278,28 @@ export function SettingsTab({ projects, loading }: { projects: any[]; loading: b
                   <Save className="mr-1.5 h-3.5 w-3.5" />
                   {saveMut.isPending ? "Saving…" : "Save Workflow"}
                 </Button>
+                {onViewBoard && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 rounded-[4px]"
+                    title="Open the Board section for this project — columns follow this workflow"
+                    onClick={() => onViewBoard(projectId)}
+                  >
+                    <ExternalLink className="mr-1.5 h-3.5 w-3.5" style={{ color: PROJECTS_PURPLE }} />
+                    View on Board
+                  </Button>
+                )}
               </div>
               {dirty && (
                 <p className="text-[10px] font-medium" style={{ color: WARNING }}>
                   Unsaved changes — tasks keep their current status; unknown statuses appear in an
-                  “Other” column on the all-projects board.
+                  “Other” column on the board.
+                </p>
+              )}
+              {!dirty && savedAt != null && (
+                <p className="text-[10px] font-medium" style={{ color: SUCCESS }}>
+                  Saved — open the Board section (or press “View on Board”) to see the updated columns.
                 </p>
               )}
             </>

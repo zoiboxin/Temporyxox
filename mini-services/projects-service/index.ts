@@ -506,11 +506,51 @@ const server = createServer(async (req, res) => {
       const id = getId();
       const key = body.key || (body.name || "PRJ").toUpperCase().replace(/\s+/g, "-").slice(0, 6);
       db.prepare(
-        `INSERT INTO projects (id, tenantId, name, key, description, status, priority, startDate, dueDate, progress, budget, color) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(id, tid, body.name, key, body.description || null, body.status || "active", body.priority || "medium", body.startDate || null, body.dueDate || null, body.progress || 0, body.budget || null, body.color || "#5C2D91");
+        `INSERT INTO projects (id, tenantId, name, key, description, status, priority, startDate, dueDate, progress, budget, color, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(id, tid, body.name, key, body.description || null, body.status || "active", body.priority || "medium", body.startDate || null, body.dueDate || null, body.progress || 0, body.budget || null, body.color || "#5C2D91",
+        body.metadata ? (typeof body.metadata === "string" ? body.metadata : JSON.stringify(body.metadata)) : null);
       const item = db.prepare("SELECT * FROM projects WHERE id = ?").get(id);
       res.writeHead(201, { "Content-Type": "application/json", ...corsHeaders() });
-      res.end(JSON.stringify({ item }));
+      res.end(JSON.stringify({ item: { ...item, metadata: safeJsonParse((item as any).metadata) } }));
+      return;
+    }
+
+    // Bulk template seeding — create milestones + tasks for a project in one
+    // transaction (used by the New Project template gallery on the frontend)
+    const seedMatch = path.match(/^\/api\/projects\/([^\/]+)\/seed$/);
+    if (seedMatch && method === "POST") {
+      const pid = seedMatch[1];
+      const body = await parseBody(req);
+      const parent = db.prepare("SELECT id FROM projects WHERE id = ? AND tenantId = ?").get(pid, tid);
+      if (!parent) {
+        res.writeHead(404, { "Content-Type": "application/json", ...corsHeaders() });
+        res.end(JSON.stringify({ error: "Project not found" }));
+        return;
+      }
+      const milestones: any[] = Array.isArray(body.milestones) ? body.milestones : [];
+      const tasks: any[] = Array.isArray(body.tasks) ? body.tasks : [];
+      const seed = db.transaction(() => {
+        for (const m of milestones) {
+          db.prepare(
+            `INSERT INTO milestones (id, tenantId, projectId, title, description, dueDate, status) VALUES (?, ?, ?, ?, ?, ?, ?)`
+          ).run("msl_" + Math.random().toString(36).substring(2, 12) + Date.now().toString(36), tid, pid,
+            String(m.title || "Milestone").slice(0, 200), m.description || null, m.dueDate || null, m.status || "planned");
+        }
+        let order = 0;
+        for (const t of tasks) {
+          db.prepare(
+            `INSERT INTO tasks (id, tenantId, projectId, title, description, status, priority, type, dueDate, estimate, "order", labels, subtasks) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).run("tsk_" + Math.random().toString(36).substring(2, 12) + Date.now().toString(36), tid, pid,
+            String(t.title || "Task").slice(0, 300), t.description || null, t.status || "todo",
+            t.priority || "medium", t.type || "task", t.dueDate || null, t.estimate ?? null,
+            t.order ?? order++,
+            t.labels ? JSON.stringify(t.labels) : null,
+            Array.isArray(t.subtasks) ? JSON.stringify(t.subtasks.map((s: any, i: number) => ({ id: "sub" + i + Math.random().toString(36).slice(2, 6), title: String(s), done: false }))) : null);
+        }
+      });
+      seed();
+      res.writeHead(201, { "Content-Type": "application/json", ...corsHeaders() });
+      res.end(JSON.stringify({ ok: true, milestonesCreated: milestones.length, tasksCreated: tasks.length }));
       return;
     }
 

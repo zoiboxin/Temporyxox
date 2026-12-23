@@ -173,6 +173,12 @@ interface AppState {
   projectsSubTab: ProjectsSubTab;
   setProjectsSubTab: (tab: ProjectsSubTab) => void;
 
+  // Projects module — cross-section selections (Board ↔ Settings share)
+  projectsBoardProject: string; // "all" | project id — survives section switches
+  setProjectsBoardProject: (id: string) => void;
+  projectsSettingsProject: string; // project id selected in Settings → Workflow
+  setProjectsSettingsProject: (id: string) => void;
+
   // Finance sub-tab
   financeSubTab: FinanceSubTab;
   setFinanceSubTab: (tab: FinanceSubTab) => void;
@@ -254,6 +260,10 @@ export const useAppStore = create<AppState>()(
 
       projectsSubTab: "dashboard",
       setProjectsSubTab: (projectsSubTab) => set({ projectsSubTab }),
+      projectsBoardProject: "all",
+      setProjectsBoardProject: (projectsBoardProject) => set({ projectsBoardProject }),
+      projectsSettingsProject: "",
+      setProjectsSettingsProject: (projectsSettingsProject) => set({ projectsSettingsProject }),
 
       financeSubTab: "dashboard",
       setFinanceSubTab: (financeSubTab) => set({ financeSubTab }),
@@ -328,6 +338,8 @@ export const useAppStore = create<AppState>()(
         crmSubTab: s.crmSubTab,
         erpSubTab: s.erpSubTab,
         projectsSubTab: s.projectsSubTab,
+        projectsBoardProject: s.projectsBoardProject,
+        projectsSettingsProject: s.projectsSettingsProject,
         financeSubTab: s.financeSubTab,
         assetsSubTab: s.assetsSubTab,
         procurementSubTab: s.procurementSubTab,

@@ -9,6 +9,7 @@ const { useState, useMemo } = React;
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { toast } from "sonner";
+import { useAppStore } from "@/stores/app-store";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -48,9 +49,14 @@ import { AssigneeAvatar, PriorityBadge, TimeBadge } from "./shared";
 
 // ============================================================
 // BOARD TAB (Kanban with @dnd-kit, custom workflow stages)
+//
+// Columns follow the SELECTED project's custom workflow (set in
+// Settings → Workflow). The selection lives in the app store so
+// it survives switching between Board ↔ Settings sections —
+// change a workflow there and this board reflects it instantly.
 // ============================================================
 export function BoardTab({
-  projects, tasks, loading, depTitles, onOpenTask, onNewTask,
+  projects, tasks, loading, depTitles, onOpenTask, onNewTask, onEditWorkflow,
 }: {
   projects: any[];
   tasks: any[];
@@ -58,9 +64,13 @@ export function BoardTab({
   depTitles: Record<string, string>;
   onOpenTask: (t: any) => void;
   onNewTask: (status: string, projectId: string) => void;
+  /** Jump to Settings → Workflow with this project preselected */
+  onEditWorkflow?: (projectId: string) => void;
 }) {
   const qc = useQueryClient();
-  const [selectedProjectId, setSelectedProjectId] = useState<string>("all");
+  // Store-driven selection — survives section switches & refresh
+  const selectedProjectId = useAppStore((s) => s.projectsBoardProject);
+  const setSelectedProjectId = useAppStore((s) => s.setProjectsBoardProject);
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -78,12 +88,12 @@ export function BoardTab({
     return tasks.filter((t) => t.projectId === selectedProjectId);
   }, [tasks, selectedProjectId]);
 
-  // Custom-stage tasks leak into the default "all" board — surface an Other column
+  // Tasks whose status is not one of the visible stages (e.g. workflow
+  // changed after tasks existed) — surfaced in an "Other" column so
+  // nothing silently disappears, on the all-projects AND project boards.
   const hasOther = useMemo(
-    () =>
-      selectedProjectId === "all" &&
-      filteredTasks.some((t) => !stages.find((s) => s.id === t.status)),
-    [selectedProjectId, filteredTasks, stages]
+    () => filteredTasks.some((t) => !stages.find((s) => s.id === t.status)),
+    [filteredTasks, stages]
   );
 
   const tasksByCol = useMemo(() => {
@@ -121,7 +131,7 @@ export function BoardTab({
     const targetCol = String(over.id);
     let newStatus = targetCol;
     if (targetCol === "other") {
-      toast.info("Select a specific project to manage custom-stage tasks");
+      toast.info("Move the task via its detail page or re-add the stage in Settings → Workflow");
       return;
     }
     if (!stages.find((s) => s.id === targetCol)) {
@@ -161,15 +171,25 @@ export function BoardTab({
         <Badge variant="secondary" className="rounded-[4px] text-[10px]">
           {filteredTasks.length} tasks
         </Badge>
-        {selectedProjectId !== "all" && (
-          <Badge
+        <Badge
+          variant="outline"
+          className="gap-1 rounded-[4px] text-[10px]"
+          title={`Workflow: ${stages.map((s) => s.label).join(" → ")}`}
+        >
+          <Workflow className="h-3 w-3" style={{ color: PROJECTS_PURPLE }} />
+          {stages.map((s) => s.label).join(" → ")}
+        </Badge>
+        {selectedProjectId !== "all" && onEditWorkflow && (
+          <Button
             variant="outline"
-            className="gap-1 rounded-[4px] text-[10px]"
-            title={`Workflow: ${stages.map((s) => s.label).join(" → ")}`}
+            size="sm"
+            className="h-7 rounded-[4px] text-[11px]"
+            onClick={() => onEditWorkflow(selectedProjectId)}
+            title="Edit this project's workflow in Settings"
           >
-            <Workflow className="h-3 w-3" style={{ color: PROJECTS_PURPLE }} />
-            {stages.length} stages
-          </Badge>
+            <Workflow className="mr-1 h-3 w-3" style={{ color: PROJECTS_PURPLE }} />
+            Edit workflow
+          </Button>
         )}
       </div>
 

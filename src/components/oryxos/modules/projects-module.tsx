@@ -35,7 +35,7 @@ import { ListTab, MilestonesTab, TasksTab, TimelineTab } from "./projects/views-
 import { CalendarTab, GanttTab, MeTab, TimesheetsTab } from "./projects/views-time";
 import { AnnouncementsTab, DiscussionsTab, WikiTab } from "./projects/views-collab";
 import { SettingsTab } from "./projects/views-settings";
-import { ProjectFormDialog, TaskDetailDialog, TaskFormDialog } from "./projects/dialogs";
+import { ProjectFormPage, TaskDetailPage, TaskFormPage } from "./projects/dialogs";
 
 /** Which global header actions each section exposes */
 const SECTION_ACTIONS: Record<string, { newTask?: boolean; newProject?: boolean }> = {
@@ -53,6 +53,8 @@ const SECTION_ACTIONS: Record<string, { newTask?: boolean; newProject?: boolean 
 export function ProjectsModule() {
   const projectsSubTab = useAppStore((s) => s.projectsSubTab);
   const setProjectsSubTab = useAppStore((s) => s.setProjectsSubTab);
+  const setBoardProject = useAppStore((s) => s.setProjectsBoardProject);
+  const setSettingsProject = useAppStore((s) => s.setProjectsSettingsProject);
   const user = useAppStore((s) => s.user);
 
   // ---- Queries ----
@@ -109,8 +111,21 @@ export function ProjectsModule() {
     scrollRef.current?.scrollTo({ top: 0 });
   }, [projectsSubTab]);
 
+  // Universal toolbar "New Project" button (top navbar) opens the
+  // full-page New Project form (template gallery)
+  useEffect(() => {
+    const onToolbar = (e: Event) => {
+      const detail = (e as CustomEvent).detail || {};
+      if (detail.module === "projects" && detail.action === "primary") {
+        setNewProjectOpen(true);
+      }
+    };
+    window.addEventListener("oryxos:toolbar-action", onToolbar);
+    return () => window.removeEventListener("oryxos:toolbar-action", onToolbar);
+  }, []);
+
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       {/* Section-aware header — navigation lives in the LEFT SIDEBAR */}
       <div className="border-b border-border bg-background px-4 pb-3 pt-4 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -192,6 +207,7 @@ export function ProjectsModule() {
                 setDetailId={setDetailProjectId}
                 onOpenTask={openTask}
                 onNewTask={(projectId) => setNewTask({ status: "todo", projectId })}
+                onNewProject={() => setNewProjectOpen(true)}
               />
             )}
             {projectsSubTab === "board" && (
@@ -202,6 +218,10 @@ export function ProjectsModule() {
                 depTitles={depTitles}
                 onOpenTask={openTask}
                 onNewTask={(status, projectId) => setNewTask({ status, projectId })}
+                onEditWorkflow={(projectId) => {
+                  setSettingsProject(projectId);
+                  setProjectsSubTab("settings");
+                }}
               />
             )}
             {projectsSubTab === "tasks" && (
@@ -268,14 +288,21 @@ export function ProjectsModule() {
               <ReportsTab projects={projects} tasks={tasks} loading={tabsLoading} />
             )}
             {projectsSubTab === "settings" && (
-              <SettingsTab projects={projects} loading={projectsQ.isLoading} />
+              <SettingsTab
+                projects={projects}
+                loading={projectsQ.isLoading}
+                onViewBoard={(projectId) => {
+                  setBoardProject(projectId);
+                  setProjectsSubTab("board");
+                }}
+              />
             )}
           </motion.div>
         </AnimatePresence>
       </div>
 
-      {/* Shared dialogs */}
-      <TaskFormDialog
+      {/* Full-page CRUD forms (render inside the module area only) */}
+      <TaskFormPage
         open={!!newTask}
         onOpenChange={(o) => !o && setNewTask(null)}
         defaultStatus={newTask?.status || "todo"}
@@ -286,8 +313,18 @@ export function ProjectsModule() {
         allTasks={tasks}
         team={team}
       />
-      <ProjectFormDialog open={newProjectOpen} onOpenChange={setNewProjectOpen} />
-      <TaskDetailDialog
+      <ProjectFormPage
+        open={newProjectOpen}
+        onOpenChange={setNewProjectOpen}
+        onCreated={(id) => {
+          if (!id) return;
+          // Jump straight to the new project's board so the template
+          // workflow & seeded tasks are visible immediately
+          setBoardProject(id);
+          setProjectsSubTab("board");
+        }}
+      />
+      <TaskDetailPage
         taskId={editingTaskId}
         tasks={tasks}
         projects={projects}

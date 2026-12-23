@@ -637,15 +637,22 @@ export function DashboardShell() {
   const companySlug = user?.tenantSlug || "oryxos";
   const primaryAction = MODULE_PRIMARY_ACTION[module] || MODULE_PRIMARY_ACTION.overview;
 
+  // Modules whose components listen for "oryxos:toolbar-action"
+  // (action: "primary") and open their own full-page forms —
+  // no generic toast needed for these.
+  const PRIMARY_HANDLED_MODULES = new Set(["projects"]);
+
   const handlePrimaryAction = () => {
     if (typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent("oryxos:toolbar-action", { detail: { module, action: "primary" } })
       );
     }
-    toast(`[${currentModule.label}] ${primaryAction.label}`, {
-      description: "Module action triggered from the universal toolbar.",
-    });
+    if (!PRIMARY_HANDLED_MODULES.has(module)) {
+      toast(`[${currentModule.label}] ${primaryAction.label}`, {
+        description: "Module action triggered from the universal toolbar.",
+      });
+    }
   };
 
   // Compute sidebar width class based on 3-state
