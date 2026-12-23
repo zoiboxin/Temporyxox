@@ -6,19 +6,29 @@
 // list, kanban board, tasks, milestones, timeline, gantt,
 // calendar, personal "Me" view, reports & custom workflows.
 //
+// NAVIGATION MODEL — sidebar-driven, like HRM:
+// All sections (Dashboard, Projects, Board, Tasks, Milestones,
+// Timeline, Gantt, Calendar, Discussions, Wiki, Announcements,
+// Me, Timesheets, Reports, Settings) live in the LEFT SIDEBAR
+// under Modules → Projects (PROJECTS_SUB_ITEMS in
+// dashboard-shell.tsx → app-store projectsSubTab).
+// There is NO in-page tab bar — this file renders a
+// section-aware header (breadcrumb + contextual actions) and
+// the active section's content only.
+//
 // Parts live in ./projects/ — this file is the shell that
-// wires store-driven sub-tabs, queries & shared dialogs.
+// wires store-driven sections, queries & shared dialogs.
 // ============================================================
 import * as React from "react";
-const { useState, useMemo } = React;
+const { useState, useMemo, useEffect, useRef } = React;
 import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import { api } from "@/lib/api-client";
-import { useAppStore, type ProjectsSubTab } from "@/stores/app-store";
+import { useAppStore } from "@/stores/app-store";
 import { Button } from "@/components/ui/button";
-import { KanbanSquare, Plus } from "lucide-react";
+import { ChevronRight, KanbanSquare, Plus } from "lucide-react";
 import { PROJECTS_PURPLE } from "./projects/constants";
-import { SUB_TABS, SubTabBar } from "./projects/shared";
+import { PROJECT_SECTIONS } from "./projects/shared";
 import { DashboardTab, ReportsTab } from "./projects/views-dashboard";
 import { BoardTab } from "./projects/views-board";
 import { ListTab, MilestonesTab, TasksTab, TimelineTab } from "./projects/views-project";
@@ -26,6 +36,19 @@ import { CalendarTab, GanttTab, MeTab, TimesheetsTab } from "./projects/views-ti
 import { AnnouncementsTab, DiscussionsTab, WikiTab } from "./projects/views-collab";
 import { SettingsTab } from "./projects/views-settings";
 import { ProjectFormDialog, TaskDetailDialog, TaskFormDialog } from "./projects/dialogs";
+
+/** Which global header actions each section exposes */
+const SECTION_ACTIONS: Record<string, { newTask?: boolean; newProject?: boolean }> = {
+  dashboard: { newTask: true, newProject: true },
+  list: { newProject: true },
+  board: { newTask: true },
+  tasks: { newTask: true },
+  milestones: { newTask: true },
+  timeline: { newTask: true },
+  gantt: { newTask: true },
+  calendar: { newTask: true },
+  me: { newTask: true },
+};
 
 export function ProjectsModule() {
   const projectsSubTab = useAppStore((s) => s.projectsSubTab);
@@ -75,9 +98,20 @@ export function ProjectsModule() {
   const openTask = (t: any) => t?.id && setEditingTaskId(t.id);
   const tabsLoading = projectsQ.isLoading || tasksQ.isLoading;
 
+  // Active section meta (sidebar-driven)
+  const section = PROJECT_SECTIONS[projectsSubTab] || PROJECT_SECTIONS.dashboard;
+  const actions = SECTION_ACTIONS[projectsSubTab] || {};
+  const SectionIcon = section.icon;
+
+  // Reset content scroll when switching sections via the sidebar
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 });
+  }, [projectsSubTab]);
+
   return (
     <div className="flex h-full flex-col">
-      {/* Module header */}
+      {/* Section-aware header — navigation lives in the LEFT SIDEBAR */}
       <div className="border-b border-border bg-background px-4 pb-3 pt-4 sm:px-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3">
@@ -85,50 +119,51 @@ export function ProjectsModule() {
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[4px]"
               style={{ backgroundColor: `${PROJECTS_PURPLE}15` }}
             >
-              <KanbanSquare className="h-5 w-5" style={{ color: PROJECTS_PURPLE }} />
+              <SectionIcon className="h-5 w-5" style={{ color: PROJECTS_PURPLE }} />
             </div>
             <div>
-              <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Projects</h1>
+              {/* Breadcrumb mirrors the sidebar path: Projects › <section> */}
+              <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <KanbanSquare className="h-3 w-3" style={{ color: PROJECTS_PURPLE }} />
+                <span>Projects</span>
+                <ChevronRight className="h-3 w-3 opacity-50" />
+                <span style={{ color: PROJECTS_PURPLE }}>{section.label}</span>
+              </div>
+              <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{section.label}</h1>
               <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground sm:text-sm">
-                Plan, track & deliver work — boards, tasks, gantt, calendar, time, discussions, wiki & reports.
+                {section.desc}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-[4px]"
-              onClick={() => setNewTask({ status: "todo", projectId: "" })}
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              New Task
-            </Button>
-            <Button
-              size="sm"
-              className="rounded-[4px] text-white"
-              style={{ backgroundColor: PROJECTS_PURPLE }}
-              onClick={() => setNewProjectOpen(true)}
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              New Project
-            </Button>
+            {actions.newTask && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-[4px]"
+                onClick={() => setNewTask({ status: "todo", projectId: "" })}
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                New Task
+              </Button>
+            )}
+            {actions.newProject && (
+              <Button
+                size="sm"
+                className="rounded-[4px] text-white"
+                style={{ backgroundColor: PROJECTS_PURPLE }}
+                onClick={() => setNewProjectOpen(true)}
+              >
+                <Plus className="mr-1.5 h-4 w-4" />
+                New Project
+              </Button>
+            )}
           </div>
-        </div>
-
-        {/* Sub-tab bar (driven by app-store projectsSubTab) */}
-        <div className="mt-3">
-          <SubTabBar
-            tabs={SUB_TABS}
-            active={projectsSubTab}
-            onSelect={(id: ProjectsSubTab) => setProjectsSubTab(id)}
-            accent={PROJECTS_PURPLE}
-          />
         </div>
       </div>
 
       {/* Content */}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <AnimatePresence mode="wait">
           <motion.div
             key={projectsSubTab}

@@ -847,6 +847,7 @@ export function DashboardShell() {
                     setModule(m);
                     setMobileOpen(false);
                   }}
+                  onSubNavigate={() => setMobileOpen(false)}
                   user={user}
                   plan={plan}
                   onNavigateCpanel={() => {
@@ -1358,6 +1359,7 @@ function SidebarContent({
   plan,
   collapsed = false,
   onNavigateCpanel,
+  onSubNavigate,
 }: {
   navItems: typeof MODULES;
   module: string;
@@ -1366,6 +1368,8 @@ function SidebarContent({
   plan: { label: string; color: string };
   collapsed?: boolean;
   onNavigateCpanel: () => void;
+  /** Called after a submenu item is picked (used to close the mobile Sheet) */
+  onSubNavigate?: () => void;
 }) {
   // Get sub-tab state from store
   const {
@@ -1480,7 +1484,10 @@ function SidebarContent({
                           return (
                             <button
                               key={it.id}
-                              onClick={() => submenu.onPick(it.id)}
+                              onClick={() => {
+                                submenu.onPick(it.id);
+                                onSubNavigate?.();
+                              }}
                               className={`flex w-full items-center gap-1.5 rounded-[4px] px-2 py-1.5 text-xs font-medium transition-colors ${
                                 subActive
                                   ? "bg-primary/10 text-[#0078D4]"

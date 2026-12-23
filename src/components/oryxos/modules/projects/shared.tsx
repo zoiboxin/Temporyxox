@@ -2,9 +2,13 @@
 
 // ============================================================
 // Projects module — shared UI components
+//
+// Navigation model: sections are driven by the LEFT SIDEBAR
+// (Modules → Projects → sub-items, PROJECTS_SUB_ITEMS in
+// dashboard-shell.tsx). There is deliberately NO in-page tab
+// bar — the sidebar is the single source of navigation.
 // ============================================================
 import * as React from "react";
-import { motion } from "framer-motion";
 import {
   BookOpen,
   Calendar,
@@ -44,64 +48,91 @@ import {
   sumEntries,
 } from "./constants";
 
-export const SUB_TABS: { id: ProjectsSubTab; label: string; icon: any }[] = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "board", label: "Board", icon: KanbanSquare },
-  { id: "list", label: "Projects", icon: FolderKanban },
-  { id: "tasks", label: "Tasks", icon: ListChecks },
-  { id: "milestones", label: "Milestones", icon: Flag },
-  { id: "timeline", label: "Timeline", icon: CalendarDays },
-  { id: "gantt", label: "Gantt", icon: GanttChart },
-  { id: "calendar", label: "Calendar", icon: Calendar },
-  { id: "discussions", label: "Discussions", icon: MessagesSquare },
-  { id: "wiki", label: "Wiki", icon: BookOpen },
-  { id: "announcements", label: "Announcements", icon: Megaphone },
-  { id: "me", label: "Me", icon: UserCircle },
-  { id: "timesheets", label: "Timesheets", icon: Table2 },
-  { id: "reports", label: "Reports", icon: TrendingUp },
-  { id: "settings", label: "Settings", icon: Settings },
-];
-
-export function SubTabBar({
-  tabs, active, onSelect, accent,
-}: {
-  tabs: { id: ProjectsSubTab; label: string; icon: any }[];
-  active: ProjectsSubTab;
-  onSelect: (id: ProjectsSubTab) => void;
-  accent: string;
-}) {
-  return (
-    <div className="scrollbar-hide -mx-1 overflow-x-auto">
-      <div className="flex min-w-max items-center gap-1 rounded-[4px] border border-border bg-muted/40 p-1">
-        {tabs.map((t) => {
-          const on = active === t.id;
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              onClick={() => onSelect(t.id)}
-              className={`relative flex items-center gap-1.5 rounded-[3px] px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                on ? "" : "text-muted-foreground hover:bg-background/60 hover:text-foreground"
-              }`}
-              style={on ? { color: "#fff" } : undefined}
-            >
-              {on && (
-                <motion.span
-                  layoutId="pm-subtab-pill"
-                  className="absolute inset-0 rounded-[3px]"
-                  style={{ backgroundColor: accent }}
-                  transition={{ type: "spring", bounce: 0.18, duration: 0.45 }}
-                />
-              )}
-              <Icon className="relative z-10 h-3.5 w-3.5" />
-              <span className="relative z-10">{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+/**
+ * PROJECT_SECTIONS — metadata for each sidebar-driven section.
+ * ids MUST match ProjectsSubTab in app-store and the ids in
+ * PROJECTS_SUB_ITEMS (dashboard-shell.tsx sidebar submenu).
+ */
+export const PROJECT_SECTIONS: Record<
+  ProjectsSubTab,
+  { label: string; desc: string; icon: any }
+> = {
+  dashboard: {
+    label: "Dashboard",
+    desc: "Portfolio health, workload & everything that needs your attention today.",
+    icon: LayoutDashboard,
+  },
+  list: {
+    label: "Projects",
+    desc: "Every project in one place — status, progress, members & deadlines.",
+    icon: FolderKanban,
+  },
+  board: {
+    label: "Board",
+    desc: "Drag & drop kanban across To Do, In Progress, Review, Blocked & Done.",
+    icon: KanbanSquare,
+  },
+  tasks: {
+    label: "Tasks",
+    desc: "All tasks across projects — filter, sort, complete & reschedule.",
+    icon: ListChecks,
+  },
+  milestones: {
+    label: "Milestones",
+    desc: "Key deliverables & due dates for every project at a glance.",
+    icon: Flag,
+  },
+  timeline: {
+    label: "Timeline",
+    desc: "Chronological view of projects, milestones & deadlines.",
+    icon: CalendarDays,
+  },
+  gantt: {
+    label: "Gantt",
+    desc: "Task bars, dependencies & critical path across the schedule.",
+    icon: GanttChart,
+  },
+  calendar: {
+    label: "Calendar",
+    desc: "Tasks & milestones laid out on a monthly calendar.",
+    icon: Calendar,
+  },
+  discussions: {
+    label: "Discussions",
+    desc: "Project discussions & comment threads with your team.",
+    icon: MessagesSquare,
+  },
+  wiki: {
+    label: "Wiki",
+    desc: "Project knowledge base — docs, guides & reference pages.",
+    icon: BookOpen,
+  },
+  announcements: {
+    label: "Announcements",
+    desc: "Broadcast news & updates to everyone in the workspace.",
+    icon: Megaphone,
+  },
+  me: {
+    label: "Me",
+    desc: "Your personal workspace — assigned tasks, mentions & time.",
+    icon: UserCircle,
+  },
+  timesheets: {
+    label: "Timesheets",
+    desc: "Logged time across projects — review, approve & export.",
+    icon: Table2,
+  },
+  reports: {
+    label: "Reports",
+    desc: "Utilization, progress & performance analytics.",
+    icon: TrendingUp,
+  },
+  settings: {
+    label: "Settings",
+    desc: "Workflows, categories, custom fields & module preferences.",
+    icon: Settings,
+  },
+};
 
 export function KpiCard({
   label, value, icon: Icon, color, sub, loading,
