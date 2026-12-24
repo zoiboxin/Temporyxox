@@ -79,6 +79,18 @@ export function SettingsTab({ projects, loading, onViewBoard }: {
   const [newLabel, setNewLabel] = useState("");
   const [savedAt, setSavedAt] = useState<number | null>(null);
 
+  // If the stored selection points to a deleted project, fall back to none
+  // so the picker never renders an empty/invalid value.
+  useEffect(() => {
+    if (
+      projectId &&
+      projects.length > 0 &&
+      !projects.some((p) => p.id === projectId)
+    ) {
+      setProjectId("");
+    }
+  }, [projects, projectId, setProjectId]);
+
   useEffect(() => {
     if (project) {
       setStages(getStages(project));

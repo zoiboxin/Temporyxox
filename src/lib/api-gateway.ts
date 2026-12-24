@@ -72,9 +72,10 @@ export async function proxyRequest(
     }
   });
   
-  // Get request body for POST/PATCH/PUT
+  // Get request body for POST/PATCH/PUT/DELETE
+  // (task/comment/discussion/wiki/announcement deletes send { id } in the body)
   let body: string | undefined;
-  if (["POST", "PATCH", "PUT"].includes(method)) {
+  if (["POST", "PATCH", "PUT", "DELETE"].includes(method)) {
     try {
       body = await req.text();
     } catch {

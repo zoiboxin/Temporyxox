@@ -5,7 +5,7 @@
 // custom workflow stages, enriched task cards)
 // ============================================================
 import * as React from "react";
-const { useState, useMemo } = React;
+const { useState, useMemo, useEffect } = React;
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { toast } from "sonner";
@@ -76,6 +76,20 @@ export function BoardTab({
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
   );
+
+  // If the stored selection points to a project that no longer exists
+  // (e.g. deleted in another section), fall back to "All projects" so
+  // the selector never renders empty and tasks never silently vanish.
+  useEffect(() => {
+    if (
+      selectedProjectId &&
+      selectedProjectId !== "all" &&
+      projects.length > 0 &&
+      !projects.some((p) => p.id === selectedProjectId)
+    ) {
+      setSelectedProjectId("all");
+    }
+  }, [projects, selectedProjectId, setSelectedProjectId]);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId);
   const stages = useMemo(

@@ -42,6 +42,7 @@ import {
   MessageCircle,
   Plus,
   Save,
+  Search,
   Send,
   Sparkles,
   Timer,
@@ -566,7 +567,8 @@ export function TaskDetailPage({
                 if (confirmDelete) deleteTaskMut.mutate(task.id);
                 else {
                   setConfirmDelete(true);
-                  setTimeout(() => setConfirmDelete(false), 2500);
+                  // Generous window so users have time to confirm
+                  setTimeout(() => setConfirmDelete(false), 5000);
                 }
               }}
             >
@@ -988,6 +990,7 @@ export function ProjectFormPage({
   const [step, setStep] = useState<1 | 2>(1);
   const [template, setTemplate] = useState<ProjectTemplate | null>(null);
   const [industry, setIndustry] = useState<string>("All");
+  const [query, setQuery] = useState("");
 
   const [form, setForm] = useState<any>({
     name: "", key: "", description: "", status: "planning",
@@ -999,6 +1002,7 @@ export function ProjectFormPage({
       setStep(isEdit ? 2 : 1);
       setTemplate(null);
       setIndustry("All");
+      setQuery("");
       setForm(
         isEdit
           ? {
@@ -1064,11 +1068,32 @@ export function ProjectFormPage({
 
   const fieldLabel = "text-xs font-medium text-muted-foreground";
 
+  // Template gallery filtering — search query (name, tagline, description,
+  // industry, tags, starter-task titles) + industry chip. Computed BEFORE
+  // any early return so hook order stays stable.
+  const filteredTemplates = useMemo(() => {
+    let l =
+      industry === "All"
+        ? PROJECT_TEMPLATES
+        : PROJECT_TEMPLATES.filter((t) => t.industry === industry);
+    const q = query.trim().toLowerCase();
+    if (q) {
+      l = l.filter(
+        (t) =>
+          t.name.toLowerCase().includes(q) ||
+          t.tagline.toLowerCase().includes(q) ||
+          t.description.toLowerCase().includes(q) ||
+          t.industry.toLowerCase().includes(q) ||
+          t.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+          t.tasks.some((tk) => tk.title.toLowerCase().includes(q))
+      );
+    }
+    return l;
+  }, [industry, query]);
+
   // -------- Step 1: template gallery (create mode) --------
   if (!isEdit && step === 1) {
-    const list = industry === "All"
-      ? PROJECT_TEMPLATES
-      : PROJECT_TEMPLATES.filter((t) => t.industry === industry);
+    const list = filteredTemplates;
     return (
       <FullPageForm
         open={open}
@@ -1076,11 +1101,51 @@ export function ProjectFormPage({
         icon={LayoutTemplate}
         title="New Project — Start from a template"
         subtitle="Pick a ready-to-use industry template (workflow, milestones & starter tasks included) or start blank. Everything is editable after creation."
-        width="max-w-3xl"
+        variant="page"
+        width="max-w-6xl"
+        toolbar={
+          <div className="flex flex-col gap-2">
+            {/* Search + result count */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:max-w-sm">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search templates by name, industry, tag or task…"
+                  className="h-8 rounded-[4px] pl-8 text-xs"
+                  aria-label="Search templates"
+                />
+              </div>
+              <span className="text-[11px] text-muted-foreground">
+                <span className="font-semibold text-foreground">{list.length}</span>
+                {" "}of {PROJECT_TEMPLATES.length} templates
+                {query && ` matching "${query.trim()}"`}
+              </span>
+            </div>
+            {/* Industry filter chips */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              {["All", ...TEMPLATE_INDUSTRIES].map((ind) => (
+                <button
+                  key={ind}
+                  onClick={() => setIndustry(ind)}
+                  className={`rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors ${
+                    industry === ind
+                      ? "border-transparent text-white"
+                      : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+                  style={industry === ind ? { backgroundColor: PROJECTS_PURPLE } : undefined}
+                >
+                  {ind}
+                </button>
+              ))}
+            </div>
+          </div>
+        }
         footer={
           <>
             <span className="mr-auto text-[11px] text-muted-foreground">
-              {PROJECT_TEMPLATES.length} templates across {TEMPLATE_INDUSTRIES.length} industries
+              {PROJECT_TEMPLATES.length} templates across {TEMPLATE_INDUSTRIES.length} industries — workflow, milestones & starter tasks preloaded
             </span>
             <Button variant="outline" className="rounded-[4px]" onClick={() => applyTemplate(null)}>
               <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
@@ -1089,59 +1154,86 @@ export function ProjectFormPage({
           </>
         }
       >
-        {/* Industry filter chips */}
-        <div className="mb-3 flex flex-wrap items-center gap-1.5">
-          {["All", ...TEMPLATE_INDUSTRIES].map((ind) => (
-            <button
-              key={ind}
-              onClick={() => setIndustry(ind)}
-              className={`rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors ${
-                industry === ind
-                  ? "border-transparent text-white"
-                  : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
-              }`}
-              style={industry === ind ? { backgroundColor: PROJECTS_PURPLE } : undefined}
-            >
-              {ind}
-            </button>
-          ))}
-        </div>
-
-        {/* Template cards */}
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {list.map((t) => {
-            const TIcon = t.icon;
-            return (
-              <button
-                key={t.id}
-                onClick={() => applyTemplate(t)}
-                className="group flex flex-col rounded-[4px] border border-border bg-background p-3 text-left transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:shadow-md"
+        {list.length === 0 ? (
+          /* Empty search state */
+          <div className="flex flex-col items-center justify-center rounded-[4px] border border-dashed border-border py-16 text-center">
+            <Search className="h-6 w-6 text-muted-foreground/50" />
+            <p className="mt-2 text-sm font-semibold">No templates match your search</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Try a different keyword or industry — or start with a blank project.
+            </p>
+            <div className="mt-4 flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-[4px]"
+                onClick={() => {
+                  setQuery("");
+                  setIndustry("All");
+                }}
               >
-                <div className="flex items-start justify-between">
-                  <div
-                    className="flex h-9 w-9 items-center justify-center rounded-[4px]"
-                    style={{ backgroundColor: `${t.color}15` }}
-                  >
-                    <TIcon className="h-4.5 w-4.5" style={{ color: t.color }} />
+                <X className="mr-1.5 h-3.5 w-3.5" />
+                Clear filters
+              </Button>
+              <Button variant="outline" size="sm" className="rounded-[4px]" onClick={() => applyTemplate(null)}>
+                <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
+                Start blank
+              </Button>
+            </div>
+          </div>
+        ) : (
+          /* Template cards — full-page grid */
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {list.map((t) => {
+              const TIcon = t.icon;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => applyTemplate(t)}
+                  className="group flex flex-col rounded-[4px] border border-border bg-background p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:shadow-md"
+                >
+                  <div className="flex items-start justify-between">
+                    <div
+                      className="flex h-10 w-10 items-center justify-center rounded-[4px]"
+                      style={{ backgroundColor: `${t.color}15` }}
+                    >
+                      <TIcon className="h-5 w-5" style={{ color: t.color }} />
+                    </div>
+                    <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">
+                      {t.industry}
+                    </span>
                   </div>
-                  <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">
-                    {t.industry}
-                  </span>
-                </div>
-                <div className="mt-2 text-sm font-semibold leading-tight">{t.name}</div>
-                <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">{t.tagline}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-border/60 pt-2 text-[9px] text-muted-foreground">
-                  <span className="inline-flex items-center gap-0.5">
-                    <Sparkles className="h-2.5 w-2.5" />
-                    {t.workflow.length} stages
-                  </span>
-                  <span>· {t.tasks.length} tasks</span>
-                  <span>· {t.milestones.length} milestones</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                  <div className="mt-2.5 text-sm font-semibold leading-tight">{t.name}</div>
+                  <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground">{t.tagline}</p>
+                  {/* Workflow preview pills */}
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {t.workflow.slice(0, 4).map((s) => (
+                      <span
+                        key={s.id}
+                        className="rounded-[2px] px-1 py-0 text-[9px] font-semibold"
+                        style={{ backgroundColor: `${s.color}14`, color: s.color }}
+                        title={s.label}
+                      >
+                        {s.label}
+                      </span>
+                    ))}
+                    {t.workflow.length > 4 && (
+                      <span className="text-[9px] text-muted-foreground">+{t.workflow.length - 4} more</span>
+                    )}
+                  </div>
+                  <div className="mt-auto flex flex-wrap items-center gap-1 border-t border-border/60 pt-2 text-[9px] text-muted-foreground">
+                    <span className="inline-flex items-center gap-0.5">
+                      <Sparkles className="h-2.5 w-2.5" />
+                      {t.workflow.length} stages
+                    </span>
+                    <span>· {t.tasks.length} tasks</span>
+                    <span>· {t.milestones.length} milestones</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </FullPageForm>
     );
   }
