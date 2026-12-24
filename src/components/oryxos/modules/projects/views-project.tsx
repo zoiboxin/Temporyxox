@@ -377,7 +377,8 @@ function ProjectDetail({
                     if (confirmDelete) deleteMut.mutate();
                     else {
                       setConfirmDelete(true);
-                      setTimeout(() => setConfirmDelete(false), 3000);
+                      // Generous window so users have time to confirm
+                      setTimeout(() => setConfirmDelete(false), 5000);
                     }
                   }}
                 >
