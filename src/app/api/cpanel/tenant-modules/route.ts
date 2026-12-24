@@ -66,7 +66,13 @@ export async function GET() {
   }
 }
 
-/* ── PUT: Update selected modules ──────────────────────────── */
+/* ── PUT: Update selected modules ────────────────────────────
+   Supports two safe forms:
+   1. { add: "Sales" }        → merges one module into the existing set
+   2. { remove: "Sales" }     → removes one module from the existing set
+   3. { selectedModules: [...] } → full replacement (legacy, used by sign-up
+      module selection). Add/remove are preferred: they merge server-side so
+      a stale client can never wipe modules the user already has active. */
 export async function PUT(request: NextRequest) {
   try {
     const { user } = await getSessionFromCookie();
@@ -75,32 +81,65 @@ export async function PUT(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { selectedModules } = body as { selectedModules?: string[] };
+    const { selectedModules, add, remove } = body as {
+      selectedModules?: string[];
+      add?: string;
+      remove?: string;
+    };
 
-    if (!Array.isArray(selectedModules)) {
-      return NextResponse.json({ success: false, error: "selectedModules must be an array" }, { status: 400 });
-    }
+    const isValidModuleName = (m: unknown): m is string =>
+      typeof m === "string" && VALID_MODULE_NAMES.includes(m);
 
-    const invalid = selectedModules.filter((m) => typeof m !== "string" || !VALID_MODULE_NAMES.includes(m));
-    if (invalid.length > 0) {
-      return NextResponse.json({ success: false, error: `Invalid modules: ${invalid.join(", ")}` }, { status: 400 });
-    }
-
-    // Always include permanent modules
-    const newSet = new Set(selectedModules);
-    PERMANENT_MODULES.forEach((m) => newSet.add(m));
-    const newModules = [...newSet];
-
-    // Update tenant.settingsJson
     const tenant = await db.tenant.findUnique({ where: { id: user.tenantId } });
     if (!tenant) {
       return NextResponse.json({ success: false, error: "Tenant not found" }, { status: 404 });
     }
 
+    // Read the authoritative list from the DB — never trust client state alone
+    let currentModules: string[] = [];
     let existingSettings: any = {};
     try {
       existingSettings = tenant.settingsJson ? JSON.parse(tenant.settingsJson) : {};
+      currentModules = existingSettings.enabledModules || [];
     } catch { /* non-fatal */ }
+    const currentSet = new Set(currentModules);
+    PERMANENT_MODULES.forEach((m) => currentSet.add(m));
+
+    let newModules: string[];
+
+    if (add !== undefined || remove !== undefined) {
+      // ── Additive / subtractive mode (safe merge) ──
+      if (add !== undefined) {
+        if (!isValidModuleName(add)) {
+          return NextResponse.json({ success: false, error: `Invalid module: ${add}` }, { status: 400 });
+        }
+        currentSet.add(add);
+      }
+      if (remove !== undefined) {
+        if (!isValidModuleName(remove)) {
+          return NextResponse.json({ success: false, error: `Invalid module: ${remove}` }, { status: 400 });
+        }
+        if (PERMANENT_MODULES.includes(remove)) {
+          return NextResponse.json({ success: false, error: `${remove} is a permanent module and cannot be removed` }, { status: 400 });
+        }
+        currentSet.delete(remove);
+      }
+      newModules = [...currentSet].filter((m) => VALID_MODULE_NAMES.includes(m));
+    } else if (Array.isArray(selectedModules)) {
+      // ── Legacy full-replacement mode ──
+      const invalid = selectedModules.filter((m) => !isValidModuleName(m));
+      if (invalid.length > 0) {
+        return NextResponse.json({ success: false, error: `Invalid modules: ${invalid.join(", ")}` }, { status: 400 });
+      }
+      const newSet = new Set(selectedModules);
+      PERMANENT_MODULES.forEach((m) => newSet.add(m));
+      newModules = [...newSet].filter((m) => VALID_MODULE_NAMES.includes(m));
+    } else {
+      return NextResponse.json(
+        { success: false, error: "Provide add, remove, or selectedModules" },
+        { status: 400 }
+      );
+    }
 
     existingSettings.enabledModules = newModules;
 

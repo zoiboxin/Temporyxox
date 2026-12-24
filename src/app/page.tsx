@@ -78,6 +78,18 @@ export default function Page() {
           if (stored === "landing" || stored === "signin" || stored === "signup" || stored === "module-selection" || stored === "forgot-password") {
             setView("dashboard");
           }
+        } else {
+          // Session cookie is dead (expired, cleared, or invalidated).
+          // The zustand store rehydrates a cached user from localStorage —
+          // without this check the app renders a "ghost" logged-in shell
+          // while every authed API returns 401 "Not authenticated".
+          if (useAppStore.getState().user) {
+            setUser(null);
+            const stored = useAppStore.getState().view;
+            if (stored === "dashboard" || stored === "cpanel") {
+              setView("signin");
+            }
+          }
         }
       } catch {
         /* ignore */

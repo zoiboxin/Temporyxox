@@ -1581,21 +1581,33 @@ function UpgradePage({ profile }: { profile?: any }) {
     window.dispatchEvent(new Event("oryxos:modules-updated"));
   };
 
-  // Add / Activate module
+  // Handle an expired/invalid session cleanly instead of a raw
+  // "Not authenticated" toast: clear the cached user and return to sign-in.
+  const handleAuthExpired = () => {
+    useAppStore.getState().setUser(null);
+    useAppStore.getState().setView("signin");
+    toast.error("Your session has expired. Please sign in again.");
+  };
+
+  // Add / Activate module — sends { add } so the server merges into the
+  // tenant's existing module set (stale client state can never wipe modules).
   const handleAddModule = async (module: MarketplaceModule) => {
     setUpdatingModule(module.name);
-    const updatedModulesList = [...selectedModules, module.name];
 
     try {
       const res = await fetch("/api/cpanel/tenant-modules", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selectedModules: updatedModulesList }),
+        body: JSON.stringify({ add: module.name }),
       });
+      if (res.status === 401) {
+        handleAuthExpired();
+        return;
+      }
       const data = await res.json();
       if (data.success) {
-        setSelectedModules(data.selectedModules || updatedModulesList);
-        syncModulesEverywhere(data.selectedModules || updatedModulesList);
+        setSelectedModules(data.selectedModules || [...selectedModules, module.name]);
+        syncModulesEverywhere(data.selectedModules || [...selectedModules, module.name]);
         toast.success(`${module.name} module added successfully`);
       } else {
         toast.error(data.error || "Failed to add module");
@@ -1619,20 +1631,20 @@ function UpgradePage({ profile }: { profile?: any }) {
     if (confirmText !== "CONFIRM" || !agreeChecked || !confirmingModule) return;
     setIsRemoving(true);
 
-    const updatedModulesList = selectedModules.filter(
-      (name) => name !== confirmingModule.name,
-    );
-
     try {
       const res = await fetch("/api/cpanel/tenant-modules", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selectedModules: updatedModulesList }),
+        body: JSON.stringify({ remove: confirmingModule.name }),
       });
+      if (res.status === 401) {
+        handleAuthExpired();
+        return;
+      }
       const data = await res.json();
       if (data.success) {
-        setSelectedModules(data.selectedModules || updatedModulesList);
-        syncModulesEverywhere(data.selectedModules || updatedModulesList);
+        setSelectedModules(data.selectedModules || []);
+        syncModulesEverywhere(data.selectedModules || []);
         toast.success(`${confirmingModule.name} module removed successfully`);
         setConfirmingModule(null);
         if (selectedModule?.id === confirmingModule.id) {
