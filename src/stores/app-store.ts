@@ -101,8 +101,8 @@ export type FinanceSubTab =
   | "payments" | "recurring" | "reports" | "settings";
 
 export type AssetsSubTab =
-  | "dashboard" | "assets" | "categories" | "maintenance"
-  | "locations" | "reports" | "reports-print" | "settings";
+  | "dashboard" | "assets" | "lifecycle" | "maintenance"
+  | "master" | "reports" | "import" | "labels" | "audit";
 
 export type ProcurementSubTab =
   | "dashboard" | "requests" | "suppliers" | "purchase-orders"

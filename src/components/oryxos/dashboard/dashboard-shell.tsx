@@ -342,11 +342,13 @@ const FINANCE_SUB_ITEMS: SubItem[] = [
 const ASSETS_SUB_ITEMS: SubItem[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "assets", label: "Assets" },
-  { id: "categories", label: "Categories" },
+  { id: "lifecycle", label: "Lifecycle" },
   { id: "maintenance", label: "Maintenance" },
-  { id: "locations", label: "Locations" },
+  { id: "master", label: "Master Data" },
   { id: "reports", label: "Reports" },
-  { id: "settings", label: "Settings" },
+  { id: "import", label: "Import" },
+  { id: "labels", label: "QR Labels" },
+  { id: "audit", label: "Audit Log" },
 ];
 
 const PROCUREMENT_SUB_ITEMS: SubItem[] = [

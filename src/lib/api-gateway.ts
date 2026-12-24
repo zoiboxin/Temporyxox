@@ -55,7 +55,7 @@ export async function proxyRequest(
   service: ServiceName,
   path: string,
   req: Request,
-  options?: { method?: string; tenantId?: string }
+  options?: { method?: string; tenantId?: string; role?: string; actor?: string }
 ): Promise<Response> {
   const port = SERVICE_PORTS[service];
   const method = options?.method || req.method;
@@ -86,12 +86,15 @@ export async function proxyRequest(
   }
   
   try {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "x-tenant-id": tenantId,
+    };
+    if (options?.role) headers["x-user-role"] = options.role;
+    if (options?.actor) headers["x-user-name"] = options.actor;
     const response = await fetch(url.toString(), {
       method,
-      headers: {
-        "Content-Type": "application/json",
-        "x-tenant-id": tenantId,
-      },
+      headers,
       body,
     });
     
@@ -146,4 +149,34 @@ export async function checkAllServices(): Promise<Record<string, { status: strin
   }
   
   return results;
+}
+
+/**
+ * Session-aware proxy — resolves the signed-in user and forwards their
+ * tenant, role and name to the microservice so permissions can be enforced
+ * server-side (e.g. assets-service role checks).
+ */
+export async function proxyRequestWithSession(
+  service: ServiceName,
+  path: string,
+  req: Request,
+  options?: { method?: string }
+): Promise<Response> {
+  // NOTE: tenantId intentionally stays "default-tenant" — every module
+  // microservice seeds its demo data under "default-tenant" and the rest of
+  // the gateway does the same. Per-tenant data isolation is a platform-wide
+  // change (documented as a known limitation). What IS resolved here is the
+  // user's role + name so the microservice can enforce permissions and
+  // attribute audit entries server-side.
+  let role: string | undefined;
+  let actor: string | undefined;
+  try {
+    const { getSessionFromCookie } = await import("@/lib/auth");
+    const { user } = await getSessionFromCookie();
+    if (user) {
+      role = user.role;
+      actor = user.name;
+    }
+  } catch { /* unauthenticated — falls through as viewer */ }
+  return proxyRequest(service, path, req, { ...options, tenantId: "default-tenant", role, actor });
 }
