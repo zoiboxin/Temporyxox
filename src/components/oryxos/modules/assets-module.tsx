@@ -723,7 +723,7 @@ function MaintenanceView({ assets }: { assets: Asset[] }) {
                   <Badge
                     variant="secondary"
                     className="rounded-[3px]"
-                    style={{ backgroundColor: STATUS_META.underRepair.bg, color: STATUS_META.underRepair.text }}
+                    style={{ backgroundColor: STATUS_META["under-repair"].bg, color: STATUS_META["under-repair"].text }}
                   >
                     Under Repair
                   </Badge>

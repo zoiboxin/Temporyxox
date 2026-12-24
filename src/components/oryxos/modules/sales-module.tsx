@@ -1,7 +1,11 @@
 "use client";
 
+// ============================================================
+// Sales module — professional, API-backed (sales-service :3022)
+// Dashboard · Orders (full CRUD pipeline) · Customers · Reports
+// ============================================================
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   Area,
@@ -16,11 +20,11 @@ import {
   Tooltip,
   XAxis,
   YAxis,
-  Legend,
 } from "recharts";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -29,10 +33,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -45,195 +49,197 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
   ShoppingCart,
   Plus,
   Search,
-  MoreHorizontal,
   Trash2,
   Pencil,
   Eye,
   LayoutDashboard,
-  FileText,
-  CreditCard,
   Users,
   BarChart3,
   DollarSign,
   TrendingUp,
   TrendingDown,
   X,
-  Download,
-  Printer,
-  Send,
   CheckCircle2,
   Clock,
-  AlertCircle,
-  Receipt,
-  ArrowUpRight,
-  ArrowDownRight,
+  Package,
+  Truck,
+  Send,
+  FileText,
+  Ban,
+  ArrowRight,
 } from "lucide-react";
-import { ModuleHeader, ModuleSubTabs, StatCard, OFFICE } from "@/components/oryxos/shared/module-primitives";
+import {
+  ModuleHeader,
+  ModuleSubTabs,
+  StatCard,
+  EmptyState,
+  OFFICE,
+} from "@/components/oryxos/shared/module-primitives";
 import { cn } from "@/lib/utils";
+import { api } from "@/lib/api-client";
 
-type Tab = "dashboard" | "orders" | "invoices" | "payments" | "customers" | "reports";
+// ============================================================
+// Types & constants
+// ============================================================
+type Tab = "dashboard" | "orders" | "customers" | "reports";
 
-interface OrderLine {
-  id: string;
-  productName: string;
-  qty: number;
-  price: number;
-}
+interface OrderLine { desc: string; qty: number; price: number; }
 
 interface Order {
   id: string;
-  number: string;
-  customer: string;
-  customerId: string;
-  date: string;
-  status: "draft" | "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
-  lines: OrderLine[];
-  notes: string;
+  orderNo: string;
+  customerId: string | null;
+  customerName: string | null;
+  status: "draft" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled";
+  items: OrderLine[];
+  subtotal: number;
+  taxRate: number;
+  taxAmount: number;
+  discount: number;
+  total: number;
+  currency: string;
+  orderDate: string;
+  expectedDelivery: string | null;
+  channel: string;
+  notes: string | null;
 }
 
-interface Invoice {
-  id: string;
-  number: string;
-  orderId: string;
-  customer: string;
-  date: string;
-  dueDate: string;
-  amount: number;
-  tax: number;
-  status: "draft" | "sent" | "paid" | "overdue" | "void";
-}
-
-interface Payment {
-  id: string;
-  number: string;
-  invoiceId: string;
-  customer: string;
-  amount: number;
-  method: "card" | "bank" | "cash" | "cheque";
-  date: string;
-  status: "pending" | "completed" | "failed";
-}
-
-interface Customer {
-  id: string;
-  name: string;
-  email: string;
-  phone: string;
-  totalOrders: number;
-  totalSpent: number;
-  lastOrder: string;
-  segment: "vip" | "regular" | "new";
+interface SalesStats {
+  revenueThisMonth: number;
+  revenueLastMonth: number;
+  revenueAll: number;
+  collectedThisMonth: number;
+  ordersThisMonth: number;
+  avgOrderValue: number;
+  openOrders: number;
+  monthly: { month: string; revenue: number; orders: number }[];
+  byStatus: Record<string, number>;
+  byChannel: Record<string, number>;
+  topCustomers: { name: string; total: number }[];
+  mrr: number;
 }
 
 const TABS: { id: Tab; label: string; icon: any }[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "orders", label: "Orders", icon: ShoppingCart },
-  { id: "invoices", label: "Invoices", icon: FileText },
-  { id: "payments", label: "Payments", icon: CreditCard },
   { id: "customers", label: "Customers", icon: Users },
   { id: "reports", label: "Reports", icon: BarChart3 },
 ];
 
-const ORDER_STATUS_META: Record<string, { bg: string; text: string; label: string; icon: any }> = {
-  draft: { bg: "#EDEBE9", text: "#605E5C", label: "Draft", icon: FileText },
-  pending: { bg: "#FFF4CE", text: "#806B00", label: "Pending", icon: Clock },
-  confirmed: { bg: "#DEECF9", text: "#0078D4", label: "Confirmed", icon: CheckCircle2 },
-  shipped: { bg: "#EAE3F2", text: "#5C2D91", label: "Shipped", icon: Send },
-  delivered: { bg: "#DFF6DD", text: "#107C10", label: "Delivered", icon: CheckCircle2 },
-  cancelled: { bg: "#FDE7E9", text: "#A4262C", label: "Cancelled", icon: X },
-};
-
-const INVOICE_STATUS_META: Record<string, { bg: string; text: string; label: string }> = {
+const ORDER_STATUS_META: Record<string, { bg: string; text: string; label: string }> = {
   draft: { bg: "#EDEBE9", text: "#605E5C", label: "Draft" },
-  sent: { bg: "#DEECF9", text: "#0078D4", label: "Sent" },
-  paid: { bg: "#DFF6DD", text: "#107C10", label: "Paid" },
-  overdue: { bg: "#FDE7E9", text: "#A4262C", label: "Overdue" },
-  void: { bg: "#EDEBE9", text: "#605E5C", label: "Void" },
+  confirmed: { bg: "#DEECF9", text: "#0078D4", label: "Confirmed" },
+  processing: { bg: "#FFF4CE", text: "#806B00", label: "Processing" },
+  shipped: { bg: "#EAE3F2", text: "#5C2D91", label: "Shipped" },
+  delivered: { bg: "#DFF6DD", text: "#107C10", label: "Delivered" },
+  cancelled: { bg: "#FDE7E9", text: "#A4262C", label: "Cancelled" },
 };
 
-const PAYMENT_STATUS_META: Record<string, { bg: string; text: string; label: string }> = {
-  pending: { bg: "#FFF4CE", text: "#806B00", label: "Pending" },
-  completed: { bg: "#DFF6DD", text: "#107C10", label: "Completed" },
-  failed: { bg: "#FDE7E9", text: "#A4262C", label: "Failed" },
+const ORDER_FLOW: Record<string, { next: string; label: string; icon: any } | null> = {
+  draft: { next: "confirmed", label: "Confirm order", icon: CheckCircle2 },
+  confirmed: { next: "processing", label: "Start processing", icon: Package },
+  processing: { next: "shipped", label: "Mark shipped", icon: Truck },
+  shipped: { next: "delivered", label: "Mark delivered", icon: CheckCircle2 },
+  delivered: null,
+  cancelled: null,
 };
 
-const mockCustomers: Customer[] = [
-  { id: "c1", name: "Acme Corp", email: "billing@acme.com", phone: "+1 555 0100", totalOrders: 24, totalSpent: 145000, lastOrder: "2025-12-08", segment: "vip" },
-  { id: "c2", name: "Globex Inc", email: "ap@globex.com", phone: "+1 555 0200", totalOrders: 12, totalSpent: 67000, lastOrder: "2025-12-05", segment: "regular" },
-  { id: "c3", name: "Initech LLC", email: "pay@initech.com", phone: "+1 555 0300", totalOrders: 3, totalSpent: 12500, lastOrder: "2025-11-30", segment: "new" },
-  { id: "c4", name: "Umbrella SA", email: "finance@umbrella.com", phone: "+1 555 0400", totalOrders: 45, totalSpent: 320000, lastOrder: "2025-12-09", segment: "vip" },
-  { id: "c5", name: "Stark Industries", email: "ap@stark.com", phone: "+1 555 0500", totalOrders: 8, totalSpent: 45000, lastOrder: "2025-12-03", segment: "regular" },
-];
+const CHANNELS = ["online", "retail", "wholesale"];
+const PIE_COLORS = ["#0078D4", "#107C10", "#FFB900", "#5C2D91", "#008575", "#A4262C", "#605E5C"];
 
-const mockOrders: Order[] = [
-  { id: "o1", number: "ORD-001", customer: "Acme Corp", customerId: "c1", date: "2025-12-08", status: "confirmed", lines: [{ id: "l1", productName: "Enterprise License", qty: 1, price: 12000 }, { id: "l2", productName: "Onboarding", qty: 1, price: 3000 }], notes: "Renewal" },
-  { id: "o2", number: "ORD-002", customer: "Globex Inc", customerId: "c2", date: "2025-12-05", status: "shipped", lines: [{ id: "l3", productName: "Hardware Kit", qty: 5, price: 1500 }], notes: "" },
-  { id: "o3", number: "ORD-003", customer: "Umbrella SA", customerId: "c4", date: "2025-12-09", status: "pending", lines: [{ id: "l4", productName: "Cloud Storage 1TB", qty: 10, price: 200 }], notes: "Bulk order" },
-  { id: "o4", number: "ORD-004", customer: "Stark Industries", customerId: "c5", date: "2025-12-03", status: "delivered", lines: [{ id: "l5", productName: "Consulting Hours", qty: 40, price: 250 }], notes: "" },
-  { id: "o5", number: "ORD-005", customer: "Initech LLC", customerId: "c3", date: "2025-11-30", status: "delivered", lines: [{ id: "l6", productName: "Starter Plan", qty: 1, price: 2500 }], notes: "" },
-  { id: "o6", number: "ORD-006", customer: "Acme Corp", customerId: "c1", date: "2025-12-07", status: "draft", lines: [{ id: "l7", productName: "Add-on Module", qty: 2, price: 800 }], notes: "" },
-];
+function money(n: number, opts: { compact?: boolean } = {}) {
+  if (opts.compact && Math.abs(n) >= 1000) {
+    return `$${(n / 1000).toFixed(n >= 100000 ? 0 : 1)}k`;
+  }
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: 0,
+  }).format(n);
+}
 
-const mockInvoices: Invoice[] = [
-  { id: "i1", number: "INV-001", orderId: "o1", customer: "Acme Corp", date: "2025-12-08", dueDate: "2026-01-07", amount: 15000, tax: 750, status: "sent" },
-  { id: "i2", number: "INV-002", orderId: "o2", customer: "Globex Inc", date: "2025-12-05", dueDate: "2026-01-04", amount: 7500, tax: 375, status: "paid" },
-  { id: "i3", number: "INV-003", orderId: "o4", customer: "Stark Industries", date: "2025-12-03", dueDate: "2025-12-18", amount: 10000, tax: 500, status: "paid" },
-  { id: "i4", number: "INV-004", orderId: "o5", customer: "Initech LLC", date: "2025-11-30", dueDate: "2025-12-15", amount: 2500, tax: 125, status: "overdue" },
-  { id: "i5", number: "INV-005", orderId: "o3", customer: "Umbrella SA", date: "2025-12-09", dueDate: "2026-01-08", amount: 2000, tax: 100, status: "draft" },
-];
+function fmtDate(d?: string | null) {
+  if (!d) return "—";
+  const date = new Date(d);
+  if (isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
 
-const mockPayments: Payment[] = [
-  { id: "p1", number: "PAY-001", invoiceId: "i2", customer: "Globex Inc", amount: 7875, method: "card", date: "2025-12-06", status: "completed" },
-  { id: "p2", number: "PAY-002", invoiceId: "i3", customer: "Stark Industries", amount: 10500, method: "bank", date: "2025-12-10", status: "completed" },
-  { id: "p3", number: "PAY-003", invoiceId: "i1", customer: "Acme Corp", amount: 15750, method: "bank", date: "2025-12-09", status: "pending" },
-  { id: "p4", number: "PAY-004", invoiceId: "i4", customer: "Initech LLC", amount: 2625, method: "cheque", date: "2025-12-01", status: "failed" },
-];
+function StatusBadge({ status }: { status: string }) {
+  const meta = ORDER_STATUS_META[status] || { bg: "#EDEBE9", text: "#605E5C", label: status };
+  return (
+    <Badge variant="secondary" className="rounded-[3px] text-[10px] font-medium" style={{ backgroundColor: meta.bg, color: meta.text }}>
+      {meta.label}
+    </Badge>
+  );
+}
 
-const PIE_COLORS = ["#0078D4", "#107C10", "#A4262C", "#FFB900", "#5C2D91", "#008575"];
-
+// ============================================================
+// Main module
+// ============================================================
 export function SalesModule() {
   const [tab, setTab] = useState<Tab>("dashboard");
-  const [orders, setOrders] = useState<Order[]>(mockOrders);
-  const [invoices, setInvoices] = useState<Invoice[]>(mockInvoices);
-  const [payments, setPayments] = useState<Payment[]>(mockPayments);
-  const [customers] = useState<Customer[]>(mockCustomers);
-  const [orderDialogOpen, setOrderDialogOpen] = useState(false);
-  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
-  const [viewOrder, setViewOrder] = useState<Order | null>(null);
+  const qc = useQueryClient();
 
+  const statsQ = useQuery({
+    queryKey: ["sales-stats"],
+    queryFn: () => api.get<SalesStats>("/api/ms/sales/stats"),
+  });
+  const ordersQ = useQuery({
+    queryKey: ["sales-orders"],
+    queryFn: () => api.get<{ items: Order[] }>("/api/ms/sales/orders"),
+  });
+
+  const stats = statsQ.data;
+  const orders = useMemo(
+    () => (ordersQ.data?.items || []).slice().sort((a, b) => (b.orderDate || "").localeCompare(a.orderDate || "")),
+    [ordersQ.data]
+  );
+
+  // ── New Order dialog (toolbar "New Order" + header button) ──
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Order | null>(null);
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       if (detail?.module === "sales") {
-        setEditingOrder(null);
-        setOrderDialogOpen(true);
+        setEditing(null);
+        setFormOpen(true);
       }
     };
     window.addEventListener("oryxos:toolbar-action", handler);
     return () => window.removeEventListener("oryxos:toolbar-action", handler);
   }, []);
 
-  const stats = useMemo(() => {
-    const totalRevenue = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.amount + i.tax, 0);
-    const outstanding = invoices.filter((i) => i.status === "sent" || i.status === "overdue").reduce((s, i) => s + i.amount + i.tax, 0);
-    return {
-      totalOrders: orders.length,
-      totalRevenue,
-      outstanding,
-      paidInvoices: invoices.filter((i) => i.status === "paid").length,
-      pendingPayments: payments.filter((p) => p.status === "pending").length,
-      totalCustomers: customers.length,
-    };
-  }, [orders, invoices, payments, customers]);
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ["sales-orders"] });
+    qc.invalidateQueries({ queryKey: ["sales-stats"] });
+  };
+
+  const createMut = useMutation({
+    mutationFn: (body: any) => api.post("/api/ms/sales/orders", body),
+    onSuccess: () => { invalidate(); toast.success("Order created"); setFormOpen(false); },
+    onError: (e: any) => toast.error(e.message || "Failed to create order"),
+  });
+  const updateMut = useMutation({
+    mutationFn: ({ id, ...body }: any) => api.patch(`/api/ms/sales/orders/${id}`, body),
+    onSuccess: () => { invalidate(); toast.success("Order updated"); },
+    onError: (e: any) => toast.error(e.message || "Failed to update order"),
+  });
+  const advanceMut = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: string }) =>
+      api.patch(`/api/ms/sales/orders/${id}`, { status }),
+    onSuccess: () => invalidate(),
+    onError: (e: any) => toast.error(e.message || "Failed to update status"),
+  });
+  const deleteMut = useMutation({
+    mutationFn: (id: string) => api.delete(`/api/ms/sales/orders/${id}`),
+    onSuccess: () => { invalidate(); toast.success("Order deleted"); },
+    onError: (e: any) => toast.error(e.message || "Failed to delete order"),
+  });
 
   return (
     <div className="p-4 sm:p-6">
@@ -241,567 +247,770 @@ export function SalesModule() {
         icon={ShoppingCart}
         accent={OFFICE.success}
         title="Sales"
-        description="Orders, invoices, payments and customer management."
+        description="Orders pipeline, customers & revenue performance"
         actions={
           <Button
-            onClick={() => {
-              setEditingOrder(null);
-              setOrderDialogOpen(true);
-            }}
-            className="rounded-[4px] bg-[#107C10] hover:bg-[#0B5A0B]"
+            size="sm"
+            className="rounded-[4px] bg-[#107C10] text-white hover:bg-[#0B600B]"
+            onClick={() => { setEditing(null); setFormOpen(true); }}
           >
-            <Plus className="h-4 w-4" /> New Order
+            <Plus className="mr-1.5 h-4 w-4" />
+            New Order
           </Button>
         }
       />
 
-      <ModuleSubTabs tabs={TABS} value={tab} onChange={(t: Tab) => setTab(t)} layoutId="sales-tab-active" />
+      <ModuleSubTabs tabs={TABS} value={tab} onChange={setTab} layoutId="sales-tabs" />
 
-      <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
-        {tab === "dashboard" && <SalesDashboard stats={stats} orders={orders} invoices={invoices} payments={payments} />}
-        {tab === "orders" && (
-          <OrdersTab
-            orders={orders}
-            onEdit={(o) => { setEditingOrder(o); setOrderDialogOpen(true); }}
-            onDelete={(id) => { setOrders((prev) => prev.filter((o) => o.id !== id)); toast.success("Order deleted"); }}
-            onView={setViewOrder}
-          />
-        )}
-        {tab === "invoices" && (
-          <InvoicesTab
-            invoices={invoices}
-            onMarkPaid={(id) => {
-              setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, status: "paid" } : i)));
-              toast.success("Invoice marked as paid");
-            }}
-            onSend={(id) => {
-              setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, status: "sent" } : i)));
-              toast.success("Invoice sent");
-            }}
-            onVoid={(id) => {
-              setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, status: "void" } : i)));
-              toast.success("Invoice voided");
-            }}
-          />
-        )}
-        {tab === "payments" && (
-          <PaymentsTab
-            payments={payments}
-            invoices={invoices}
-            onMarkCompleted={(id) => {
-              setPayments((prev) => prev.map((p) => (p.id === id ? { ...p, status: "completed" } : p)));
-              toast.success("Payment completed");
-            }}
-          />
-        )}
-        {tab === "customers" && <CustomersTab customers={customers} />}
-        {tab === "reports" && <SalesReports orders={orders} invoices={invoices} customers={customers} />}
-      </motion.div>
+      {/* ── Dashboard ── */}
+      {tab === "dashboard" && (
+        <SalesDashboard stats={stats} loading={statsQ.isLoading} orders={orders} ordersLoading={ordersQ.isLoading} onOpenTab={setTab} />
+      )}
 
-      <OrderDialog
-        open={orderDialogOpen}
-        onOpenChange={setOrderDialogOpen}
-        editing={editingOrder}
-        customers={customers}
-        onSave={(data) => {
-          if (editingOrder) {
-            setOrders((prev) => prev.map((o) => (o.id === editingOrder.id ? (data as Order) : o)));
-            toast.success("Order updated");
-          } else {
-            setOrders((prev) => [{ ...data, id: `o${Date.now()}`, number: `ORD-${String(prev.length + 1).padStart(3, "0")}` } as Order, ...prev]);
-            toast.success("Order created");
-          }
-          setOrderDialogOpen(false);
-          setEditingOrder(null);
+      {/* ── Orders ── */}
+      {tab === "orders" && (
+        <OrdersTab
+          orders={orders}
+          loading={ordersQ.isLoading}
+          onEdit={(o) => { setEditing(o); setFormOpen(true); }}
+          onDelete={(id) => deleteMut.mutate(id)}
+          onAdvance={(o, next) => advanceMut.mutate({ id: o.id, status: next })}
+        />
+      )}
+
+      {/* ── Customers ── */}
+      {tab === "customers" && <CustomersTab orders={orders} />}
+
+      {/* ── Reports ── */}
+      {tab === "reports" && <SalesReports stats={stats} orders={orders} />}
+
+      {/* New / Edit order dialog */}
+      <OrderFormDialog
+        open={formOpen}
+        onOpenChange={setFormOpen}
+        editing={editing}
+        saving={createMut.isPending || updateMut.isPending}
+        onSave={(body) => {
+          if (editing) updateMut.mutate({ id: editing.id, ...body });
+          else createMut.mutate(body);
         }}
       />
-
-      <Dialog open={!!viewOrder} onOpenChange={(o) => !o && setViewOrder(null)}>
-        <DialogContent className="rounded-[4px] sm:max-w-[640px]">
-          {viewOrder ? <OrderDetail order={viewOrder} /> : null}
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────────
+// ============================================================
 // Dashboard
-// ────────────────────────────────────────────────────────────────────────────
-function SalesDashboard({ stats, orders, invoices, payments }: any) {
-  const monthly = [
-    { month: "Aug", revenue: 42000 },
-    { month: "Sep", revenue: 51000 },
-    { month: "Oct", revenue: 47000 },
-    { month: "Nov", revenue: 63000 },
-    { month: "Dec", revenue: 78000 },
-  ];
-  const statusBreakdown = Object.entries(ORDER_STATUS_META).map(([k, v]) => ({
-    name: v.label,
-    value: orders.filter((o: Order) => o.status === k).length,
-  })).filter((s: any) => s.value > 0);
+// ============================================================
+function SalesDashboard({
+  stats, loading, orders, ordersLoading, onOpenTab,
+}: {
+  stats?: SalesStats;
+  loading: boolean;
+  orders: Order[];
+  ordersLoading: boolean;
+  onOpenTab: (t: Tab) => void;
+}) {
+  if (loading || !stats) {
+    return (
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-[4px]" />)}
+        </div>
+        <Skeleton className="h-72 rounded-[4px]" />
+      </div>
+    );
+  }
+
+  const revDelta = stats.revenueLastMonth > 0
+    ? Math.round(((stats.revenueThisMonth - stats.revenueLastMonth) / stats.revenueLastMonth) * 100)
+    : null;
+  const statusData = Object.entries(stats.byStatus).map(([k, v]) => ({
+    name: ORDER_STATUS_META[k]?.label || k,
+    key: k,
+    value: v,
+  }));
+  const recent = orders.slice(0, 6);
 
   return (
     <div className="space-y-4">
+      {/* KPI cards */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard icon={DollarSign} label="Revenue" value={`$${(stats.totalRevenue / 1000).toFixed(1)}k`} accent={OFFICE.success} hint="paid invoices" />
-        <StatCard icon={Clock} label="Outstanding" value={`$${(stats.outstanding / 1000).toFixed(1)}k`} accent={OFFICE.warning} hint="awaiting payment" />
-        <StatCard icon={ShoppingCart} label="Orders" value={stats.totalOrders} accent={OFFICE.primary} />
-        <StatCard icon={Users} label="Customers" value={stats.totalCustomers} accent={OFFICE.purple} />
+        <StatCard
+          label="Revenue this month"
+          value={money(stats.revenueThisMonth)}
+          icon={DollarSign}
+          accent={OFFICE.success}
+          hint={
+            revDelta === null ? (
+              "vs last month"
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                {revDelta >= 0 ? <TrendingUp className="h-3 w-3 text-[#107C10]" /> : <TrendingDown className="h-3 w-3 text-[#A4262C]" />}
+                <span style={{ color: revDelta >= 0 ? OFFICE.success : OFFICE.danger }}>
+                  {revDelta >= 0 ? "+" : ""}{revDelta}% vs last month
+                </span>
+              </span>
+            )
+          }
+        />
+        <StatCard label="Orders this month" value={stats.ordersThisMonth} icon={ShoppingCart} accent={OFFICE.primary} hint={`${stats.openOrders} open in pipeline`} />
+        <StatCard label="Avg order value" value={money(stats.avgOrderValue)} icon={BarChart3} accent={OFFICE.purple} hint={`All-time ${money(stats.revenueAll, { compact: true })}`} />
+        <StatCard label="Collected this month" value={money(stats.collectedThisMonth)} icon={CheckCircle2} accent={OFFICE.teal} hint="completed payments" />
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {/* Revenue chart + status donut */}
+      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <Card className="rounded-[4px] border-[#EDEBE9]">
-          <CardHeader className="p-3"><CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Revenue Trend</CardTitle></CardHeader>
-          <CardContent className="p-3">
-            <ResponsiveContainer width="100%" height={260}>
-              <AreaChart data={monthly}>
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Revenue — last 6 months</CardTitle>
+            <CardDescription className="text-xs">Excludes cancelled & draft orders</CardDescription>
+          </CardHeader>
+          <CardContent className="h-64 p-4 pt-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={stats.monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <defs>
-                  <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#107C10" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#107C10" stopOpacity={0} />
+                  <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#107C10" stopOpacity={0.25} />
+                    <stop offset="100%" stopColor="#107C10" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#605E5C" }} />
-                <YAxis tick={{ fontSize: 11, fill: "#605E5C" }} />
-                <Tooltip contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }} />
-                <Area type="monotone" dataKey="revenue" stroke="#107C10" fill="url(#rev)" strokeWidth={2} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#605E5C" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: "#605E5C" }} axisLine={false} tickLine={false} tickFormatter={(v) => money(v, { compact: true })} width={48} />
+                <Tooltip
+                  formatter={(v: any) => [money(Number(v)), "Revenue"]}
+                  contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }}
+                />
+                <Area type="monotone" dataKey="revenue" stroke="#107C10" strokeWidth={2} fill="url(#revGrad)" />
               </AreaChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
         <Card className="rounded-[4px] border-[#EDEBE9]">
-          <CardHeader className="p-3"><CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Order Status</CardTitle></CardHeader>
-          <CardContent className="p-3">
-            <ResponsiveContainer width="100%" height={260}>
-              <PieChart>
-                <Pie data={statusBreakdown} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                  {statusBreakdown.map((_: any, i: number) => (
-                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-              </PieChart>
-            </ResponsiveContainer>
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Orders by status</CardTitle>
+          </CardHeader>
+          <CardContent className="h-64 p-4 pt-0">
+            {statusData.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">No orders yet</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={statusData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={70} paddingAngle={2} strokeWidth={0}>
+                    {statusData.map((s, i) => (
+                      <Cell key={s.key} fill={ORDER_STATUS_META[s.key]?.text || PIE_COLORS[i % PIE_COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    formatter={(v: any, n: any) => [`${v} orders`, n]}
+                    contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
+            <div className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1">
+              {statusData.map((s) => (
+                <span key={s.key} className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ORDER_STATUS_META[s.key]?.text }} />
+                  {s.name} ({s.value})
+                </span>
+              ))}
+            </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card className="rounded-[4px] border-[#EDEBE9]">
-        <CardHeader className="p-3"><CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Recent Payments</CardTitle></CardHeader>
-        <CardContent className="space-y-2 p-3">
-          {payments.slice(0, 5).map((p: Payment) => (
-            <div key={p.id} className="flex items-center gap-3 rounded-[4px] border border-[#EDEBE9] p-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-[4px]" style={{ backgroundColor: `${PAYMENT_STATUS_META[p.status].text}15` }}>
-                <CreditCard className="h-4 w-4" style={{ color: PAYMENT_STATUS_META[p.status].text }} />
-              </span>
-              <div className="flex-1">
-                <div className="text-sm font-medium" style={{ color: OFFICE.text }}>{p.customer}</div>
-                <div className="text-xs text-muted-foreground">{p.number} • {p.method}</div>
+      {/* Recent orders + top customers */}
+      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+        <Card className="rounded-[4px] border-[#EDEBE9]">
+          <CardHeader className="flex flex-row items-center justify-between p-4 pb-2">
+            <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Recent orders</CardTitle>
+            <Button variant="ghost" size="sm" className="h-7 rounded-[4px] px-2 text-xs" onClick={() => onOpenTab("orders")}>
+              View all <ArrowRight className="ml-1 h-3 w-3" />
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-1.5 p-4 pt-0">
+            {ordersLoading ? (
+              Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-10 w-full rounded-[4px]" />)
+            ) : recent.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">No orders yet — create your first order.</p>
+            ) : (
+              recent.map((o) => (
+                <div key={o.id} className="flex items-center gap-3 rounded-[4px] border border-[#EDEBE9] px-3 py-2">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] bg-[#107C10]/10">
+                    <ShoppingCart className="h-3.5 w-3.5 text-[#107C10]" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium" style={{ color: OFFICE.text }}>
+                      {o.customerName || "—"}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground">{o.orderNo} · {fmtDate(o.orderDate)} · {o.items?.length || 0} items</div>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold" style={{ color: OFFICE.text }}>{money(o.total)}</span>
+                  <StatusBadge status={o.status} />
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-[4px] border-[#EDEBE9]">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Top customers</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 p-4 pt-0">
+            {stats.topCustomers.length === 0 ? (
+              <p className="py-6 text-center text-xs text-muted-foreground">No revenue recorded yet.</p>
+            ) : (
+              stats.topCustomers.map((c, i) => {
+                const max = stats.topCustomers[0].total || 1;
+                return (
+                  <div key={c.name}>
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[2px] bg-[#0078D4] text-[8px] font-bold text-white">{i + 1}</span>
+                        <span className="truncate font-medium" style={{ color: OFFICE.text }}>{c.name}</span>
+                      </span>
+                      <span className="shrink-0 font-semibold" style={{ color: OFFICE.text }}>{money(c.total, { compact: true })}</span>
+                    </div>
+                    <div className="mt-1 h-1.5 w-full rounded-full bg-[#F3F2F1]">
+                      <div className="h-full rounded-full bg-[#0078D4]" style={{ width: `${Math.max(6, (c.total / max) * 100)}%` }} />
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// Orders tab — searchable list + status pipeline actions
+// ============================================================
+function OrdersTab({
+  orders, loading, onEdit, onDelete, onAdvance,
+}: {
+  orders: Order[];
+  loading: boolean;
+  onEdit: (o: Order) => void;
+  onDelete: (id: string) => void;
+  onAdvance: (o: Order, next: string) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [detail, setDetail] = useState<Order | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    return orders.filter((o) => {
+      if (statusFilter !== "all" && o.status !== statusFilter) return false;
+      if (search) {
+        const q = search.toLowerCase();
+        return (
+          (o.customerName || "").toLowerCase().includes(q) ||
+          (o.orderNo || "").toLowerCase().includes(q) ||
+          (o.notes || "").toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [orders, search, statusFilter]);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    for (const o of orders) c[o.status] = (c[o.status] || 0) + 1;
+    return c;
+  }, [orders]);
+
+  const pipeline = ["draft", "confirmed", "processing", "shipped", "delivered", "cancelled"];
+
+  return (
+    <div className="space-y-3">
+      {/* Filters */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative flex-1 sm:max-w-xs">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search order #, customer…"
+            className="h-8 rounded-[4px] pl-8 text-xs"
+          />
+        </div>
+        <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <SelectTrigger className="h-8 w-full rounded-[4px] text-xs sm:w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="rounded-[4px]">
+            <SelectItem value="all">All statuses ({orders.length})</SelectItem>
+            {pipeline.map((s) => (
+              <SelectItem key={s} value={s}>
+                {ORDER_STATUS_META[s].label} ({counts[s] || 0})
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+          {filtered.length} shown
+        </Badge>
+      </div>
+
+      {/* List */}
+      {loading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-[4px]" />)}
+        </div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={ShoppingCart}
+          title="No orders found"
+          description={search || statusFilter !== "all" ? "Try clearing the search or filters." : "Create your first sales order to get started."}
+        />
+      ) : (
+        <Card className="rounded-[4px] border-[#EDEBE9]">
+          <CardContent className="divide-y divide-[#EDEBE9] p-0">
+            {filtered.map((o) => {
+              const flow = ORDER_FLOW[o.status];
+              return (
+                <div key={o.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:gap-3">
+                  <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setDetail(o)}>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] bg-[#107C10]/10">
+                      <FileText className="h-4 w-4 text-[#107C10]" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-semibold" style={{ color: OFFICE.text }}>{o.customerName || "—"}</span>
+                        <StatusBadge status={o.status} />
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        {o.orderNo} · {fmtDate(o.orderDate)} · {(o.items || []).length} items
+                        {o.expectedDelivery ? ` · due ${fmtDate(o.expectedDelivery)}` : ""}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-sm font-bold" style={{ color: OFFICE.text }}>{money(o.total)}</div>
+                      <div className="text-[10px] capitalize text-muted-foreground">{o.channel}</div>
+                    </div>
+                  </button>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    {flow && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 rounded-[4px] px-2 text-[11px]"
+                        onClick={() => onAdvance(o, flow.next)}
+                        title={flow.label}
+                      >
+                        <flow.icon className="mr-1 h-3 w-3" />
+                        {flow.label}
+                      </Button>
+                    )}
+                    {o.status !== "cancelled" && o.status !== "delivered" && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 w-7 rounded-[4px] p-0 text-muted-foreground hover:text-[#A4262C]"
+                        title="Cancel order"
+                        onClick={() => onAdvance(o, "cancelled")}
+                      >
+                        <Ban className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                    <Button size="sm" variant="ghost" className="h-7 w-7 rounded-[4px] p-0 text-muted-foreground" title="View" onClick={() => setDetail(o)}>
+                      <Eye className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-7 w-7 rounded-[4px] p-0 text-muted-foreground" title="Edit" onClick={() => onEdit(o)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className={cn(
+                        "h-7 rounded-[4px] px-2 text-[11px]",
+                        confirmDelete === o.id
+                          ? "bg-[#A4262C] text-white hover:bg-[#8A2030]"
+                          : "w-7 p-0 text-muted-foreground hover:text-[#A4262C]"
+                      )}
+                      title={confirmDelete === o.id ? "Click again to confirm" : "Delete"}
+                      onClick={() => {
+                        if (confirmDelete === o.id) {
+                          onDelete(o.id);
+                          setConfirmDelete(null);
+                        } else {
+                          setConfirmDelete(o.id);
+                          // Generous window so users have time to confirm
+                          setTimeout(() => setConfirmDelete(null), 5000);
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {confirmDelete === o.id && <span className="ml-1">Confirm?</span>}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Detail dialog */}
+      <OrderDetailDialog order={detail} onOpenChange={(o) => !o && setDetail(null)} />
+    </div>
+  );
+}
+
+// ============================================================
+// Order detail dialog
+// ============================================================
+function OrderDetailDialog({ order, onOpenChange }: { order: Order | null; onOpenChange: (o: boolean) => void }) {
+  if (!order) return null;
+  const steps = ["draft", "confirmed", "processing", "shipped", "delivered"];
+  const stepIdx = steps.indexOf(order.status);
+
+  return (
+    <Dialog open={!!order} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-[4px] sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[#107C10]/10">
+              <FileText className="h-4 w-4 text-[#107C10]" />
+            </span>
+            {order.orderNo}
+            <StatusBadge status={order.status} />
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* Pipeline progress */}
+          {order.status !== "cancelled" && (
+            <div className="flex items-center">
+              {steps.map((s, i) => (
+                <div key={s} className="flex flex-1 items-center last:flex-none">
+                  <div className="flex flex-col items-center gap-1">
+                    <span
+                      className={cn(
+                        "flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold",
+                        i <= stepIdx ? "text-white" : "border border-[#EDEBE9] bg-[#F3F2F1] text-[#605E5C]"
+                      )}
+                      style={i <= stepIdx ? { backgroundColor: OFFICE.success } : undefined}
+                    >
+                      {i < stepIdx ? "✓" : i + 1}
+                    </span>
+                    <span className={cn("text-[9px] capitalize", i <= stepIdx ? "font-semibold text-[#323130]" : "text-[#605E5C]")}>
+                      {ORDER_STATUS_META[s].label}
+                    </span>
+                  </div>
+                  {i < steps.length - 1 && (
+                    <div className="mx-1 mb-4 h-0.5 flex-1 rounded" style={{ backgroundColor: i < stepIdx ? OFFICE.success : "#EDEBE9" }} />
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Meta grid */}
+          <div className="grid grid-cols-2 gap-3 rounded-[4px] border border-[#EDEBE9] p-3 sm:grid-cols-4">
+            {[
+              { label: "Customer", value: order.customerName || "—" },
+              { label: "Order date", value: fmtDate(order.orderDate) },
+              { label: "Expected delivery", value: fmtDate(order.expectedDelivery) },
+              { label: "Channel", value: order.channel },
+            ].map((m) => (
+              <div key={m.label}>
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">{m.label}</div>
+                <div className="mt-0.5 truncate text-sm font-medium" style={{ color: OFFICE.text }}>{m.value}</div>
               </div>
-              <div className="text-sm font-bold" style={{ color: OFFICE.success }}>${p.amount.toLocaleString()}</div>
-              <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: PAYMENT_STATUS_META[p.status].bg, color: PAYMENT_STATUS_META[p.status].text }}>
-                {PAYMENT_STATUS_META[p.status].label}
-              </Badge>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// Orders tab
-// ────────────────────────────────────────────────────────────────────────────
-function OrdersTab({ orders, onEdit, onDelete, onView }: { orders: Order[]; onEdit: (o: Order) => void; onDelete: (id: string) => void; onView: (o: Order) => void; }) {
-  const [search, setSearch] = useState("");
-  const filtered = orders.filter((o) =>
-    o.number.toLowerCase().includes(search.toLowerCase()) ||
-    o.customer.toLowerCase().includes(search.toLowerCase())
-  );
-  return (
-    <Card className="rounded-[4px] border-[#EDEBE9]">
-      <CardContent className="p-3">
-        <div className="mb-3 flex items-center gap-2">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search orders..." value={search} onChange={(e) => setSearch(e.target.value)} className="rounded-[4px] border-[#EDEBE9] pl-8" />
+            ))}
           </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Order #</th>
-                <th className="px-3 py-2 font-medium">Customer</th>
-                <th className="px-3 py-2 font-medium">Date</th>
-                <th className="px-3 py-2 font-medium">Items</th>
-                <th className="px-3 py-2 font-medium">Total</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((o) => {
-                const total = o.lines.reduce((s, l) => s + l.qty * l.price, 0);
-                return (
-                  <tr key={o.id} className="cursor-pointer border-b border-[#EDEBE9] last:border-0 hover:bg-[#FAF9F8]" onClick={() => onView(o)}>
-                    <td className="px-3 py-2.5 font-mono text-xs">{o.number}</td>
-                    <td className="px-3 py-2.5"><div className="font-medium" style={{ color: OFFICE.text }}>{o.customer}</div></td>
-                    <td className="px-3 py-2.5 text-xs">{new Date(o.date).toLocaleDateString()}</td>
-                    <td className="px-3 py-2.5 text-xs">{o.lines.reduce((s, l) => s + l.qty, 0)}</td>
-                    <td className="px-3 py-2.5 font-semibold" style={{ color: OFFICE.success }}>${total.toLocaleString()}</td>
-                    <td className="px-3 py-2.5">
-                      <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: ORDER_STATUS_META[o.status].bg, color: ORDER_STATUS_META[o.status].text }}>
-                        {ORDER_STATUS_META[o.status].label}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <button className="text-[#605E5C] hover:text-[#323130]"><MoreHorizontal className="h-4 w-4" /></button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="rounded-[4px]">
-                          <DropdownMenuItem onClick={() => onView(o)}><Eye className="mr-2 h-3.5 w-3.5" /> View</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onEdit(o)}><Pencil className="mr-2 h-3.5 w-3.5" /> Edit</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => onDelete(o.id)} className="text-[#A4262C]"><Trash2 className="mr-2 h-3.5 w-3.5" /> Delete</DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
 
-// ────────────────────────────────────────────────────────────────────────────
-// Invoices tab
-// ────────────────────────────────────────────────────────────────────────────
-function InvoicesTab({ invoices, onMarkPaid, onSend, onVoid }: any) {
-  return (
-    <Card className="rounded-[4px] border-[#EDEBE9]">
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Invoice #</th>
-                <th className="px-3 py-2 font-medium">Customer</th>
-                <th className="px-3 py-2 font-medium">Date</th>
-                <th className="px-3 py-2 font-medium">Due</th>
-                <th className="px-3 py-2 font-medium">Amount</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoices.map((i: Invoice) => (
-                <tr key={i.id} className="border-b border-[#EDEBE9] last:border-0 hover:bg-[#FAF9F8]">
-                  <td className="px-3 py-2.5 font-mono text-xs">{i.number}</td>
-                  <td className="px-3 py-2.5"><div className="font-medium" style={{ color: OFFICE.text }}>{i.customer}</div></td>
-                  <td className="px-3 py-2.5 text-xs">{new Date(i.date).toLocaleDateString()}</td>
-                  <td className="px-3 py-2.5 text-xs">{new Date(i.dueDate).toLocaleDateString()}</td>
-                  <td className="px-3 py-2.5 font-semibold">${(i.amount + i.tax).toLocaleString()}</td>
-                  <td className="px-3 py-2.5">
-                    <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: INVOICE_STATUS_META[i.status].bg, color: INVOICE_STATUS_META[i.status].text }}>
-                      {INVOICE_STATUS_META[i.status].label}
-                    </Badge>
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button className="text-[#605E5C] hover:text-[#323130]"><MoreHorizontal className="h-4 w-4" /></button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="rounded-[4px]">
-                        <DropdownMenuItem onClick={() => onSend(i.id)}><Send className="mr-2 h-3.5 w-3.5" /> Send</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onMarkPaid(i.id)}><CheckCircle2 className="mr-2 h-3.5 w-3.5" /> Mark Paid</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => toast.success("Downloading PDF...")}><Download className="mr-2 h-3.5 w-3.5" /> PDF</DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => onVoid(i.id)} className="text-[#A4262C]"><X className="mr-2 h-3.5 w-3.5" /> Void</DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
+          {/* Line items */}
+          <div className="overflow-hidden rounded-[4px] border border-[#EDEBE9]">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-[#EDEBE9] bg-[#F8F8F8]">
+                  <th className="px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">Item</th>
+                  <th className="px-3 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">Qty</th>
+                  <th className="px-3 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">Price</th>
+                  <th className="px-3 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// Payments tab
-// ────────────────────────────────────────────────────────────────────────────
-function PaymentsTab({ payments, invoices, onMarkCompleted }: any) {
-  return (
-    <Card className="rounded-[4px] border-[#EDEBE9]">
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Payment #</th>
-                <th className="px-3 py-2 font-medium">Customer</th>
-                <th className="px-3 py-2 font-medium">Invoice</th>
-                <th className="px-3 py-2 font-medium">Amount</th>
-                <th className="px-3 py-2 font-medium">Method</th>
-                <th className="px-3 py-2 font-medium">Date</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {payments.map((p: Payment) => {
-                const inv = invoices.find((i: Invoice) => i.id === p.invoiceId);
-                return (
-                  <tr key={p.id} className="border-b border-[#EDEBE9] last:border-0 hover:bg-[#FAF9F8]">
-                    <td className="px-3 py-2.5 font-mono text-xs">{p.number}</td>
-                    <td className="px-3 py-2.5"><div className="font-medium" style={{ color: OFFICE.text }}>{p.customer}</div></td>
-                    <td className="px-3 py-2.5 text-xs font-mono">{inv?.number || "—"}</td>
-                    <td className="px-3 py-2.5 font-semibold" style={{ color: OFFICE.success }}>${p.amount.toLocaleString()}</td>
-                    <td className="px-3 py-2.5 text-xs capitalize">{p.method}</td>
-                    <td className="px-3 py-2.5 text-xs">{new Date(p.date).toLocaleDateString()}</td>
-                    <td className="px-3 py-2.5">
-                      <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: PAYMENT_STATUS_META[p.status].bg, color: PAYMENT_STATUS_META[p.status].text }}>
-                        {PAYMENT_STATUS_META[p.status].label}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      {p.status === "pending" ? (
-                        <Button size="sm" variant="outline" className="rounded-[4px]" onClick={() => onMarkCompleted(p.id)}>
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Complete
-                        </Button>
-                      ) : null}
-                    </td>
+              </thead>
+              <tbody>
+                {(order.items || []).map((it, i) => (
+                  <tr key={i} className="border-b border-[#EDEBE9]/60 last:border-0">
+                    <td className="px-3 py-2" style={{ color: OFFICE.text }}>{it.desc}</td>
+                    <td className="px-3 py-2 text-right text-muted-foreground">{it.qty}</td>
+                    <td className="px-3 py-2 text-right text-muted-foreground">{money(it.price)}</td>
+                    <td className="px-3 py-2 text-right font-medium" style={{ color: OFFICE.text }}>{money(it.qty * it.price)}</td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// ────────────────────────────────────────────────────────────────────────────
-// Customers tab
-// ────────────────────────────────────────────────────────────────────────────
-function CustomersTab({ customers }: { customers: Customer[] }) {
-  const [search, setSearch] = useState("");
-  const filtered = customers.filter((c) => c.name.toLowerCase().includes(search.toLowerCase()));
-  const SEGMENT_META: Record<string, { bg: string; text: string }> = {
-    vip: { bg: "#FFF4CE", text: "#806B00" },
-    regular: { bg: "#DEECF9", text: "#0078D4" },
-    new: { bg: "#DFF6DD", text: "#107C10" },
-  };
-  return (
-    <Card className="rounded-[4px] border-[#EDEBE9]">
-      <CardContent className="p-3">
-        <div className="mb-3 flex items-center gap-2">
-          <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search customers..." value={search} onChange={(e) => setSearch(e.target.value)} className="rounded-[4px] border-[#EDEBE9] pl-8" />
+                ))}
+                {(order.items || []).length === 0 && (
+                  <tr><td colSpan={4} className="px-3 py-4 text-center text-xs text-muted-foreground">No line items</td></tr>
+                )}
+              </tbody>
+            </table>
           </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Customer</th>
-                <th className="px-3 py-2 font-medium">Email</th>
-                <th className="px-3 py-2 font-medium">Orders</th>
-                <th className="px-3 py-2 font-medium">Total Spent</th>
-                <th className="px-3 py-2 font-medium">Last Order</th>
-                <th className="px-3 py-2 font-medium">Segment</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((c) => (
-                <tr key={c.id} className="border-b border-[#EDEBE9] last:border-0 hover:bg-[#FAF9F8]">
-                  <td className="px-3 py-2.5"><div className="font-medium" style={{ color: OFFICE.text }}>{c.name}</div></td>
-                  <td className="px-3 py-2.5 text-xs"><a href={`mailto:${c.email}`} className="text-[#0078D4] hover:underline">{c.email}</a></td>
-                  <td className="px-3 py-2.5 text-xs">{c.totalOrders}</td>
-                  <td className="px-3 py-2.5 font-semibold" style={{ color: OFFICE.success }}>${c.totalSpent.toLocaleString()}</td>
-                  <td className="px-3 py-2.5 text-xs">{new Date(c.lastOrder).toLocaleDateString()}</td>
-                  <td className="px-3 py-2.5">
-                    <Badge variant="secondary" className="rounded-[3px] uppercase" style={{ backgroundColor: SEGMENT_META[c.segment].bg, color: SEGMENT_META[c.segment].text }}>
-                      {c.segment}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
 
-// ────────────────────────────────────────────────────────────────────────────
-// Reports
-// ────────────────────────────────────────────────────────────────────────────
-function SalesReports({ orders, invoices, customers }: any) {
-  const topCustomers = [...customers].sort((a, b) => b.totalSpent - a.totalSpent).slice(0, 5);
-  return (
-    <div className="space-y-4">
-      <Card className="rounded-[4px] border-[#EDEBE9]">
-        <CardHeader className="p-3"><CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Top Customers</CardTitle></CardHeader>
-        <CardContent className="p-3">
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={topCustomers} layout="vertical">
-              <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" />
-              <XAxis type="number" tick={{ fontSize: 10, fill: "#605E5C" }} />
-              <YAxis dataKey="name" type="category" tick={{ fontSize: 10, fill: "#605E5C" }} width={120} />
-              <Tooltip contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }} />
-              <Bar dataKey="totalSpent" fill="#107C10" radius={[0, 4, 4, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
-      <Card className="rounded-[4px] border-[#EDEBE9]">
-        <CardHeader className="flex flex-row items-center justify-between p-3">
-          <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Sales Summary</CardTitle>
-          <Button size="sm" variant="outline" className="rounded-[4px]" onClick={() => toast.success("Report exported")}><Download className="h-3.5 w-3.5" /> Export</Button>
-        </CardHeader>
-        <CardContent className="p-3">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-[4px] border border-[#EDEBE9] p-3 text-center">
-              <div className="text-2xl font-bold" style={{ color: OFFICE.primary }}>{orders.length}</div>
-              <div className="text-xs text-muted-foreground">Total orders</div>
-            </div>
-            <div className="rounded-[4px] border border-[#EDEBE9] p-3 text-center">
-              <div className="text-2xl font-bold" style={{ color: OFFICE.success }}>{invoices.filter((i: Invoice) => i.status === "paid").length}</div>
-              <div className="text-xs text-muted-foreground">Paid invoices</div>
-            </div>
-            <div className="rounded-[4px] border border-[#EDEBE9] p-3 text-center">
-              <div className="text-2xl font-bold" style={{ color: OFFICE.warning }}>{invoices.filter((i: Invoice) => i.status === "sent").length}</div>
-              <div className="text-xs text-muted-foreground">Pending invoices</div>
-            </div>
-            <div className="rounded-[4px] border border-[#EDEBE9] p-3 text-center">
-              <div className="text-2xl font-bold" style={{ color: OFFICE.danger }}>{invoices.filter((i: Invoice) => i.status === "overdue").length}</div>
-              <div className="text-xs text-muted-foreground">Overdue</div>
+          {/* Totals */}
+          <div className="ml-auto w-full max-w-xs space-y-1.5">
+            {[
+              { label: "Subtotal", value: money(order.subtotal) },
+              ...(order.discount > 0 ? [{ label: "Discount", value: `− ${money(order.discount)}` }] : []),
+              ...(order.taxAmount > 0 ? [{ label: `Tax (${order.taxRate}%)`, value: money(order.taxAmount) }] : []),
+            ].map((r) => (
+              <div key={r.label} className="flex justify-between text-xs text-muted-foreground">
+                <span>{r.label}</span>
+                <span className="font-medium text-[#323130]">{r.value}</span>
+              </div>
+            ))}
+            <div className="flex justify-between border-t border-[#EDEBE9] pt-1.5 text-sm font-bold" style={{ color: OFFICE.text }}>
+              <span>Total</span>
+              <span>{money(order.total)}</span>
             </div>
           </div>
-        </CardContent>
-      </Card>
-    </div>
+
+          {order.notes && (
+            <div className="rounded-[4px] bg-[#F8F8F8] p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">Notes</div>
+              <p className="mt-1 text-sm" style={{ color: OFFICE.text }}>{order.notes}</p>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// Order Dialog (with line items)
-// ────────────────────────────────────────────────────────────────────────────
-function OrderDialog({ open, onOpenChange, editing, customers, onSave }: any) {
-  const [form, setForm] = useState<Partial<Order>>({});
+// ============================================================
+// New / Edit order dialog
+// ============================================================
+function OrderFormDialog({
+  open, onOpenChange, editing, saving, onSave,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  editing: Order | null;
+  saving: boolean;
+  onSave: (body: any) => void;
+}) {
+  const [form, setForm] = useState({
+    customerName: "",
+    status: "draft",
+    channel: "online",
+    orderDate: new Date().toISOString().slice(0, 10),
+    expectedDelivery: "",
+    taxRate: 5,
+    discount: 0,
+    notes: "",
+    items: [{ desc: "", qty: 1, price: 0 }] as OrderLine[],
+  });
+
   useEffect(() => {
     if (open) {
       setForm(
-        editing || {
-          number: "",
-          customer: customers[0]?.name || "",
-          customerId: customers[0]?.id || "",
-          date: new Date().toISOString().slice(0, 10),
-          status: "draft",
-          lines: [{ id: `l${Date.now()}`, productName: "", qty: 1, price: 0 }],
-          notes: "",
-        }
+        editing
+          ? {
+              customerName: editing.customerName || "",
+              status: editing.status,
+              channel: editing.channel || "online",
+              orderDate: (editing.orderDate || "").slice(0, 10),
+              expectedDelivery: (editing.expectedDelivery || "").slice(0, 10),
+              taxRate: editing.taxRate ?? 0,
+              discount: editing.discount ?? 0,
+              notes: editing.notes || "",
+              items: (editing.items || []).length > 0 ? editing.items.map((i) => ({ ...i })) : [{ desc: "", qty: 1, price: 0 }],
+            }
+          : {
+              customerName: "",
+              status: "draft",
+              channel: "online",
+              orderDate: new Date().toISOString().slice(0, 10),
+              expectedDelivery: "",
+              taxRate: 5,
+              discount: 0,
+              notes: "",
+              items: [{ desc: "", qty: 1, price: 0 }],
+            }
       );
     }
   }, [open, editing]);
 
-  const updateLine = (id: string, patch: Partial<OrderLine>) => {
-    setForm({ ...form, lines: (form.lines || []).map((l) => (l.id === id ? { ...l, ...patch } : l)) });
-  };
-  const addLine = () => setForm({ ...form, lines: [...(form.lines || []), { id: `l${Date.now()}`, productName: "", qty: 1, price: 0 }] });
-  const removeLine = (id: string) => setForm({ ...form, lines: (form.lines || []).filter((l) => l.id !== id) });
+  const subtotal = form.items.reduce((s, it) => s + (Number(it.qty) || 0) * (Number(it.price) || 0), 0);
+  const afterDiscount = Math.max(0, subtotal - (Number(form.discount) || 0));
+  const taxAmount = Math.round(afterDiscount * (Number(form.taxRate) || 0)) / 100;
+  const total = afterDiscount + taxAmount;
 
-  const total = (form.lines || []).reduce((s, l) => s + l.qty * l.price, 0);
+  const setLine = (i: number, patch: Partial<OrderLine>) =>
+    setForm((f) => ({ ...f, items: f.items.map((l, idx) => (idx === i ? { ...l, ...patch } : l)) }));
+
+  const submit = () => {
+    const validItems = form.items.filter((it) => it.desc.trim() && Number(it.qty) > 0);
+    if (!form.customerName.trim()) { toast.error("Customer name is required"); return; }
+    if (validItems.length === 0) { toast.error("Add at least one line item"); return; }
+    onSave({
+      customerName: form.customerName.trim(),
+      status: form.status,
+      channel: form.channel,
+      orderDate: form.orderDate,
+      expectedDelivery: form.expectedDelivery || null,
+      taxRate: Number(form.taxRate) || 0,
+      discount: Number(form.discount) || 0,
+      notes: form.notes || null,
+      items: validItems.map((it) => ({ desc: it.desc.trim(), qty: Number(it.qty), price: Number(it.price) })),
+    });
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-[4px] sm:max-w-[640px]">
+      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-[4px] sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{editing ? "Edit Order" : "New Order"}</DialogTitle>
-          <DialogDescription>{editing ? "Update order details and line items." : "Create a new sales order."}</DialogDescription>
+          <DialogTitle>{editing ? `Edit ${editing.orderNo}` : "New sales order"}</DialogTitle>
         </DialogHeader>
+
         <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>Customer *</Label>
+              <Input
+                value={form.customerName}
+                onChange={(e) => setForm({ ...form, customerName: e.target.value })}
+                placeholder="Customer or company name"
+                className="rounded-[4px]"
+                autoFocus={!editing}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1.5">
+                <Label>Status</Label>
+                <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                  <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
+                  <SelectContent className="rounded-[4px]">
+                    {Object.keys(ORDER_STATUS_META).map((s) => (
+                      <SelectItem key={s} value={s}>{ORDER_STATUS_META[s].label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Channel</Label>
+                <Select value={form.channel} onValueChange={(v) => setForm({ ...form, channel: v })}>
+                  <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
+                  <SelectContent className="rounded-[4px]">
+                    {CHANNELS.map((c) => (
+                      <SelectItem key={c} value={c} className="capitalize">{c}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <Label className="text-xs">Customer</Label>
-              <Select value={form.customerId} onValueChange={(v) => {
-                const c = customers.find((x: Customer) => x.id === v);
-                setForm({ ...form, customerId: v, customer: c?.name || "" });
-              }}>
-                <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {customers.map((c: Customer) => (<SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>))}
-                </SelectContent>
-              </Select>
+            <div className="space-y-1.5">
+              <Label>Order date</Label>
+              <Input type="date" value={form.orderDate} onChange={(e) => setForm({ ...form, orderDate: e.target.value })} className="rounded-[4px]" />
             </div>
-            <div>
-              <Label className="text-xs">Date</Label>
-              <Input type="date" value={form.date || ""} onChange={(e) => setForm({ ...form, date: e.target.value })} className="rounded-[4px]" />
+            <div className="space-y-1.5">
+              <Label>Expected delivery</Label>
+              <Input type="date" value={form.expectedDelivery} onChange={(e) => setForm({ ...form, expectedDelivery: e.target.value })} className="rounded-[4px]" />
             </div>
           </div>
-          <div>
-            <Label className="text-xs">Status</Label>
-            <Select value={form.status} onValueChange={(v: any) => setForm({ ...form, status: v })}>
-              <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {Object.entries(ORDER_STATUS_META).map(([k, v]) => (<SelectItem key={k} value={k}>{v.label}</SelectItem>))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <Label className="text-xs">Line Items</Label>
-              <Button size="sm" variant="outline" className="rounded-[4px]" onClick={addLine}><Plus className="h-3 w-3" /> Add Line</Button>
+
+          {/* Line items */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label>Line items *</Label>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-6 rounded-[4px] px-2 text-xs"
+                onClick={() => setForm((f) => ({ ...f, items: [...f.items, { desc: "", qty: 1, price: 0 }] }))}
+              >
+                <Plus className="mr-1 h-3 w-3" /> Add item
+              </Button>
             </div>
             <div className="space-y-2">
-              {(form.lines || []).map((l) => (
-                <div key={l.id} className="grid grid-cols-[1fr_60px_100px_32px] gap-2">
-                  <Input placeholder="Product name" value={l.productName} onChange={(e) => updateLine(l.id, { productName: e.target.value })} className="rounded-[4px]" />
-                  <Input type="number" placeholder="Qty" value={l.qty} onChange={(e) => updateLine(l.id, { qty: Number(e.target.value) })} className="rounded-[4px]" />
-                  <Input type="number" placeholder="Price" value={l.price} onChange={(e) => updateLine(l.id, { price: Number(e.target.value) })} className="rounded-[4px]" />
-                  <Button size="sm" variant="ghost" onClick={() => removeLine(l.id)}><X className="h-3.5 w-3.5" /></Button>
+              {form.items.map((it, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <Input
+                    value={it.desc}
+                    onChange={(e) => setLine(i, { desc: e.target.value })}
+                    placeholder="Item description"
+                    className="h-8 flex-1 rounded-[4px] text-xs"
+                  />
+                  <Input
+                    type="number"
+                    min={1}
+                    value={it.qty}
+                    onChange={(e) => setLine(i, { qty: Number(e.target.value) })}
+                    className="h-8 w-16 rounded-[4px] text-xs"
+                    title="Quantity"
+                  />
+                  <Input
+                    type="number"
+                    min={0}
+                    value={it.price}
+                    onChange={(e) => setLine(i, { price: Number(e.target.value) })}
+                    className="h-8 w-24 rounded-[4px] text-xs"
+                    title="Unit price"
+                  />
+                  <span className="w-20 shrink-0 text-right text-xs font-medium" style={{ color: OFFICE.text }}>
+                    {money((Number(it.qty) || 0) * (Number(it.price) || 0))}
+                  </span>
+                  {form.items.length > 1 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 w-8 shrink-0 rounded-[4px] p-0 text-muted-foreground hover:text-[#A4262C]"
+                      onClick={() => setForm((f) => ({ ...f, items: f.items.filter((_, idx) => idx !== i) }))}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
-            <div className="mt-2 text-right text-sm">
-              <span className="text-muted-foreground">Total: </span>
-              <span className="text-lg font-bold" style={{ color: OFFICE.success }}>${total.toLocaleString()}</span>
+          </div>
+
+          {/* Totals editor */}
+          <div className="grid grid-cols-3 gap-3 rounded-[4px] border border-[#EDEBE9] p-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Tax rate %</Label>
+              <Input type="number" min={0} value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: Number(e.target.value) })} className="h-8 rounded-[4px] text-xs" />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs">Discount</Label>
+              <Input type="number" min={0} value={form.discount} onChange={(e) => setForm({ ...form, discount: Number(e.target.value) })} className="h-8 rounded-[4px] text-xs" />
+            </div>
+            <div className="space-y-1 text-right">
+              <div className="text-[10px] uppercase tracking-wide text-[#605E5C]">Subtotal</div>
+              <div className="text-sm font-medium">{money(subtotal)}</div>
+              <div className="text-[10px] uppercase tracking-wide text-[#605E5C]">Total</div>
+              <div className="text-base font-bold" style={{ color: OFFICE.success }}>{money(total)}</div>
             </div>
           </div>
-          <div>
-            <Label className="text-xs">Notes</Label>
-            <Textarea value={form.notes || ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} className="rounded-[4px]" />
+
+          <div className="space-y-1.5">
+            <Label>Notes</Label>
+            <Textarea
+              value={form.notes}
+              onChange={(e) => setForm({ ...form, notes: e.target.value })}
+              placeholder="Internal notes, PO references, delivery instructions…"
+              className="min-h-[60px] rounded-[4px] text-xs"
+            />
           </div>
         </div>
+
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} className="rounded-[4px]">Cancel</Button>
-          <Button
-            onClick={() => {
-              if (!form.customerId) {
-                toast.error("Customer is required");
-                return;
-              }
-              onSave({ ...form, id: editing?.id || "" });
-            }}
-            className="rounded-[4px] bg-[#107C10] hover:bg-[#0B5A0B]"
-          >
-            {editing ? "Save Changes" : "Create Order"}
+          <Button variant="outline" size="sm" className="rounded-[4px]" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button size="sm" className="rounded-[4px] bg-[#107C10] text-white hover:bg-[#0B600B]" onClick={submit} disabled={saving}>
+            {saving ? "Saving…" : editing ? "Save changes" : "Create order"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -809,64 +1018,214 @@ function OrderDialog({ open, onOpenChange, editing, customers, onSave }: any) {
   );
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// Order detail
-// ────────────────────────────────────────────────────────────────────────────
-function OrderDetail({ order }: { order: Order }) {
-  const total = order.lines.reduce((s, l) => s + l.qty * l.price, 0);
+// ============================================================
+// Customers tab — CRM customers enriched with order stats
+// ============================================================
+function CustomersTab({ orders }: { orders: Order[] }) {
+  const [search, setSearch] = useState("");
+  const customersQ = useQuery({
+    queryKey: ["crm-customers-sales"],
+    queryFn: () => api.get<{ items: any[] }>("/api/crm/customers"),
+  });
+
+  const rows = useMemo(() => {
+    const items = customersQ.data?.items || [];
+    const byName: Record<string, { count: number; spent: number; last: string }> = {};
+    for (const o of orders) {
+      if (!o.customerName || o.status === "cancelled") continue;
+      const k = o.customerName;
+      if (!byName[k]) byName[k] = { count: 0, spent: 0, last: "" };
+      byName[k].count += 1;
+      byName[k].spent += Number(o.total) || 0;
+      if (o.orderDate > byName[k].last) byName[k].last = o.orderDate;
+    }
+    const enriched = items.map((c: any) => {
+      const agg = byName[c.name] || byName[c.company] || { count: 0, spent: 0, last: "" };
+      const segment = agg.spent >= 100000 ? "vip" : agg.count > 0 ? "regular" : "new";
+      return { ...c, orderCount: agg.count, spent: agg.spent, lastOrder: agg.last, segment };
+    });
+    // Also include order customers not in CRM
+    for (const [name, agg] of Object.entries(byName)) {
+      if (!enriched.some((c: any) => c.name === name || c.company === name)) {
+        enriched.push({
+          id: `order-only-${name}`,
+          name,
+          email: null,
+          phone: null,
+          company: null,
+          status: "customer",
+          orderCount: agg.count,
+          spent: agg.spent,
+          lastOrder: agg.last,
+          segment: agg.spent >= 100000 ? "vip" : "regular",
+        });
+      }
+    }
+    const q = search.toLowerCase();
+    return enriched.filter(
+      (c: any) =>
+        !search ||
+        (c.name || "").toLowerCase().includes(q) ||
+        (c.company || "").toLowerCase().includes(q) ||
+        (c.email || "").toLowerCase().includes(q)
+    );
+  }, [customersQ.data, orders, search]);
+
+  const SEG_META: Record<string, { bg: string; text: string }> = {
+    vip: { bg: "#EAE3F2", text: "#5C2D91" },
+    regular: { bg: "#DEECF9", text: "#0078D4" },
+    new: { bg: "#DFF6DD", text: "#107C10" },
+  };
+
   return (
-    <div>
-      <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <span className="font-mono text-base">{order.number}</span>
-          <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: ORDER_STATUS_META[order.status].bg, color: ORDER_STATUS_META[order.status].text }}>
-            {ORDER_STATUS_META[order.status].label}
-          </Badge>
-        </DialogTitle>
-        <DialogDescription>
-          {order.customer} • {new Date(order.date).toLocaleDateString()}
-        </DialogDescription>
-      </DialogHeader>
-      <div className="mt-4 space-y-3">
-        <div className="rounded-[4px] border border-[#EDEBE9]">
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <div className="relative max-w-xs flex-1">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customers…" className="h-8 rounded-[4px] pl-8 text-xs" />
+        </div>
+        <Badge variant="secondary" className="rounded-[4px] text-[10px]">{rows.length} customers</Badge>
+      </div>
+
+      {customersQ.isLoading ? (
+        <div className="space-y-2">
+          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-14 w-full rounded-[4px]" />)}
+        </div>
+      ) : rows.length === 0 ? (
+        <EmptyState icon={Users} title="No customers found" description="Customers come from the CRM module." />
+      ) : (
+        <Card className="rounded-[4px] border-[#EDEBE9]">
+          <CardContent className="divide-y divide-[#EDEBE9] p-0">
+            {rows.map((c: any) => (
+              <div key={c.id} className="flex items-center gap-3 p-3">
+                <span
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] text-xs font-bold text-white"
+                  style={{ backgroundColor: SEG_META[c.segment]?.text || OFFICE.muted }}
+                >
+                  {(c.name || "?").slice(0, 2).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate text-sm font-semibold" style={{ color: OFFICE.text }}>{c.name}</span>
+                    <Badge variant="secondary" className="rounded-[3px] text-[9px] uppercase" style={{ backgroundColor: SEG_META[c.segment]?.bg, color: SEG_META[c.segment]?.text }}>
+                      {c.segment}
+                    </Badge>
+                  </div>
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {[c.email, c.phone, c.company].filter(Boolean).join(" · ") || "—"}
+                  </div>
+                </div>
+                <div className="hidden shrink-0 text-right sm:block">
+                  <div className="text-[10px] uppercase tracking-wide text-[#605E5C]">Orders</div>
+                  <div className="text-sm font-medium" style={{ color: OFFICE.text }}>{c.orderCount}</div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <div className="text-[10px] uppercase tracking-wide text-[#605E5C]">Spent</div>
+                  <div className="text-sm font-bold" style={{ color: OFFICE.success }}>{money(c.spent, { compact: c.spent >= 10000 })}</div>
+                </div>
+                <div className="hidden shrink-0 text-right md:block">
+                  <div className="text-[10px] uppercase tracking-wide text-[#605E5C]">Last order</div>
+                  <div className="text-xs text-muted-foreground">{c.lastOrder ? fmtDate(c.lastOrder) : "—"}</div>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
+// Reports tab
+// ============================================================
+function SalesReports({ stats, orders }: { stats?: SalesStats; orders: Order[] }) {
+  if (!stats) return <Skeleton className="h-96 w-full rounded-[4px]" />;
+
+  const channelData = Object.entries(stats.byChannel)
+    .filter(([, v]) => v > 0)
+    .map(([name, value]) => ({ name: name.charAt(0).toUpperCase() + name.slice(1), value: Math.round(value) }));
+
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="rounded-[4px] border-[#EDEBE9]">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Monthly revenue & orders</CardTitle>
+          </CardHeader>
+          <CardContent className="h-64 p-4 pt-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={stats.monthly} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" vertical={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#605E5C" }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 11, fill: "#605E5C" }} axisLine={false} tickLine={false} tickFormatter={(v) => money(v, { compact: true })} width={48} />
+                <Tooltip formatter={(v: any, n: any) => [n === "revenue" ? money(Number(v)) : v, n === "revenue" ? "Revenue" : "Orders"]} contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }} />
+                <Bar dataKey="revenue" fill="#107C10" radius={[3, 3, 0, 0]} maxBarSize={42} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-[4px] border-[#EDEBE9]">
+          <CardHeader className="p-4 pb-2">
+            <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Revenue by channel</CardTitle>
+          </CardHeader>
+          <CardContent className="h-64 p-4 pt-0">
+            {channelData.length === 0 ? (
+              <div className="flex h-full items-center justify-center text-xs text-muted-foreground">No revenue recorded yet</div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={channelData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={75} paddingAngle={2} strokeWidth={0}>
+                    {channelData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip formatter={(v: any, n: any) => [money(Number(v)), n]} contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }} />
+                </PieChart>
+              </ResponsiveContainer>
+            )}
+            <div className="mt-1 flex flex-wrap justify-center gap-x-3 gap-y-1">
+              {channelData.map((c, i) => (
+                <span key={c.name} className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+                  {c.name}
+                </span>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="rounded-[4px] border-[#EDEBE9]">
+        <CardHeader className="p-4 pb-2">
+          <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Top customers by revenue</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Product</th>
-                <th className="px-3 py-2 font-medium">Qty</th>
-                <th className="px-3 py-2 font-medium">Price</th>
-                <th className="px-3 py-2 font-medium text-right">Subtotal</th>
+              <tr className="border-b border-[#EDEBE9] bg-[#F8F8F8]">
+                <th className="px-4 py-2 text-left text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">Customer</th>
+                <th className="px-4 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">Revenue</th>
+                <th className="px-4 py-2 text-right text-[10px] font-semibold uppercase tracking-wide text-[#605E5C]">Share</th>
               </tr>
             </thead>
             <tbody>
-              {order.lines.map((l) => (
-                <tr key={l.id} className="border-b border-[#EDEBE9] last:border-0">
-                  <td className="px-3 py-2">{l.productName}</td>
-                  <td className="px-3 py-2">{l.qty}</td>
-                  <td className="px-3 py-2">${l.price.toLocaleString()}</td>
-                  <td className="px-3 py-2 text-right font-medium">${(l.qty * l.price).toLocaleString()}</td>
-                </tr>
-              ))}
+              {stats.topCustomers.map((c) => {
+                const share = stats.revenueAll > 0 ? Math.round((c.total / stats.revenueAll) * 100) : 0;
+                return (
+                  <tr key={c.name} className="border-b border-[#EDEBE9]/60 last:border-0">
+                    <td className="px-4 py-2.5 font-medium" style={{ color: OFFICE.text }}>{c.name}</td>
+                    <td className="px-4 py-2.5 text-right font-semibold" style={{ color: OFFICE.success }}>{money(c.total)}</td>
+                    <td className="px-4 py-2.5 text-right text-muted-foreground">{share}%</td>
+                  </tr>
+                );
+              })}
+              {stats.topCustomers.length === 0 && (
+                <tr><td colSpan={3} className="px-4 py-6 text-center text-xs text-muted-foreground">No revenue recorded yet</td></tr>
+              )}
             </tbody>
-            <tfoot>
-              <tr className="bg-[#FAF9F8]">
-                <td colSpan={3} className="px-3 py-2 text-right font-medium">Total:</td>
-                <td className="px-3 py-2 text-right text-lg font-bold" style={{ color: OFFICE.success }}>${total.toLocaleString()}</td>
-              </tr>
-            </tfoot>
           </table>
-        </div>
-        {order.notes ? (
-          <div className="rounded-[4px] border border-[#EDEBE9] p-3">
-            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Notes</div>
-            <p className="mt-1 text-sm" style={{ color: OFFICE.text }}>{order.notes}</p>
-          </div>
-        ) : null}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" className="rounded-[4px]" onClick={() => toast.success("Printing...")}><Printer className="h-4 w-4" /> Print</Button>
-          <Button className="rounded-[4px] bg-[#0078D4] hover:bg-[#106EBE]" onClick={() => toast.success("Invoice generated")}><FileText className="h-4 w-4" /> Generate Invoice</Button>
-        </div>
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

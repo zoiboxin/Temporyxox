@@ -39,6 +39,7 @@ const CATALOG_TO_MODULE_ID: Record<string, string> = {
   "QuickDrop": "quickdrop",
   "Contacts": "contacts",
   "Sales": "sales",
+  "Billing": "billing",
   "Procurement": "procurement",
   "Vendor Management": "vendor-management",
   "Pathology Lab": "pathology-lab",

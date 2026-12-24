@@ -406,9 +406,9 @@ function GlassStatCard({
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-[11px] text-muted-foreground truncate">{label}</p>
-        <p className="text-lg font-bold tracking-tight truncate">
+        <div className="text-lg font-bold tracking-tight truncate">
           {loading ? <Skeleton className="h-5 w-16 rounded-[4px]" /> : value}
-        </p>
+        </div>
         {hint && (
           <p className="text-[10px] font-medium truncate" style={{ color }}>
             {hint}

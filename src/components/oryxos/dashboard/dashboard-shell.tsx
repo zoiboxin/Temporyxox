@@ -97,6 +97,7 @@ import { ContactsModule } from "@/components/oryxos/modules/contacts-module";
 import { VisitorsModule } from "@/components/oryxos/modules/visitors-module";
 import { FormsModule } from "@/components/oryxos/modules/forms-module";
 import { SalesModule } from "@/components/oryxos/modules/sales-module";
+import { BillingModule } from "@/components/oryxos/modules/billing-module";
 import { VendorManagementModule } from "@/components/oryxos/modules/vendor-management-module";
 import { PathologyLabModule } from "@/components/oryxos/modules/pathology-lab-module";
 import { ProfileModule } from "@/components/oryxos/modules/profile-module";
@@ -239,7 +240,7 @@ const DOCK_QUICK_MODULES = [
 const MODULE_GROUPS: { label: string; moduleIds: string[] }[] = [
   { label: "Workspace", moduleIds: ["workspace"] },
   { label: "Modules", moduleIds: ["overview", "hr", "crm", "erp", "projects", "finance"] },
-  { label: "Business", moduleIds: ["inventory", "assets", "procurement", "sales", "vendor-management", "expenses", "pathology-lab", "contacts", "visitors", "forms"] },
+  { label: "Business", moduleIds: ["inventory", "assets", "procurement", "sales", "billing", "vendor-management", "expenses", "pathology-lab", "contacts", "visitors", "forms"] },
   { label: "Productivity", moduleIds: ["calendar", "tasks", "documents", "quickdrop", "sticky-notes"] },
   { label: "Insights & Tools", moduleIds: ["reports", "goals", "knowledge", "activity", "pulse", "automation", "directory", "ai-assistant", "security-center", "profile", "settings"] },
 ];
@@ -443,6 +444,7 @@ const MODULE_PRIMARY_ACTION: Record<string, { label: string; icon: any; color: s
   visitors: { label: "Check In", icon: UserCheck, color: "#107C10" },
   forms: { label: "New Form", icon: FileInput, color: "#5C2D91" },
   sales: { label: "New Order", icon: ShoppingCart, color: "#107C10" },
+  billing: { label: "New Invoice", icon: Receipt, color: "#0078D4" },
   "vendor-management": { label: "New Vendor", icon: Truck, color: "#D83B01" },
   expenses: { label: "New Expense", icon: Receipt, color: "#D83B01" },
   inventory: { label: "New Item", icon: Boxes, color: "#D83B01" },
@@ -613,6 +615,8 @@ export function DashboardShell() {
         return <FormsModule />;
       case "sales":
         return <SalesModule />;
+      case "billing":
+        return <BillingModule />;
       case "vendor-management":
         return <VendorManagementModule />;
       case "pathology-lab":

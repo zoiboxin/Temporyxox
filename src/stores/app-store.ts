@@ -72,7 +72,7 @@ export type SettingsSubTab =
   | "appearance" | "backup" | "upgrade";
 
 export type HRMSubTab =
-  | "dashboard" | "employees" | "attendance" | "leave" | "payroll"
+  | "dashboard" | "employees" | "departments" | "attendance" | "leave" | "payroll"
   | "performance" | "loans" | "documents" | "reports" | "reminders" | "settings"
   | "recruitment-vacancies" | "recruitment-advertisements" | "recruitment-candidates"
   | "recruitment-interviews" | "recruitment-call-letters" | "recruitment-assessments"

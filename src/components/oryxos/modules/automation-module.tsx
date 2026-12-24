@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,7 +14,6 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   Select,
@@ -37,6 +36,8 @@ import {
   TrendingUp,
   Clock,
   Trash2,
+  Pencil,
+  Search,
   ArrowRight,
   Settings,
   Sparkles,
@@ -90,6 +91,14 @@ export function AutomationModule() {
   });
   const [addOpen, setAddOpen] = useState(false);
   const [filter, setFilter] = useState("all");
+  const [search, setSearch] = useState("");
+  const [templatePrefill, setTemplatePrefill] = useState<{
+    name: string;
+    description: string;
+    trigger: string;
+    actions: { type: string; config: any }[];
+  } | null>(null);
+  const [editingWf, setEditingWf] = useState<any>(null);
 
   const workflows = data?.items || [];
   const active = workflows.filter((w) => w.status === "active");
@@ -97,7 +106,40 @@ export function AutomationModule() {
   const drafts = workflows.filter((w) => w.status === "draft");
   const totalRuns = workflows.reduce((s, w) => s + (w.runsCount || 0), 0);
 
-  const filtered = filter === "all" ? workflows : workflows.filter((w) => w.status === filter);
+  const filtered = workflows.filter((w) => {
+    if (filter !== "all" && w.status !== filter) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      return (
+        (w.name || "").toLowerCase().includes(q) ||
+        (w.description || "").toLowerCase().includes(q) ||
+        (TRIGGERS[w.trigger]?.label || "").toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  const openNew = (prefill: typeof templatePrefill = null) => {
+    setEditingWf(null);
+    setTemplatePrefill(prefill);
+    setAddOpen(true);
+  };
+
+  const openEdit = (wf: any) => {
+    setTemplatePrefill(null);
+    setEditingWf(wf);
+    setAddOpen(true);
+  };
+
+  // Listen for toolbar primary action ("New Flow")
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail?.module === "automation") openNew();
+    };
+    window.addEventListener("oryxos:toolbar-action", handler);
+    return () => window.removeEventListener("oryxos:toolbar-action", handler);
+  }, []);
 
   return (
     <div className="p-4 sm:p-6">
@@ -108,22 +150,30 @@ export function AutomationModule() {
             <span className="flex h-8 w-8 items-center justify-center rounded-[4px] bg-[#008575]">
               <Workflow className="h-4 w-4 text-white" />
             </span>
-            <h1 className="text-2xl font-bold tracking-tight">Automations</h1>
+            <h1 className="text-2xl font-bold tracking-tight">Flows</h1>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            AI-powered workflow automation with triggers & actions
+            Automate work across modules with triggers & actions
           </p>
         </div>
-        <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm" className="rounded-[4px] bg-[#008575] hover:bg-[#008575]/90">
-              <Plus className="mr-1.5 h-4 w-4" />
-              New Workflow
-            </Button>
-          </DialogTrigger>
-          <AddWorkflowDialog onClose={() => setAddOpen(false)} />
-        </Dialog>
+        <Button
+          size="sm"
+          className="rounded-[4px] bg-[#008575] hover:bg-[#008575]/90"
+          onClick={() => openNew()}
+        >
+          <Plus className="mr-1.5 h-4 w-4" />
+          New Flow
+        </Button>
       </div>
+      <Dialog open={addOpen} onOpenChange={(o) => { setAddOpen(o); if (!o) { setEditingWf(null); setTemplatePrefill(null); } }}>
+        {addOpen && (
+          <AddWorkflowDialog
+            editing={editingWf}
+            prefill={templatePrefill}
+            onClose={() => { setAddOpen(false); setEditingWf(null); setTemplatePrefill(null); }}
+          />
+        )}
+      </Dialog>
 
       {/* Stats */}
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -147,22 +197,33 @@ export function AutomationModule() {
         ))}
       </div>
 
-      {/* Filter */}
-      <div className="mb-4 flex gap-1.5">
-        {["all", "active", "paused", "draft"].map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={cn(
-              "rounded-[4px] px-2.5 py-1 text-xs font-medium capitalize transition-colors",
-              filter === f
-                ? "bg-primary text-primary-foreground"
-                : "border border-border bg-card text-muted-foreground hover:bg-accent"
-            )}
-          >
-            {f} ({f === "all" ? workflows.length : workflows.filter((w) => w.status === f).length})
-          </button>
-        ))}
+      {/* Search + Filter */}
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+        <div className="relative sm:max-w-xs sm:flex-1">
+          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search flows…"
+            className="h-8 rounded-[4px] pl-8 text-xs"
+          />
+        </div>
+        <div className="flex gap-1.5">
+          {["all", "active", "paused", "draft"].map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={cn(
+                "rounded-[4px] px-2.5 py-1 text-xs font-medium capitalize transition-colors",
+                filter === f
+                  ? "bg-primary text-primary-foreground"
+                  : "border border-border bg-card text-muted-foreground hover:bg-accent"
+              )}
+            >
+              {f} ({f === "all" ? workflows.length : workflows.filter((w) => w.status === f).length})
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Workflow list */}
@@ -176,14 +237,16 @@ export function AutomationModule() {
         <Card className="rounded-[4px]">
           <CardContent className="flex flex-col items-center py-12">
             <Workflow className="h-12 w-12 text-muted-foreground/30" />
-            <p className="mt-3 text-sm font-medium text-muted-foreground">No workflows found</p>
-            <p className="text-xs text-muted-foreground/70">Create your first automation to save time</p>
+            <p className="mt-3 text-sm font-medium text-muted-foreground">No flows found</p>
+            <p className="text-xs text-muted-foreground/70">
+              {search || filter !== "all" ? "Try clearing the search or filters." : "Create your first automation to save time"}
+            </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-3">
           {filtered.map((wf) => (
-            <WorkflowCard key={wf.id} workflow={wf} />
+            <WorkflowCard key={wf.id} workflow={wf} onEdit={() => openEdit(wf)} />
           ))}
         </div>
       )}
@@ -192,20 +255,27 @@ export function AutomationModule() {
       <div className="mt-6">
         <div className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
           <Sparkles className="h-3 w-3" />
-          Suggested Templates
+          Suggested Templates — click to create instantly
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {[
-            { name: "Birthday Reminder", desc: "Send birthday wishes to employees", trigger: "schedule", icon: "🎂" },
-            { name: "Deal Stale Alert", desc: "Notify when a deal hasn't updated in 14 days", trigger: "schedule", icon: "⏰" },
-            { name: "Welcome Series", desc: "3-day onboarding email sequence for new customers", trigger: "deal_created", icon: "✉️" },
-            { name: "Weekly Timesheet", desc: "Remind team to submit timesheets every Friday", trigger: "schedule", icon: "📋" },
-            { name: "Inventory Restock", desc: "Auto-create purchase order when stock is low", trigger: "low_stock", icon: "📦" },
-            { name: "Feedback Loop", desc: "Send satisfaction survey after deal closure", trigger: "deal_created", icon: "💬" },
+            { name: "Birthday Reminder", desc: "Send birthday wishes to employees", trigger: "schedule", icon: "🎂", actions: ["send_email", "notify"] },
+            { name: "Deal Stale Alert", desc: "Notify when a deal hasn't updated in 14 days", trigger: "schedule", icon: "⏰", actions: ["notify", "create_task"] },
+            { name: "Welcome Series", desc: "Onboarding email sequence for new customers", trigger: "deal_created", icon: "✉️", actions: ["send_email", "create_task"] },
+            { name: "Weekly Timesheet", desc: "Remind team to submit timesheets every Friday", trigger: "schedule", icon: "📋", actions: ["notify"] },
+            { name: "Inventory Restock", desc: "Auto-create purchase task when stock is low", trigger: "low_stock", icon: "📦", actions: ["create_task", "notify"] },
+            { name: "Overdue Invoice Chase", desc: "Follow up when an invoice becomes overdue", trigger: "invoice_overdue", icon: "💳", actions: ["send_email", "notify", "generate_report"] },
           ].map((t) => (
             <button
               key={t.name}
-              onClick={() => toast.info(`Template "${t.name}" — coming soon!`)}
+              onClick={() =>
+                openNew({
+                  name: t.name,
+                  description: t.desc,
+                  trigger: t.trigger,
+                  actions: t.actions.map((type) => ({ type, config: {} })),
+                })
+              }
               className="group rounded-[4px] border border-border bg-card p-3 text-left transition-all hover:-translate-y-0.5 hover:shadow-md"
             >
               <div className="flex items-center gap-2">
@@ -224,8 +294,9 @@ export function AutomationModule() {
   );
 }
 
-function WorkflowCard({ workflow }: { workflow: any }) {
+function WorkflowCard({ workflow, onEdit }: { workflow: any; onEdit: () => void }) {
   const qc = useQueryClient();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const actions: any[] = workflow.actionsJson ? JSON.parse(workflow.actionsJson) : [];
   const trigger = TRIGGERS[workflow.trigger] || { label: workflow.trigger, module: "", color: "#605E5C", icon: "Bell" };
 
@@ -244,7 +315,8 @@ function WorkflowCard({ workflow }: { workflow: any }) {
     try {
       await api.delete(`/api/workflows?id=${workflow.id}`);
       qc.invalidateQueries({ queryKey: ["workflows"] });
-      toast.success("Workflow deleted");
+      toast.success("Flow deleted");
+      setConfirmDelete(false);
     } catch (e: any) {
       toast.error(e.message);
     }
@@ -370,11 +442,35 @@ function WorkflowCard({ workflow }: { workflow: any }) {
             <Button
               size="sm"
               variant="ghost"
-              className="h-7 rounded-[4px] px-2 text-xs text-muted-foreground hover:text-destructive"
-              onClick={deleteWf}
-              title="Delete"
+              className="h-7 rounded-[4px] px-2 text-xs text-muted-foreground"
+              onClick={onEdit}
+              title="Edit"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className={cn(
+                "h-7 rounded-[4px] px-2 text-xs",
+                confirmDelete
+                  ? "bg-[#A4262C] text-white hover:bg-[#8A2030]"
+                  : "text-muted-foreground hover:text-destructive"
+              )}
+              onClick={() => {
+                if (confirmDelete) {
+                  deleteWf();
+                } else {
+                  setConfirmDelete(true);
+                  // Generous window so users have time to confirm
+                  setTimeout(() => setConfirmDelete(false), 5000);
+                }
+              }}
+              title={confirmDelete ? "Click again to confirm" : "Delete"}
             >
               <Trash2 className="h-3.5 w-3.5" />
+              {confirmDelete && <span className="ml-1">Confirm?</span>}
             </Button>
           </div>
         </div>
@@ -383,13 +479,46 @@ function WorkflowCard({ workflow }: { workflow: any }) {
   );
 }
 
-function AddWorkflowDialog({ onClose }: { onClose: () => void }) {
+function AddWorkflowDialog({
+  editing,
+  prefill,
+  onClose,
+}: {
+  editing?: any;
+  prefill?: {
+    name: string;
+    description: string;
+    trigger: string;
+    actions: { type: string; config: any }[];
+  } | null;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
-  const [form, setForm] = useState({
-    name: "",
-    description: "",
-    trigger: "deal_created",
-    actions: [{ type: "notify", config: {} }],
+  const [form, setForm] = useState(() => {
+    if (editing) {
+      return {
+        name: editing.name || "",
+        description: editing.description || "",
+        trigger: editing.trigger || "deal_created",
+        actions: editing.actionsJson
+          ? JSON.parse(editing.actionsJson)
+          : [{ type: "notify", config: {} }],
+      };
+    }
+    if (prefill) {
+      return {
+        name: prefill.name,
+        description: prefill.description,
+        trigger: prefill.trigger,
+        actions: prefill.actions.length > 0 ? prefill.actions.map((a) => ({ ...a })) : [{ type: "notify", config: {} }],
+      };
+    }
+    return {
+      name: "",
+      description: "",
+      trigger: "deal_created",
+      actions: [{ type: "notify", config: {} }],
+    };
   });
   const [saving, setSaving] = useState(false);
 
@@ -416,17 +545,31 @@ function AddWorkflowDialog({ onClose }: { onClose: () => void }) {
     setSaving(true);
     try {
       const trigger = TRIGGERS[form.trigger];
-      await api.post("/api/workflows", {
-        name: form.name,
-        description: form.description || undefined,
-        trigger: form.trigger,
-        triggerModule: trigger?.module?.toLowerCase() || "system",
-        actions: form.actions,
-        status: "active",
-      });
-      qc.invalidateQueries({ queryKey: ["workflows"] });
-      toast.success("Workflow created");
-      onClose();
+      if (editing) {
+        await api.patch("/api/workflows", {
+          id: editing.id,
+          name: form.name,
+          description: form.description || undefined,
+          trigger: form.trigger,
+          triggerModule: trigger?.module?.toLowerCase() || "system",
+          actions: form.actions,
+        });
+        qc.invalidateQueries({ queryKey: ["workflows"] });
+        toast.success("Flow updated");
+        onClose();
+      } else {
+        await api.post("/api/workflows", {
+          name: form.name,
+          description: form.description || undefined,
+          trigger: form.trigger,
+          triggerModule: trigger?.module?.toLowerCase() || "system",
+          actions: form.actions,
+          status: "active",
+        });
+        qc.invalidateQueries({ queryKey: ["workflows"] });
+        toast.success(prefill ? `Flow created from "${prefill.name}" template` : "Flow created");
+        onClose();
+      }
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -437,7 +580,7 @@ function AddWorkflowDialog({ onClose }: { onClose: () => void }) {
   return (
     <DialogContent className="rounded-[4px] sm:max-w-lg">
       <DialogHeader>
-        <DialogTitle>New Workflow</DialogTitle>
+        <DialogTitle>{editing ? `Edit ${editing.name}` : prefill ? `New flow from "${prefill.name}"` : "New Flow"}</DialogTitle>
       </DialogHeader>
       <div className="space-y-3">
         <div className="space-y-1.5">
@@ -511,7 +654,7 @@ function AddWorkflowDialog({ onClose }: { onClose: () => void }) {
         <div className="flex justify-end gap-2 pt-2">
           <Button variant="outline" size="sm" className="rounded-[4px]" onClick={onClose}>Cancel</Button>
           <Button size="sm" className="rounded-[4px] bg-[#008575] hover:bg-[#008575]/90" onClick={submit} disabled={saving}>
-            {saving ? "Creating…" : "Create Workflow"}
+            {saving ? "Saving…" : editing ? "Save changes" : "Create Flow"}
           </Button>
         </div>
       </div>

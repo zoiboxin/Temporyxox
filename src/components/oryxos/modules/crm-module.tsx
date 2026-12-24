@@ -183,7 +183,7 @@ export function CrmModule() {
   const { data: dealData } = useQuery({
     queryKey: ["crm-deals"],
     queryFn: () =>
-      api.get<{ groups: Record<string, any[]>; totalValue: number; wonValue: number }>(
+      api.get<{ items: any[]; groups: Record<string, any[]> }>(
         "/api/crm/deals?grouped=true"
       ),
   });
@@ -205,7 +205,12 @@ export function CrmModule() {
   const openDeals = allDeals.filter((d) =>
     ["prospecting", "qualification", "proposal", "negotiation"].includes(d.stage)
   ).length;
-  const pipelineValue = dealData?.totalValue || 0;
+  const pipelineValue = allDeals.reduce(
+    (s, d) => s + (Number(d.value) || 0), 0
+  );
+  const wonValue = (dealGroups["closed-won"] || []).reduce(
+    (s, d) => s + (Number(d.value) || 0), 0
+  );
 
   const stats = [
     {
@@ -327,7 +332,7 @@ export function CrmModule() {
             customers={customers}
             activities={activities}
             totalValue={pipelineValue}
-            wonValue={dealData?.wonValue || 0}
+            wonValue={wonValue}
           />
         </TabsContent>
         <TabsContent value="customers" className="mt-4">

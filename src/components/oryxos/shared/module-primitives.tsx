@@ -118,7 +118,8 @@ export function StatCard({
   icon: LucideIcon;
   label: string;
   value: React.ReactNode;
-  hint?: string;
+  /** Optional supporting line under the value — text or small JSX */
+  hint?: React.ReactNode;
   accent: string;
 }) {
   return (

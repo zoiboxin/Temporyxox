@@ -19,6 +19,7 @@
  *   Vendor:      3018
  *   Expense:     3019
  *   Pathology:   3020
+ *   Sales:       3022
  *   Notification: 3001
  *   Messaging:   3003
  */
@@ -35,6 +36,7 @@ export const SERVICE_PORTS = {
   vendor: 3018,
   expense: 3019,
   pathology: 3020,
+  sales: 3022,
   notification: 3001,
   messaging: 3003,
 } as const;
