@@ -1,0 +1,651 @@
+    60→   939→            <Input
+    61→   940→              type="date"
+    62→   941→              value={date}
+    63→   942→              onChange={(e) => setDate(e.target.value)}
+    64→   943→              className="rounded-[4px]"
+    65→   944→            />
+    66→   945→          </div>
+    67→   946→        </div>
+    68→   947→        <div className="space-y-1">
+    69→   948→          <Label className="text-xs">Note</Label>
+    70→   949→          <Input
+    71→   950→            value={note}
+    72→   951→            onChange={(e) => setNote(e.target.value)}
+    73→   952→            placeholder="What did you work on?"
+    74→   953→            className="rounded-[4px]"
+    75→   954→          />
+    76→   955→        </div>
+    77→   956→        <div className="flex items-center gap-1.5">
+    78→   957→          <span className="text-[10px] text-muted-foreground">Quick add:</span>
+    79→   958→          {[0.5, 1, 2, 4, 8].map((h) => (
+    80→   959→            <button
+    81→   960→              key={h}
+    82→   961→              onClick={() => setHours(String(h))}
+    83→   962→              className="rounded-[3px] border border-border px-1.5 py-0.5 text-[10px] hover:bg-muted"
+    84→   963→            >
+    85→   964→              {h}h
+    86→   965→            </button>
+    87→   966→          ))}
+    88→   967→        </div>
+    89→   968→      </div>
+    90→   969→    </FullPageForm>
+    91→   970→  );
+    92→   971→}
+    93→   972→
+    94→   973→// ============================================================
+    95→   974→// PROJECT FORM PAGE — create (with TEMPLATE GALLERY) / edit
+    96→   975→// ============================================================
+    97→   976→export function ProjectFormPage({
+    98→   977→  open, onOpenChange, project, onCreated,
+    99→   978→}: {
+   100→   979→  open: boolean;
+   101→   980→  onOpenChange: (o: boolean) => void;
+   102→   981→  /** When provided, the form edits this project instead of creating one */
+   103→   982→  project?: any;
+   104→   983→  /** Called after creating a project (with the new id) — used to jump to the board */
+   105→   984→  onCreated?: (id: string) => void;
+   106→   985→}) {
+   107→   986→  const qc = useQueryClient();
+   108→   987→  const isEdit = !!project;
+   109→   988→
+   110→   989→  // Step 1 = template gallery (create mode only), step 2 = details
+   111→   990→  const [step, setStep] = useState<1 | 2>(1);
+   112→   991→  const [template, setTemplate] = useState<ProjectTemplate | null>(null);
+   113→   992→  const [industry, setIndustry] = useState<string>("All");
+   114→   993→  const [query, setQuery] = useState("");
+   115→   994→
+   116→   995→  const [form, setForm] = useState<any>({
+   117→   996→    name: "", key: "", description: "", status: "planning",
+   118→   997→    priority: "medium", startDate: "", dueDate: "", budget: "", color: PROJECT_COLORS[0],
+   119→   998→  });
+   120→   999→
+   121→  1000→  useEffect(() => {
+   122→  1001→    if (open) {
+   123→  1002→      setStep(isEdit ? 2 : 1);
+   124→  1003→      setTemplate(null);
+   125→  1004→      setIndustry("All");
+   126→  1005→      setQuery("");
+   127→  1006→      setForm(
+   128→  1007→        isEdit
+   129→  1008→          ? {
+   130→  1009→              name: project.name || "",
+   131→  1010→              key: project.key || "",
+   132→  1011→              description: project.description || "",
+   133→  1012→              status: project.status || "planning",
+   134→  1013→              priority: project.priority || "medium",
+   135→  1014→              startDate: project.startDate ? String(project.startDate).slice(0, 10) : "",
+   136→  1015→              dueDate: project.dueDate ? String(project.dueDate).slice(0, 10) : "",
+   137→  1016→              budget: project.budget != null ? String(project.budget) : "",
+   138→  1017→              color: project.color || PROJECT_COLORS[0],
+   139→  1018→            }
+   140→  1019→          : {
+   141→  1020→              name: "", key: "", description: "", status: "planning",
+   142→  1021→              priority: "medium", startDate: "", dueDate: "", budget: "", color: PROJECT_COLORS[0],
+   143→  1022→            }
+   144→  1023→      );
+   145→  1024→    }
+   146→  1025→  }, [open, project]);
+   147→  1026→
+   148→  1027→  /** Apply a template to the details form (step 2 prefill) */
+   149→  1028→  const applyTemplate = (t: ProjectTemplate | null) => {
+   150→  1029→    setTemplate(t);
+   151→  1030→    setForm((f: any) => ({
+   152→  1031→      ...f,
+   153→  1032→      name: t ? t.name : "",
+   154→  1033→      description: t ? t.description : "",
+   155→  1034→      budget: t?.suggestedBudget != null ? String(t.suggestedBudget) : "",
+   156→  1035→      color: t ? t.color : PROJECT_COLORS[0],
+   157→  1036→    }));
+   158→  1037→    setStep(2);
+   159→  1038→  };
+   160→  1039→
+   161→  1040→  const mut = useMutation({
+   162→  1041→    mutationFn: async (body: any) => {
+   163→  1042→      if (isEdit) return api.patch(`/api/ms/projects/${project.id}`, body);
+   164→  1043→      const res: any = await api.post("/api/ms/projects", {
+   165→  1044→        ...body,
+   166→  1045→        metadata: { workflowStages: template ? template.workflow : DEFAULT_STAGES },
+   167→  1046→      });
+   168→  1047→      // Seed milestones + tasks when created from a template
+   169→  1048→      const newId = res?.item?.id;
+   170→  1049→      if (template && newId) {
+   171→  1050→        await api.post(`/api/ms/projects/${newId}/seed`, buildSeedPayload(template, body.startDate));
+   172→  1051→      }
+   173→  1052→      return res;
+   174→  1053→    },
+   175→  1054→    onSuccess: (res: any) => {
+   176→  1055→      const seeded = template && !isEdit
+   177→  1056→        ? ` — ${template.tasks.length} tasks & ${template.milestones.length} milestones added`
+   178→  1057→        : "";
+   179→  1058→      toast.success(isEdit ? "Project updated" : `Project created${seeded}`);
+   180→  1059→      qc.invalidateQueries({ queryKey: ["projects"] });
+   181→  1060→      qc.invalidateQueries({ queryKey: ["project-detail"] });
+   182→  1061→      qc.invalidateQueries({ queryKey: ["projects-tasks-all"] });
+   183→  1062→      qc.invalidateQueries({ queryKey: ["projects-milestones-all"] });
+   184→  1063→      if (!isEdit) onCreated?.(res?.item?.id || "");
+   185→  1064→      onOpenChange(false);
+   186→  1065→    },
+   187→  1066→    onError: (e: any) => toast.error(e.message || "Failed"),
+   188→  1067→  });
+   189→  1068→
+   190→  1069→  const fieldLabel = "text-xs font-medium text-muted-foreground";
+   191→  1070→
+   192→  1071→  // Template gallery filtering — search query (name, tagline, description,
+   193→  1072→  // industry, tags, starter-task titles) + industry chip. Computed BEFORE
+   194→  1073→  // any early return so hook order stays stable.
+   195→  1074→  const filteredTemplates = useMemo(() => {
+   196→  1075→    let l =
+   197→  1076→      industry === "All"
+   198→  1077→        ? PROJECT_TEMPLATES
+   199→  1078→        : PROJECT_TEMPLATES.filter((t) => t.industry === industry);
+   200→  1079→    const q = query.trim().toLowerCase();
+   201→  1080→    if (q) {
+   202→  1081→      l = l.filter(
+   203→  1082→        (t) =>
+   204→  1083→          t.name.toLowerCase().includes(q) ||
+   205→  1084→          t.tagline.toLowerCase().includes(q) ||
+   206→  1085→          t.description.toLowerCase().includes(q) ||
+   207→  1086→          t.industry.toLowerCase().includes(q) ||
+   208→  1087→          t.tags.some((tag) => tag.toLowerCase().includes(q)) ||
+   209→  1088→          t.tasks.some((tk) => tk.title.toLowerCase().includes(q))
+   210→  1089→      );
+   211→  1090→    }
+   212→  1091→    return l;
+   213→  1092→  }, [industry, query]);
+   214→  1093→
+   215→  1094→  // -------- Step 1: template gallery (create mode) --------
+   216→  1095→  if (!isEdit && step === 1) {
+   217→  1096→    const list = filteredTemplates;
+   218→  1097→    return (
+   219→  1098→      <FullPageForm
+   220→  1099→        open={open}
+   221→  1100→        onClose={() => onOpenChange(false)}
+   222→  1101→        icon={LayoutTemplate}
+   223→  1102→        title="New Project — Start from a template"
+   224→  1103→        subtitle="Pick a ready-to-use industry template (workflow, milestones & starter tasks included) or start blank. Everything is editable after creation."
+   225→  1104→        variant="page"
+   226→  1105→        width="max-w-6xl"
+   227→  1106→        toolbar={
+   228→  1107→          <div className="flex flex-col gap-2">
+   229→  1108→            {/* Search + result count */}
+   230→  1109→            <div className="flex flex-wrap items-center gap-2">
+   231→  1110→              <div className="relative w-full sm:max-w-sm">
+   232→  1111→                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+   233→  1112→                <Input
+   234→  1113→                  value={query}
+   235→  1114→                  onChange={(e) => setQuery(e.target.value)}
+   236→  1115→                  placeholder="Search templates by name, industry, tag or task…"
+   237→  1116→                  className="h-8 rounded-[4px] pl-8 text-xs"
+   238→  1117→                  aria-label="Search templates"
+   239→  1118→                />
+   240→  1119→              </div>
+   241→  1120→              <span className="text-[11px] text-muted-foreground">
+   242→  1121→                <span className="font-semibold text-foreground">{list.length}</span>
+   243→  1122→                {" "}of {PROJECT_TEMPLATES.length} templates
+   244→  1123→                {query && ` matching "${query.trim()}"`}
+   245→  1124→              </span>
+   246→  1125→            </div>
+   247→  1126→            {/* Industry filter chips */}
+   248→  1127→            <div className="flex flex-wrap items-center gap-1.5">
+   249→  1128→              {["All", ...TEMPLATE_INDUSTRIES].map((ind) => (
+   250→  1129→                <button
+   251→  1130→                  key={ind}
+   252→  1131→                  onClick={() => setIndustry(ind)}
+   253→  1132→                  className={`rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors ${
+   254→  1133→                    industry === ind
+   255→  1134→                      ? "border-transparent text-white"
+   256→  1135→                      : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+   257→  1136→                  }`}
+   258→  1137→                  style={industry === ind ? { backgroundColor: PROJECTS_PURPLE } : undefined}
+   259→  1138→                >
+   260→  1139→                  {ind}
+   261→  1140→                </button>
+   262→  1141→              ))}
+   263→  1142→            </div>
+   264→  1143→          </div>
+   265→  1144→        }
+   266→  1145→        footer={
+   267→  1146→          <>
+   268→  1147→            <span className="mr-auto text-[11px] text-muted-foreground">
+   269→  1148→              {PROJECT_TEMPLATES.length} templates across {TEMPLATE_INDUSTRIES.length} industries — workflow, milestones & starter tasks preloaded
+   270→  1149→            </span>
+   271→  1150→            <Button variant="outline" className="rounded-[4px]" onClick={() => applyTemplate(null)}>
+   272→  1151→              <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
+   273→  1152→              Start blank
+   274→  1153→            </Button>
+   275→  1154→          </>
+   276→  1155→        }
+   277→  1156→      >
+   278→  1157→        {list.length === 0 ? (
+   279→  1158→          /* Empty search state */
+   280→  1159→          <div className="flex flex-col items-center justify-center rounded-[4px] border border-dashed border-border py-16 text-center">
+   281→  1160→            <Search className="h-6 w-6 text-muted-foreground/50" />
+   282→  1161→            <p className="mt-2 text-sm font-semibold">No templates match your search</p>
+   283→  1162→            <p className="mt-1 text-xs text-muted-foreground">
+   284→  1163→              Try a different keyword or industry — or start with a blank project.
+   285→  1164→            </p>
+   286→  1165→            <div className="mt-4 flex items-center gap-2">
+   287→  1166→              <Button
+   288→  1167→                variant="outline"
+   289→  1168→                size="sm"
+   290→  1169→                className="rounded-[4px]"
+   291→  1170→                onClick={() => {
+   292→  1171→                  setQuery("");
+   293→  1172→                  setIndustry("All");
+   294→  1173→                }}
+   295→  1174→              >
+   296→  1175→                <X className="mr-1.5 h-3.5 w-3.5" />
+   297→  1176→                Clear filters
+   298→  1177→              </Button>
+   299→  1178→              <Button variant="outline" size="sm" className="rounded-[4px]" onClick={() => applyTemplate(null)}>
+   300→  1179→                <FolderPlus className="mr-1.5 h-3.5 w-3.5" />
+   301→  1180→                Start blank
+   302→  1181→              </Button>
+   303→  1182→            </div>
+   304→  1183→          </div>
+   305→  1184→        ) : (
+   306→  1185→          /* Template cards — full-page grid */
+   307→  1186→          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+   308→  1187→            {list.map((t) => {
+   309→  1188→              const TIcon = t.icon;
+   310→  1189→              return (
+   311→  1190→                <button
+   312→  1191→                  key={t.id}
+   313→  1192→                  onClick={() => applyTemplate(t)}
+   314→  1193→                  className="group flex flex-col rounded-[4px] border border-border bg-background p-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:shadow-md"
+   315→  1194→                >
+   316→  1195→                  <div className="flex items-start justify-between">
+   317→  1196→                    <div
+   318→  1197→                      className="flex h-10 w-10 items-center justify-center rounded-[4px]"
+   319→  1198→                      style={{ backgroundColor: `${t.color}15` }}
+   320→  1199→                    >
+   321→  1200→                      <TIcon className="h-5 w-5" style={{ color: t.color }} />
+   322→  1201→                    </div>
+   323→  1202→                    <span className="rounded-[3px] bg-muted px-1.5 py-0.5 text-[9px] font-semibold text-muted-foreground">
+   324→  1203→                      {t.industry}
+   325→  1204→                    </span>
+   326→  1205→                  </div>
+   327→  1206→                  <div className="mt-2.5 text-sm font-semibold leading-tight">{t.name}</div>
+   328→  1207→                  <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground">{t.tagline}</p>
+   329→  1208→                  {/* Workflow preview pills */}
+   330→  1209→                  <div className="mt-2 flex flex-wrap gap-1">
+   331→  1210→                    {t.workflow.slice(0, 4).map((s) => (
+   332→  1211→                      <span
+   333→  1212→                        key={s.id}
+   334→  1213→                        className="rounded-[2px] px-1 py-0 text-[9px] font-semibold"
+   335→  1214→                        style={{ backgroundColor: `${s.color}14`, color: s.color }}
+   336→  1215→                        title={s.label}
+   337→  1216→                      >
+   338→  1217→                        {s.label}
+   339→  1218→                      </span>
+   340→  1219→                    ))}
+   341→  1220→                    {t.workflow.length > 4 && (
+   342→  1221→                      <span className="text-[9px] text-muted-foreground">+{t.workflow.length - 4} more</span>
+   343→  1222→                    )}
+   344→  1223→                  </div>
+   345→  1224→                  <div className="mt-auto flex flex-wrap items-center gap-1 border-t border-border/60 pt-2 text-[9px] text-muted-foreground">
+   346→  1225→                    <span className="inline-flex items-center gap-0.5">
+   347→  1226→                      <Sparkles className="h-2.5 w-2.5" />
+   348→  1227→                      {t.workflow.length} stages
+   349→  1228→                    </span>
+   350→  1229→                    <span>· {t.tasks.length} tasks</span>
+   351→  1230→                    <span>· {t.milestones.length} milestones</span>
+   352→  1231→                  </div>
+   353→  1232→                </button>
+   354→  1233→              );
+   355→  1234→            })}
+   356→  1235→          </div>
+   357→  1236→        )}
+   358→  1237→      </FullPageForm>
+   359→  1238→    );
+   360→  1239→  }
+   361→  1240→
+   362→  1241→  // -------- Step 2 (create from template/blank) or edit --------
+   363→  1242→  return (
+   364→  1243→    <FullPageForm
+   365→  1244→      open={open}
+   366→  1245→      onClose={() => onOpenChange(false)}
+   367→  1246→      icon={isEdit ? Save : FolderPlus}
+   368→  1247→      title={isEdit ? "Edit Project" : template ? `New Project — ${template.name}` : "New Project"}
+   369→  1248→      subtitle={
+   370→  1249→        isEdit
+   371→  1250→          ? `Update settings for ${project.name}.`
+   372→  1251→          : template
+   373→  1252→            ? `${template.industry} template · workflow, milestones & starter tasks will be added. Everything stays editable.`
+   374→  1253→            : "Set up a new project workspace."
+   375→  1254→      }
+   376→  1255→      footer={
+   377→  1256→        <>
+   378→  1257→          {!isEdit && (
+   379→  1258→            <Button
+   380→  1259→              variant="ghost"
+   381→  1260→              className="mr-auto rounded-[4px] text-muted-foreground"
+   382→  1261→              onClick={() => setStep(1)}
+   383→  1262→            >
+   384→  1263→              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+   385→  1264→              Templates
+   386→  1265→            </Button>
+   387→  1266→          )}
+   388→  1267→          <Button variant="outline" className="rounded-[4px]" onClick={() => onOpenChange(false)}>
+   389→  1268→            Cancel
+   390→  1269→          </Button>
+   391→  1270→          <Button
+   392→  1271→            className="rounded-[4px] text-white"
+   393→  1272→            style={{ backgroundColor: PROJECTS_PURPLE }}
+   394→  1273→            disabled={!form.name || mut.isPending}
+   395→  1274→            onClick={() =>
+   396→  1275→              mut.mutate(
+   397→  1276→                isEdit
+   398→  1277→                  ? {
+   399→  1278→                      ...form,
+   400→  1279→                      budget: form.budget ? Number(form.budget) : null,
+   401→  1280→                      startDate: form.startDate || null,
+   402→  1281→                      dueDate: form.dueDate || null,
+   403→  1282→                    }
+   404→  1283→                  : {
+   405→  1284→                      ...form,
+   406→  1285→                      budget: form.budget ? Number(form.budget) : null,
+   407→  1286→                      startDate: form.startDate || null,
+   408→  1287→                      dueDate: form.dueDate || null,
+   409→  1288→                    }
+   410→  1289→              )
+   411→  1290→            }
+   412→  1291→          >
+   413→  1292→            {mut.isPending
+   414→  1293→              ? isEdit ? "Saving…" : "Creating…"
+   415→  1294→              : isEdit ? "Save changes" : "Create project"}
+   416→  1295→            {!isEdit && !mut.isPending && <ArrowRight className="ml-1.5 h-3.5 w-3.5" />}
+   417→  1296→          </Button>
+   418→  1297→        </>
+   419→  1298→      }
+   420→  1299→    >
+   421→  1300→      {/* Template summary banner */}
+   422→  1301→      {template && !isEdit && (
+   423→  1302→        <div
+   424→  1303→          className="mb-4 flex flex-wrap items-center gap-2 rounded-[4px] border p-2.5"
+   425→  1304→          style={{ borderColor: `${template.color}40`, backgroundColor: `${template.color}0D` }}
+   426→  1305→        >
+   427→  1306→          <template.icon className="h-4 w-4 shrink-0" style={{ color: template.color }} />
+   428→  1307→          <span className="text-xs font-semibold">{template.name}</span>
+   429→  1308→          <span className="flex-1" />
+   430→  1309→          <div className="flex flex-wrap items-center gap-1">
+   431→  1310→            {template.workflow.map((s: Stage) => (
+   432→  1311→              <span
+   433→  1312→                key={s.id}
+   434→  1313→                className="rounded-[2px] px-1 py-0 text-[9px] font-semibold"
+   435→  1314→                style={{ backgroundColor: `${s.color}14`, color: s.color }}
+   436→  1315→                title={s.label}
+   437→  1316→              >
+   438→  1317→                {s.label}
+   439→  1318→              </span>
+   440→  1319→            ))}
+   441→  1320→          </div>
+   442→  1321→        </div>
+   443→  1322→      )}
+   444→  1323→
+   445→  1324→      <div className="grid gap-3">
+   446→  1325→        <div className="grid grid-cols-3 gap-3">
+   447→  1326→          <div className="col-span-2 space-y-1">
+   448→  1327→            <Label className={fieldLabel}>Name *</Label>
+   449→  1328→            <Input
+   450→  1329→              value={form.name}
+   451→  1330→              onChange={(e) => setForm({ ...form, name: e.target.value })}
+   452→  1331→              placeholder="Project name"
+   453→  1332→              className="rounded-[4px]"
+   454→  1333→              autoFocus={!isEdit}
+   455→  1334→            />
+   456→  1335→          </div>
+   457→  1336→          <div className="space-y-1">
+   458→  1337→            <Label className={fieldLabel}>Key</Label>
+   459→  1338→            <Input
+   460→  1339→              value={form.key}
+   461→  1340→              onChange={(e) =>
+   462→  1341→                setForm({
+   463→  1342→                  ...form,
+   464→  1343→                  key: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 5),
+   465→  1344→                })
+   466→  1345→              }
+   467→  1346→              placeholder="AUTO"
+   468→  1347→              className="rounded-[4px]"
+   469→  1348→            />
+   470→  1349→          </div>
+   471→  1350→        </div>
+   472→  1351→        <div className="space-y-1">
+   473→  1352→          <Label className={fieldLabel}>Description</Label>
+   474→  1353→          <Textarea
+   475→  1354→            value={form.description}
+   476→  1355→            onChange={(e) => setForm({ ...form, description: e.target.value })}
+   477→  1356→            rows={3}
+   478→  1357→            className="rounded-[4px]"
+   479→  1358→          />
+   480→  1359→        </div>
+   481→  1360→        <div className="grid grid-cols-2 gap-3">
+   482→  1361→          <div className="space-y-1">
+   483→  1362→            <Label className={fieldLabel}>Status</Label>
+   484→  1363→            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+   485→  1364→              <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
+   486→  1365→              <SelectContent className="rounded-[4px]">
+   487→  1366→                {Object.entries(PROJECT_STATUS_META).map(([k, v]) => (
+   488→  1367→                  <SelectItem key={k} value={k}>{v.label}</SelectItem>
+   489→  1368→                ))}
+   490→  1369→              </SelectContent>
+   491→  1370→            </Select>
+   492→  1371→          </div>
+   493→  1372→          <div className="space-y-1">
+   494→  1373→            <Label className={fieldLabel}>Priority</Label>
+   495→  1374→            <Select value={form.priority} onValueChange={(v) => setForm({ ...form, priority: v })}>
+   496→  1375→              <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
+   497→  1376→              <SelectContent className="rounded-[4px]">
+   498→  1377→                {Object.entries(PRIORITY_META).map(([k, v]) => (
+   499→  1378→                  <SelectItem key={k} value={k}>{v.label}</SelectItem>
+   500→  1379→                ))}
+   501→  1380→              </SelectContent>
+   502→  1381→            </Select>
+   503→  1382→          </div>
+   504→  1383→        </div>
+   505→  1384→        <div className="grid grid-cols-2 gap-3">
+   506→  1385→          <div className="space-y-1">
+   507→  1386→            <Label className={fieldLabel}>Start date</Label>
+   508→  1387→            <Input
+   509→  1388→              type="date"
+   510→  1389→              value={form.startDate}
+   511→  1390→              onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+   512→  1391→              className="rounded-[4px]"
+   513→  1392→            />
+   514→  1393→          </div>
+   515→  1394→          <div className="space-y-1">
+   516→  1395→            <Label className={fieldLabel}>Due date</Label>
+   517→  1396→            <Input
+   518→  1397→              type="date"
+   519→  1398→              value={form.dueDate}
+   520→  1399→              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+   521→  1400→              className="rounded-[4px]"
+   522→  1401→            />
+   523→  1402→          </div>
+   524→  1403→        </div>
+   525→  1404→        <div className="grid grid-cols-2 gap-3">
+   526→  1405→          <div className="space-y-1">
+   527→  1406→            <Label className={fieldLabel}>Budget ($)</Label>
+   528→  1407→            <Input
+   529→  1408→              type="number"
+   530→  1409→              value={form.budget}
+   531→  1410→              onChange={(e) => setForm({ ...form, budget: e.target.value })}
+   532→  1411→              placeholder="e.g. 50000"
+   533→  1412→              className="rounded-[4px]"
+   534→  1413→            />
+   535→  1414→          </div>
+   536→  1415→          <div className="space-y-1">
+   537→  1416→            <Label className={fieldLabel}>Color</Label>
+   538→  1417→            <div className="flex items-center gap-1.5 pt-1">
+   539→  1418→              {PROJECT_COLORS.map((c) => (
+   540→  1419→                <button
+   541→  1420→                  key={c}
+   542→  1421→                  type="button"
+   543→  1422→                  onClick={() => setForm({ ...form, color: c })}
+   544→  1423→                  className="h-6 w-6 rounded-[4px] transition-transform hover:scale-110"
+   545→  1424→                  style={{
+   546→  1425→                    backgroundColor: c,
+   547→  1426→                    outline: form.color === c ? `2px solid ${c}` : "none",
+   548→  1427→                    outlineOffset: "2px",
+   549→  1428→                  }}
+   550→  1429→                />
+   551→  1430→              ))}
+   552→  1431→            </div>
+   553→  1432→          </div>
+   554→  1433→        </div>
+   555→  1434→
+   556→  1435→        {/* What the template will create */}
+   557→  1436→        {template && !isEdit && (
+   558→  1437→          <div className="rounded-[4px] border border-border bg-muted/20 p-3">
+   559→  1438→            <div className="text-xs font-semibold">
+   560→  1439→              This template will create:
+   561→  1440→            </div>
+   562→  1441→            <ul className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
+   563→  1442→              <li className="flex items-center gap-1.5">
+   564→  1443→                <CheckCircle2 className="h-3 w-3 shrink-0" style={{ color: SUCCESS }} />
+   565→  1444→                Custom workflow — {template.workflow.map((s) => s.label).join(" → ")} (board columns follow it)
+   566→  1445→              </li>
+   567→  1446→              <li className="flex items-center gap-1.5">
+   568→  1447→                <CheckCircle2 className="h-3 w-3 shrink-0" style={{ color: SUCCESS }} />
+   569→  1448→                {template.milestones.length} milestones with due dates spread from your start date
+   570→  1449→              </li>
+   571→  1450→              <li className="flex items-center gap-1.5">
+   572→  1451→                <CheckCircle2 className="h-3 w-3 shrink-0" style={{ color: SUCCESS }} />
+   573→  1452→                {template.tasks.length} starter tasks — {template.tasks.filter((t) => t.subtasks?.length).length} with subtasks
+   574→  1453→              </li>
+   575→  1454→            </ul>
+   576→  1455→          </div>
+   577→  1456→        )}
+   578→  1457→      </div>
+   579→  1458→    </FullPageForm>
+   580→  1459→  );
+   581→  1460→}
+   582→  1461→
+   583→  1462→// ============================================================
+   584→  1463→// MILESTONE FORM PAGE
+   585→  1464→// ============================================================
+   586→  1465→export function MilestoneFormPage({
+   587→  1466→  open, onOpenChange, projectId, projects, projectIdRequired, onPickProject, onSubmit, loading,
+   588→  1467→}: {
+   589→  1468→  open: boolean;
+   590→  1469→  onOpenChange: (o: boolean) => void;
+   591→  1470→  projectId: string;
+   592→  1471→  projects?: any[];
+   593→  1472→  projectIdRequired?: boolean;
+   594→  1473→  onPickProject?: (id: string) => void;
+   595→  1474→  onSubmit: (body: any) => void;
+   596→  1475→  loading: boolean;
+   597→  1476→}) {
+   598→  1477→  const [form, setForm] = useState<any>({ title: "", description: "", dueDate: "", status: "open" });
+   599→  1478→  const [picked, setPicked] = useState("");
+   600→  1479→
+   601→  1480→  useEffect(() => {
+   602→  1481→    if (open) {
+   603→  1482→      setForm({ title: "", description: "", dueDate: "", status: "open" });
+   604→  1483→      setPicked("");
+   605→  1484→    }
+   606→  1485→  }, [open]);
+   607→  1486→
+   608→  1487→  const chosenProjectId = projectIdRequired ? picked : projectId;
+   609→  1488→  const showProjectPicker = projectIdRequired && !!projects?.length;
+   610→  1489→
+   611→  1490→  return (
+   612→  1491→    <FullPageForm
+   613→  1492→      open={open}
+   614→  1493→      onClose={() => onOpenChange(false)}
+   615→  1494→      icon={CheckCircle2}
+   616→  1495→      title="New Milestone"
+   617→  1496→      subtitle="Add a milestone to track key dates."
+   618→  1497→      width="max-w-xl"
+   619→  1498→      footer={
+   620→  1499→        <>
+   621→  1500→          <Button variant="outline" className="rounded-[4px]" onClick={() => onOpenChange(false)}>
+   622→  1501→            Cancel
+   623→  1502→          </Button>
+   624→  1503→          <Button
+   625→  1504→            className="rounded-[4px] text-white"
+   626→  1505→            style={{ backgroundColor: PROJECTS_PURPLE }}
+   627→  1506→            disabled={!form.title || loading || (showProjectPicker && !picked)}
+   628→  1507→            onClick={() =>
+   629→  1508→              onSubmit({
+   630→  1509→                projectId: chosenProjectId,
+   631→  1510→                ...form,
+   632→  1511→                dueDate: form.dueDate || null,
+   633→  1512→              })
+   634→  1513→            }
+   635→  1514→          >
+   636→  1515→            {loading ? "Adding…" : "Add milestone"}
+   637→  1516→          </Button>
+   638→  1517→        </>
+   639→  1518→      }
+   640→  1519→    >
+   641→  1520→      <div className="grid gap-3">
+   642→  1521→        {showProjectPicker && (
+   643→  1522→          <div className="space-y-1">
+   644→  1523→            <Label className="text-xs">Project *</Label>
+   645→  1524→            <Select
+   646→  1525→              value={picked}
+   647→  1526→              onValueChange={(v) => {
+   648→  1527→                setPicked(v);
+   649→  1528→                onPickProject?.(v);
+   650→  1529→              }}
+   651→  1530→            >
+   652→  1531→              <SelectTrigger className="rounded-[4px]">
+   653→  1532→                <SelectValue placeholder="Select project" />
+   654→  1533→              </SelectTrigger>
+   655→  1534→              <SelectContent className="rounded-[4px]">
+   656→  1535→                {projects!.map((p) => (
+   657→  1536→                  <SelectItem key={p.id} value={p.id}>
+   658→  1537→                    <span className="mr-2 inline-block h-2 w-2 rounded-[1px]" style={{ backgroundColor: p.color }} />
+   659→  1538→                    {p.name} ({p.key})
+   660→  1539→                  </SelectItem>
+   661→  1540→                ))}
+   662→  1541→              </SelectContent>
+   663→  1542→            </Select>
+   664→  1543→          </div>
+   665→  1544→        )}
+   666→  1545→        <div className="space-y-1">
+   667→  1546→          <Label className="text-xs">Title *</Label>
+   668→  1547→          <Input
+   669→  1548→            value={form.title}
+   670→  1549→            onChange={(e) => setForm({ ...form, title: e.target.value })}
+   671→  1550→            placeholder="e.g. Beta release"
+   672→  1551→            className="rounded-[4px]"
+   673→  1552→            autoFocus
+   674→  1553→          />
+   675→  1554→        </div>
+   676→  1555→        <div className="space-y-1">
+   677→  1556→          <Label className="text-xs">Description</Label>
+   678→  1557→          <Textarea
+   679→  1558→            value={form.description}
+   680→  1559→            onChange={(e) => setForm({ ...form, description: e.target.value })}
+   681→  1560→            rows={2}
+   682→  1561→            className="rounded-[4px]"
+   683→  1562→          />
+   684→  1563→        </div>
+   685→  1564→        <div className="grid grid-cols-2 gap-3">
+   686→  1565→          <div className="space-y-1">
+   687→  1566→            <Label className="text-xs">Due date</Label>
+   688→  1567→            <Input
+   689→  1568→              type="date"
+   690→  1569→              value={form.dueDate}
+   691→  1570→              onChange={(e) => setForm({ ...form, dueDate: e.target.value })}
+   692→  1571→              className="rounded-[4px]"
+   693→  1572→            />
+   694→  1573→          </div>
+   695→  1574→          <div className="space-y-1">
+   696→  1575→            <Label className="text-xs">Status</Label>
+   697→  1576→            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+   698→  1577→              <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
+   699→  1578→              <SelectContent className="rounded-[4px]">
+   700→  1579→                <SelectItem value="open">Open</SelectItem>
+   701→  1580→                <SelectItem value="closed">Closed</SelectItem>
+   702→  1581→              </SelectContent>
+   703→  1582→            </Select>
+   704→  1583→          </div>
+   705→  1584→        </div>
+   706→  1585→      </div>
+   707→  1586→    </FullPageForm>
+   708→  1587→  );
+   709→  1588→}
+   710→  1589→
