@@ -1,0 +1,702 @@
+    73→    73→  toYMD,
+    74→    74→} from "./constants";
+    75→    75→import { EmptyState, KpiCard, TaskRow } from "./shared";
+    76→    76→
+    77→    77→// ============================================================
+    78→    78→// GANTT TAB (pure CSS bars + dependency arrows)
+    79→    79→// ============================================================
+    80→    80→interface GanttRow {
+    81→    81→  id: string;
+    82→    82→  label: string;
+    83→    83→  sub?: string;
+    84→    84→  color: string;
+    85→    85→  start: Date;
+    86→    86→  end: Date;
+    87→    87→  progress: number;
+    88→    88→  dependsOn?: string;
+    89→    89→  kind: "project" | "task";
+    90→    90→}
+    91→    91→
+    92→    92→export function GanttTab({
+    93→    93→  projects, tasks, loading, onOpenTask,
+    94→    94→}: {
+    95→    95→  projects: any[];
+    96→    96→  tasks: any[];
+    97→    97→  loading: boolean;
+    98→    98→  onOpenTask: (t: any) => void;
+    99→    99→}) {
+   100→   100→  const [mode, setMode] = useState<"projects" | "tasks">("projects");
+   101→   101→  const [projectId, setProjectId] = useState("all");
+   102→   102→
+   103→   103→  const rows: GanttRow[] = useMemo(() => {
+   104→   104→    if (mode === "projects") {
+   105→   105→      return projects
+   106→   106→        .filter((p) => (projectId === "all" || p.id === projectId) && p.startDate && p.dueDate)
+   107→   107→        .map((p) => ({
+   108→   108→          id: p.id,
+   109→   109→          label: p.name,
+   110→   110→          sub: `${p.key} · ${p.progress ?? 0}%`,
+   111→   111→          color: p.color || PROJECTS_PURPLE,
+   112→   112→          start: parseDate(p.startDate)!,
+   113→   113→          end: parseDate(p.dueDate)!,
+   114→   114→          progress: p.progress ?? 0,
+   115→   115→          kind: "project" as const,
+   116→   116→        }))
+   117→   117→        .sort((a, b) => a.start.getTime() - b.start.getTime());
+   118→   118→    }
+   119→   119→    // Tasks: start derived from estimate (8h/day), end = due date
+   120→   120→    return tasks
+   121→   121→      .filter((t) => (projectId === "all" || t.projectId === projectId) && t.dueDate)
+   122→   122→      .map((t) => {
+   123→   123→        const end = parseDate(t.dueDate)!;
+   124→   124→        const est = estimateOf(t);
+   125→   125→        const dur = Math.min(14, Math.max(1, Math.ceil((est ?? 16) / 8)));
+   126→   126→        const proj = projects.find((p) => p.id === t.projectId);
+   127→   127→        const done = t.status === doneStageId(getStages(proj));
+   128→   128→        return {
+   129→   129→          id: t.id,
+   130→   130→          label: t.title,
+   131→   131→          sub: t.projectKey,
+   132→   132→          color: proj?.color || PROJECTS_PURPLE,
+   133→   133→          start: addDays(end, -dur),
+   134→   134→          end,
+   135→   135→          progress: done
+   136→   136→            ? 100
+   137→   137→            : Math.min(90, Math.round((sumEntries(t) / Math.max(1, est ?? 16)) * 100)) || 0,
+   138→   138→          dependsOn: t.dependsOn || undefined,
+   139→   139→          kind: "task" as const,
+   140→   140→        };
+   141→   141→      })
+   142→   142→      .sort((a, b) => a.start.getTime() - b.start.getTime());
+   143→   143→  }, [mode, projects, tasks, projectId]);
+   144→   144→
+   145→   145→  const range = useMemo(() => {
+   146→   146→    if (rows.length === 0) return null;
+   147→   147→    const min = new Date(Math.min(...rows.map((r) => r.start.getTime())));
+   148→   148→    const max = new Date(Math.max(...rows.map((r) => r.end.getTime())));
+   149→   149→    const start = addDays(min, -3);
+   150→   150→    const end = addDays(max, 3);
+   151→   151→    const days = Math.round((end.getTime() - start.getTime()) / 86400000);
+   152→   152→    return { start, end, days, weekMode: days > 60 };
+   153→   153→  }, [rows]);
+   154→   154→
+   155→   155→  const dayWidth = range ? (range.weekMode ? GANTT_WEEK_W / 7 : GANTT_DAY_W) : 0;
+   156→   156→  const chartW = range ? range.days * dayWidth : 0;
+   157→   157→  const todayX = range
+   158→   158→    ? ((new Date(new Date().setHours(0, 0, 0, 0)).getTime() - range.start.getTime()) / 86400000) * dayWidth
+   159→   159→    : 0;
+   160→   160→  const todayInRange = range
+   161→   161→    ? Date.now() >= range.start.getTime() && Date.now() <= range.end.getTime() + 86400000
+   162→   162→    : false;
+   163→   163→
+   164→   164→  const xOf = (d: Date) => ((d.getTime() - (range?.start.getTime() || 0)) / 86400000) * dayWidth;
+   165→   165→
+   166→   166→  // Month header spans
+   167→   167→  const monthSpans = useMemo(() => {
+   168→   168→    if (!range) return [];
+   169→   169→    const spans: { label: string; left: number; width: number }[] = [];
+   170→   170→    let cur = new Date(range.start.getFullYear(), range.start.getMonth(), 1);
+   171→   171→    while (cur <= range.end) {
+   172→   172→      const mStart = new Date(Math.max(cur.getTime(), range.start.getTime()));
+   173→   173→      const mEnd = new Date(
+   174→   174→        Math.min(new Date(cur.getFullYear(), cur.getMonth() + 1, 0, 23, 59, 59).getTime(), range.end.getTime())
+   175→   175→      );
+   176→   176→      const left = xOf(mStart);
+   177→   177→      const width = Math.max(24, xOf(addDays(mEnd, 1)) - left);
+   178→   178→      spans.push({
+   179→   179→        label: cur.toLocaleDateString("en-US", { month: "short", year: "2-digit" }),
+   180→   180→        left,
+   181→   181→        width,
+   182→   182→      });
+   183→   183→      cur = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
+   184→   184→    }
+   185→   185→    return spans;
+   186→   186→  }, [range, dayWidth]);
+   187→   187→
+   188→   188→  // Dependency arrows (tasks mode only)
+   189→   189→  const arrows = useMemo(() => {
+   190→   190→    if (mode !== "tasks" || !range) return [];
+   191→   191→    const rowIndex: Record<string, number> = {};
+   192→   192→    rows.forEach((r, i) => (rowIndex[r.id] = i));
+   193→   193→    const out: { d: string }[] = [];
+   194→   194→    for (const r of rows) {
+   195→   195→      if (!r.dependsOn || rowIndex[r.dependsOn] === undefined) continue;
+   196→   196→      const from = rows[rowIndex[r.dependsOn]];
+   197→   197→      const x1 = xOf(from.end) + GANTT_NAME_W;
+   198→   198→      const y1 = rowIndex[from.id] * GANTT_ROW_H + GANTT_ROW_H / 2;
+   199→   199→      const x2 = xOf(r.start) + GANTT_NAME_W;
+   200→   200→      const y2 = rowIndex[r.id] * GANTT_ROW_H + GANTT_ROW_H / 2;
+   201→   201→      const midX = x1 + 8;
+   202→   202→      const d =
+   203→   203→        x2 > midX + 4
+   204→   204→          ? `M ${x1} ${y1} H ${midX} V ${y2} H ${x2}`
+   205→   205→          : `M ${x1} ${y1} H ${midX} V ${(y1 + y2) / 2} H ${midX + 12} V ${y2} H ${x2}`;
+   206→   206→      out.push({ d });
+   207→   207→    }
+   208→   208→    return out;
+   209→   209→  }, [mode, rows, range, dayWidth]);
+   210→   210→
+   211→   211→  if (loading) {
+   212→   212→    return <Skeleton className="h-96 w-full rounded-[4px]" />;
+   213→   213→  }
+   214→   214→
+   215→   215→  return (
+   216→   216→    <div className="space-y-3">
+   217→   217→      <div className="flex flex-wrap items-center gap-2">
+   218→   218→        <div className="flex items-center gap-1 rounded-[4px] border border-border bg-muted/40 p-1">
+   219→   219→          {(["projects", "tasks"] as const).map((m) => (
+   220→   220→            <button
+   221→   221→              key={m}
+   222→   222→              onClick={() => setMode(m)}
+   223→   223→              className={`rounded-[3px] px-3 py-1.5 text-xs font-medium transition-colors ${
+   224→   224→                mode === m ? "text-white" : "text-muted-foreground hover:text-foreground"
+   225→   225→              }`}
+   226→   226→              style={mode === m ? { backgroundColor: PROJECTS_PURPLE } : undefined}
+   227→   227→            >
+   228→   228→              {m === "projects" ? "By Project" : "By Task"}
+   229→   229→            </button>
+   230→   230→          ))}
+   231→   231→        </div>
+   232→   232→        <Select value={projectId} onValueChange={setProjectId}>
+   233→   233→          <SelectTrigger className="w-full rounded-[4px] sm:w-56">
+   234→   234→            <SelectValue />
+   235→   235→          </SelectTrigger>
+   236→   236→          <SelectContent className="rounded-[4px]">
+   237→   237→            <SelectItem value="all">All projects</SelectItem>
+   238→   238→            {projects.map((p) => (
+   239→   239→              <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
+   240→   240→            ))}
+   241→   241→          </SelectContent>
+   242→   242→        </Select>
+   243→   243→        <Badge variant="secondary" className="rounded-[4px] text-[10px]">
+   244→   244→          {rows.length} {mode} · {range?.weekMode ? "weeks" : "days"}
+   245→   245→        </Badge>
+   246→   246→        {mode === "tasks" && (
+   247→   247→          <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+   248→   248→            <Link2 className="h-3 w-3" /> arrows show dependencies
+   249→   249→          </span>
+   250→   250→        )}
+   251→   251→      </div>
+   252→   252→
+   253→   253→      {rows.length === 0 || !range ? (
+   254→   254→        <EmptyState
+   255→   255→          icon={GanttChart}
+   256→   256→          title={mode === "projects" ? "No projects with start & due dates" : "No tasks with due dates"}
+   257→   257→          desc="Add dates to visualize work on the gantt chart."
+   258→   258→        />
+   259→   259→      ) : (
+   260→   260→        <div className="overflow-x-auto rounded-[4px] border border-border">
+   261→   261→          <div style={{ width: GANTT_NAME_W + chartW }}>
+   262→   262→            {/* Header */}
+   263→   263→            <div className="flex border-b border-border bg-muted/40">
+   264→   264→              <div
+   265→   265→                className="sticky left-0 z-20 flex shrink-0 items-end border-r border-border bg-muted/95 px-3 py-2 text-xs font-semibold"
+   266→   266→                style={{ width: GANTT_NAME_W }}
+   267→   267→              >
+   268→   268→                {mode === "projects" ? "Project" : "Task"}
+   269→   269→              </div>
+   270→   270→              <div className="relative" style={{ width: chartW }}>
+   271→   271→                <div className="relative h-6 border-b border-border/60">
+   272→   272→                  {monthSpans.map((m, i) => (
+   273→   273→                    <div
+   274→   274→                      key={i}
+   275→   275→                      className="absolute top-0 flex h-6 items-center justify-center border-l border-border/60 text-[10px] font-semibold text-muted-foreground"
+   276→   276→                      style={{ left: m.left, width: m.width }}
+   277→   277→                    >
+   278→   278→                      {m.label}
+   279→   279→                    </div>
+   280→   280→                  ))}
+   281→   281→                </div>
+   282→   282→                <div className="relative h-6">
+   283→   283→                  {range.weekMode
+   284→   284→                    ? Array.from({ length: Math.ceil(range.days / 7) }).map((_, i) => (
+   285→   285→                        <div
+   286→   286→                          key={i}
+   287→   287→                          className="absolute top-0 flex h-6 items-center justify-center border-l border-border/40 text-[9px] text-muted-foreground"
+   288→   288→                          style={{ left: i * GANTT_WEEK_W, width: GANTT_WEEK_W }}
+   289→   289→                        >
+   290→   290→                          {fmtDate(addDays(range.start, i * 7))}
+   291→   291→                        </div>
+   292→   292→                      ))
+   293→   293→                    : Array.from({ length: range.days }).map((_, i) => {
+   294→   294→                        const d = addDays(range.start, i);
+   295→   295→                        const weekend = d.getDay() === 0 || d.getDay() === 6;
+   296→   296→                        return (
+   297→   297→                          <div
+   298→   298→                            key={i}
+   299→   299→                            className="absolute top-0 flex h-6 items-center justify-center border-l border-border/40 text-[9px]"
+   300→   300→                            style={{
+   301→   301→                              left: i * GANTT_DAY_W,
+   302→   302→                              width: GANTT_DAY_W,
+   303→   303→                              backgroundColor: weekend ? "rgba(0,0,0,0.035)" : undefined,
+   304→   304→                              color: weekend ? "#b0aeab" : undefined,
+   305→   305→                            }}
+   306→   306→                          >
+   307→   307→                            {d.getDate()}
+   308→   308→                          </div>
+   309→   309→                        );
+   310→   310→                      })}
+   311→   311→                </div>
+   312→   312→              </div>
+   313→   313→            </div>
+   314→   314→
+   315→   315→            {/* Body */}
+   316→   316→            <div className="relative">
+   317→   317→              {/* Overlay: today marker + dependency arrows */}
+   318→   318→              <svg
+   319→   319→                className="pointer-events-none absolute inset-0 z-10"
+   320→   320→                width={GANTT_NAME_W + chartW}
+   321→   321→                height={rows.length * GANTT_ROW_H}
+   322→   322→              >
+   323→   323→                <defs>
+   324→   324→                  <marker id="gantt-arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+   325→   325→                    <path d="M0,0 L8,4 L0,8 z" fill={NEUTRAL} />
+   326→   326→                  </marker>
+   327→   327→                </defs>
+   328→   328→                {todayInRange && (
+   329→   329→                  <line
+   330→   330→                    x1={GANTT_NAME_W + todayX}
+   331→   331→                    x2={GANTT_NAME_W + todayX}
+   332→   332→                    y1={0}
+   333→   333→                    y2={rows.length * GANTT_ROW_H}
+   334→   334→                    stroke={DANGER}
+   335→   335→                    strokeWidth={1.5}
+   336→   336→                    strokeDasharray="4 3"
+   337→   337→                  />
+   338→   338→                )}
+   339→   339→                {arrows.map((a, i) => (
+   340→   340→                  <path
+   341→   341→                    key={i}
+   342→   342→                    d={a.d}
+   343→   343→                    fill="none"
+   344→   344→                    stroke={NEUTRAL}
+   345→   345→                    strokeWidth={1.2}
+   346→   346→                    markerEnd="url(#gantt-arrow)"
+   347→   347→                    opacity={0.65}
+   348→   348→                  />
+   349→   349→                ))}
+   350→   350→              </svg>
+   351→   351→
+   352→   352→              {rows.map((r) => {
+   353→   353→                const left = xOf(r.start);
+   354→   354→                const width = Math.max(8, xOf(addDays(r.end, 1)) - left);
+   355→   355→                const open = (t: any) => {
+   356→   356→                  if (r.kind === "task") {
+   357→   357→                    const task = tasks.find((x) => x.id === r.id);
+   358→   358→                    if (task) onOpenTask(task);
+   359→   359→                  }
+   360→   360→                };
+   361→   361→                return (
+   362→   362→                  <div key={r.id} className="flex border-b border-border/40" style={{ height: GANTT_ROW_H }}>
+   363→   363→                    <div
+   364→   364→                      className="sticky left-0 z-20 flex shrink-0 items-center gap-2 border-r border-border bg-background px-3"
+   365→   365→                      style={{ width: GANTT_NAME_W }}
+   366→   366→                    >
+   367→   367→                      <span
+   368→   368→                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[2px] text-[8px] font-bold text-white"
+   369→   369→                        style={{ backgroundColor: r.color }}
+   370→   370→                      >
+   371→   371→                        {r.kind === "project" ? r.label.slice(0, 1).toUpperCase() : "•"}
+   372→   372→                      </span>
+   373→   373→                      <button
+   374→   374→                        className={`min-w-0 flex-1 truncate text-left text-xs ${r.kind === "task" ? "hover:underline" : "font-medium"}`}
+   375→   375→                        title={r.label}
+   376→   376→                        onClick={open}
+   377→   377→                      >
+   378→   378→                        {r.label}
+   379→   379→                      </button>
+   380→   380→                    </div>
+   381→   381→                    <div className="relative flex-1" style={{ minWidth: chartW }}>
+   382→   382→                      <div
+   383→   383→                        className="absolute top-[7px] flex h-[22px] items-center overflow-hidden rounded-[3px] shadow-sm"
+   384→   384→                        style={{
+   385→   385→                          left,
+   386→   386→                          width,
+   387→   387→                          backgroundColor: `${r.color}CC`,
+   388→   388→                          cursor: r.kind === "task" ? "pointer" : "default",
+   389→   389→                        }}
+   390→   390→                        title={`${r.label}: ${fmtDate(r.start)} → ${fmtDate(r.end)} · ${r.progress}%`}
+   391→   391→                        onClick={open}
+   392→   392→                      >
+   393→   393→                        <div
+   394→   394→                          className="absolute left-0 top-0 h-full rounded-[3px]"
+   395→   395→                          style={{ width: `${Math.min(100, r.progress)}%`, backgroundColor: r.color }}
+   396→   396→                        />
+   397→   397→                        <span className="relative z-10 truncate px-1.5 text-[9px] font-semibold text-white">
+   398→   398→                          {r.sub}
+   399→   399→                        </span>
+   400→   400→                      </div>
+   401→   401→                    </div>
+   402→   402→                  </div>
+   403→   403→                );
+   404→   404→              })}
+   405→   405→            </div>
+   406→   406→          </div>
+   407→   407→        </div>
+   408→   408→      )}
+   409→   409→    </div>
+   410→   410→  );
+   411→   411→}
+   412→   412→
+   413→   413→// ============================================================
+   414→   414→// CALENDAR TAB (monthly grid, priority-coded, day panel)
+   415→   415→// ============================================================
+   416→   416→export function CalendarTab({
+   417→   417→  tasks, milestones, loading, onOpenTask,
+   418→   418→}: {
+   419→   419→  tasks: any[];
+   420→   420→  milestones: any[];
+   421→   421→  loading: boolean;
+   422→   422→  onOpenTask: (t: any) => void;
+   423→   423→}) {
+   424→   424→  const today = new Date();
+   425→   425→  const [cursor, setCursor] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
+   426→   426→  const [selectedDay, setSelectedDay] = useState<Date>(today);
+   427→   427→
+   428→   428→  const tasksByDay = useMemo(() => {
+   429→   429→    const map: Record<string, any[]> = {};
+   430→   430→    for (const t of tasks) {
+   431→   431→      const d = parseDate(t.dueDate);
+   432→   432→      if (!d) continue;
+   433→   433→      const key = toYMD(d);
+   434→   434→      if (!map[key]) map[key] = [];
+   435→   435→      map[key].push(t);
+   436→   436→    }
+   437→   437→    return map;
+   438→   438→  }, [tasks]);
+   439→   439→
+   440→   440→  const milestonesByDay = useMemo(() => {
+   441→   441→    const map: Record<string, any[]> = {};
+   442→   442→    for (const m of milestones) {
+   443→   443→      const d = parseDate(m.dueDate);
+   444→   444→      if (!d) continue;
+   445→   445→      const key = toYMD(d);
+   446→   446→      if (!map[key]) map[key] = [];
+   447→   447→      map[key].push(m);
+   448→   448→    }
+   449→   449→    return map;
+   450→   450→  }, [milestones]);
+   451→   451→
+   452→   452→  const cells = useMemo(() => {
+   453→   453→    const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+   454→   454→    const daysInMonth = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
+   455→   455→    const lead = first.getDay(); // Sunday start
+   456→   456→    const out: (Date | null)[] = [];
+   457→   457→    for (let i = 0; i < lead; i++) out.push(null);
+   458→   458→    for (let d = 1; d <= daysInMonth; d++) out.push(new Date(cursor.getFullYear(), cursor.getMonth(), d));
+   459→   459→    while (out.length % 7 !== 0) out.push(null);
+   460→   460→    return out;
+   461→   461→  }, [cursor]);
+   462→   462→
+   463→   463→  const selKey = toYMD(selectedDay);
+   464→   464→  const selTasks = (tasksByDay[selKey] || []).sort(
+   465→   465→    (a, b) => (a.status === "done" ? 1 : 0) - (b.status === "done" ? 1 : 0)
+   466→   466→  );
+   467→   467→  const selMilestones = milestonesByDay[selKey] || [];
+   468→   468→  const monthLabel = cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+   469→   469→
+   470→   470→  return (
+   471→   471→    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1fr_320px]">
+   472→   472→      <Card className="rounded-[4px]">
+   473→   473→        <CardHeader className="flex flex-row items-center justify-between pb-3">
+   474→   474→          <CardTitle className="text-base font-semibold">{monthLabel}</CardTitle>
+   475→   475→          <div className="flex items-center gap-1">
+   476→   476→            <Button
+   477→   477→              variant="outline"
+   478→   478→              size="sm"
+   479→   479→              className="h-7 w-7 rounded-[4px] p-0"
+   480→   480→              onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
+   481→   481→            >
+   482→   482→              <ChevronLeft className="h-4 w-4" />
+   483→   483→            </Button>
+   484→   484→            <Button
+   485→   485→              variant="outline"
+   486→   486→              size="sm"
+   487→   487→              className="h-7 rounded-[4px] text-xs"
+   488→   488→              onClick={() => {
+   489→   489→                const now = new Date();
+   490→   490→                setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
+   491→   491→                setSelectedDay(now);
+   492→   492→              }}
+   493→   493→            >
+   494→   494→              Today
+   495→   495→            </Button>
+   496→   496→            <Button
+   497→   497→              variant="outline"
+   498→   498→              size="sm"
+   499→   499→              className="h-7 w-7 rounded-[4px] p-0"
+   500→   500→              onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
+   501→   501→            >
+   502→   502→              <ChevronRight className="h-4 w-4" />
+   503→   503→            </Button>
+   504→   504→          </div>
+   505→   505→        </CardHeader>
+   506→   506→        <CardContent>
+   507→   507→          {loading ? (
+   508→   508→            <Skeleton className="h-[420px] w-full rounded-[4px]" />
+   509→   509→          ) : (
+   510→   510→            <>
+   511→   511→              <div className="grid grid-cols-7 border-b border-border pb-1">
+   512→   512→                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+   513→   513→                  <div key={d} className="text-center text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+   514→   514→                    {d}
+   515→   515→                  </div>
+   516→   516→                ))}
+   517→   517→              </div>
+   518→   518→              <div className="grid grid-cols-7">
+   519→   519→                {cells.map((d, i) => {
+   520→   520→                  if (!d)
+   521→   521→                    return (
+   522→   522→                      <div
+   523→   523→                        key={i}
+   524→   524→                        className="min-h-[72px] border-b border-r border-border/40 bg-muted/20 sm:min-h-[84px]"
+   525→   525→                      />
+   526→   526→                    );
+   527→   527→                  const key = toYMD(d);
+   528→   528→                  const dayTasks = tasksByDay[key] || [];
+   529→   529→                  const dayMilestones = milestonesByDay[key] || [];
+   530→   530→                  const isToday = key === toYMD(today);
+   531→   531→                  const isSel = key === selKey;
+   532→   532→                  const openCount = dayTasks.filter((t) => t.status !== "done").length;
+   533→   533→                  return (
+   534→   534→                    <div
+   535→   535→                      key={i}
+   536→   536→                      onClick={() => setSelectedDay(d)}
+   537→   537→                      className={`min-h-[72px] cursor-pointer border-b border-r border-border/40 p-1 transition-colors sm:min-h-[84px] ${
+   538→   538→                        isSel ? "bg-muted" : "hover:bg-muted/50"
+   539→   539→                      }`}
+   540→   540→                      style={isSel ? { outline: `1.5px solid ${PROJECTS_PURPLE}`, outlineOffset: "-1.5px" } : undefined}
+   541→   541→                    >
+   542→   542→                      <div className="flex items-center justify-between">
+   543→   543→                        <span
+   544→   544→                          className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold ${
+   545→   545→                            isToday ? "text-white" : d.getDay() === 0 ? "text-muted-foreground/70" : ""
+   546→   546→                          }`}
+   547→   547→                          style={isToday ? { backgroundColor: PROJECTS_PURPLE } : undefined}
+   548→   548→                        >
+   549→   549→                          {d.getDate()}
+   550→   550→                        </span>
+   551→   551→                        {openCount > 0 && (
+   552→   552→                          <span className="text-[8px] font-semibold" style={{ color: DANGER }}>
+   553→   553→                            {openCount}
+   554→   554→                          </span>
+   555→   555→                        )}
+   556→   556→                      </div>
+   557→   557→                      <div className="mt-0.5 space-y-0.5">
+   558→   558→                        {dayTasks.slice(0, 2).map((t) => {
+   559→   559→                          const pri = PRIORITY_META[t.priority] || PRIORITY_META.medium;
+   560→   560→                          const done = t.status === "done";
+   561→   561→                          return (
+   562→   562→                            <div
+   563→   563→                              key={t.id}
+   564→   564→                              onClick={(e) => {
+   565→   565→                                e.stopPropagation();
+   566→   566→                                onOpenTask(t);
+   567→   567→                              }}
+   568→   568→                              className="flex items-center gap-0.5 truncate rounded-[2px] px-0.5 py-[1px] text-[9px] leading-tight hover:opacity-80"
+   569→   569→                              style={{ backgroundColor: done ? "#F3F2F1" : `${pri.color}14`, color: done ? "#999" : undefined }}
+   570→   570→                              title={t.title}
+   571→   571→                            >
+   572→   572→                              <span
+   573→   573→                                className="h-1.5 w-1.5 shrink-0 rounded-full"
+   574→   574→                                style={{ backgroundColor: done ? "#999" : pri.color }}
+   575→   575→                              />
+   576→   576→                              <span className={`truncate ${done ? "line-through" : ""}`}>{t.title}</span>
+   577→   577→                            </div>
+   578→   578→                          );
+   579→   579→                        })}
+   580→   580→                        {dayTasks.length > 2 && (
+   581→   581→                          <div className="px-0.5 text-[8px] text-muted-foreground">+{dayTasks.length - 2} more</div>
+   582→   582→                        )}
+   583→   583→                        {dayMilestones.slice(0, 1).map((m) => (
+   584→   584→                          <div
+   585→   585→                            key={m.id}
+   586→   586→                            className="flex items-center gap-0.5 truncate rounded-[2px] px-0.5 py-[1px] text-[9px] font-semibold"
+   587→   587→                            style={{
+   588→   588→                              backgroundColor: `${m.projectColor || PROJECTS_PURPLE}18`,
+   589→   589→                              color: m.projectColor || PROJECTS_PURPLE,
+   590→   590→                            }}
+   591→   591→                            title={`Milestone: ${m.title}`}
+   592→   592→                          >
+   593→   593→                            <Flag className="h-2 w-2 shrink-0" />
+   594→   594→                            <span className="truncate">{m.title}</span>
+   595→   595→                          </div>
+   596→   596→                        ))}
+   597→   597→                      </div>
+   598→   598→                    </div>
+   599→   599→                  );
+   600→   600→                })}
+   601→   601→              </div>
+   602→   602→              <div className="mt-2 flex flex-wrap items-center gap-3 text-[10px] text-muted-foreground">
+   603→   603→                {Object.entries(PRIORITY_META).map(([k, v]) => (
+   604→   604→                  <span key={k} className="inline-flex items-center gap-1">
+   605→   605→                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: v.color }} />
+   606→   606→                    {v.label}
+   607→   607→                  </span>
+   608→   608→                ))}
+   609→   609→                <span className="inline-flex items-center gap-1">
+   610→   610→                  <Flag className="h-2.5 w-2.5" style={{ color: PROJECTS_PURPLE }} />
+   611→   611→                  Milestone
+   612→   612→                </span>
+   613→   613→              </div>
+   614→   614→            </>
+   615→   615→          )}
+   616→   616→        </CardContent>
+   617→   617→      </Card>
+   618→   618→
+   619→   619→      {/* Day panel */}
+   620→   620→      <Card className="rounded-[4px]">
+   621→   621→        <CardHeader className="pb-2">
+   622→   622→          <CardTitle className="text-sm font-semibold">{fmtDateLong(selectedDay)}</CardTitle>
+   623→   623→          <CardDescription className="text-xs">
+   624→   624→            {selTasks.length} task{selTasks.length === 1 ? "" : "s"} · {selMilestones.length} milestone
+   625→   625→            {selMilestones.length === 1 ? "" : "s"}
+   626→   626→          </CardDescription>
+   627→   627→        </CardHeader>
+   628→   628→        <CardContent className="space-y-1.5">
+   629→   629→          {selTasks.length === 0 && selMilestones.length === 0 ? (
+   630→   630→            <p className="py-8 text-center text-xs text-muted-foreground">Nothing scheduled for this day.</p>
+   631→   631→          ) : (
+   632→   632→            <>
+   633→   633→              {selTasks.map((t) => (
+   634→   634→                <TaskRow key={t.id} task={t} onOpen={() => onOpenTask(t)} />
+   635→   635→              ))}
+   636→   636→              {selMilestones.map((m) => (
+   637→   637→                <div key={m.id} className="flex items-center gap-2 rounded-[4px] border border-dashed border-border bg-card p-2">
+   638→   638→                  <Flag className="h-3.5 w-3.5 shrink-0" style={{ color: m.projectColor || PROJECTS_PURPLE }} />
+   639→   639→                  <div className="min-w-0 flex-1">
+   640→   640→                    <div className="truncate text-sm font-medium">{m.title}</div>
+   641→   641→                    <div className="text-[10px] text-muted-foreground">{m.projectName || "Milestone"}</div>
+   642→   642→                  </div>
+   643→   643→                </div>
+   644→   644→              ))}
+   645→   645→            </>
+   646→   646→          )}
+   647→   647→        </CardContent>
+   648→   648→      </Card>
+   649→   649→    </div>
+   650→   650→  );
+   651→   651→}
+   652→   652→
+   653→   653→// ============================================================
+   654→   654→// ME TAB (personal summary across all projects)
+   655→   655→// ============================================================
+   656→   656→export function MeTab({
+   657→   657→  projects, tasks, user, loading, onOpenTask, onNewTask,
+   658→   658→}: {
+   659→   659→  projects: any[];
+   660→   660→  tasks: any[];
+   661→   661→  user: any;
+   662→   662→  loading: boolean;
+   663→   663→  onOpenTask: (t: any) => void;
+   664→   664→  onNewTask: (projectId: string) => void;
+   665→   665→}) {
+   666→   666→  const qc = useQueryClient();
+   667→   667→  const myIds = useMemo(
+   668→   668→    () => (user ? [user.id, user.email].filter(Boolean).map(String) : []),
+   669→   669→    [user]
+   670→   670→  );
+   671→   671→  const myName = String(user?.name || "").toLowerCase();
+   672→   672→
+   673→   673→  const isMine = (t: any) => {
+   674→   674→    const a = String(t.assigneeId || "");
+   675→   675→    if (!a) return false;
+   676→   676→    return myIds.includes(a) || a.toLowerCase() === myName;
+   677→   677→  };
+   678→   678→  const isMyEntry = (e: any) => {
+   679→   679→    const u = String(e.userId || "");
+   680→   680→    const n = String(e.userName || "").toLowerCase();
+   681→   681→    return myIds.includes(u) || (!!n && n === myName);
+   682→   682→  };
+   683→   683→
+   684→   684→  const myTasks = useMemo(() => tasks.filter(isMine), [tasks, myIds, myName]);
+   685→   685→
+   686→   686→  const groups = useMemo(() => {
+   687→   687→    const open = myTasks.filter((t) => t.status !== "done");
+   688→   688→    const weekStart = startOfWeek(new Date()).getTime();
+   689→   689→    const weekEnd = addDays(startOfWeek(new Date()), 7).getTime();
+   690→   690→    const todayKey = toYMD(new Date());
+   691→   691→    return {
+   692→   692→      overdue: open.filter((t) => isOverdue(t.dueDate)),
+   693→   693→      today: open.filter((t) => t.dueDate && toYMD(parseDate(t.dueDate)!) === todayKey),
+   694→   694→      week: open.filter((t) => {
+   695→   695→        if (!t.dueDate) return false;
+   696→   696→        const d = parseDate(t.dueDate)!;
+   697→   697→        return d.getTime() > Date.now() && d.getTime() <= weekEnd && d.getTime() >= weekStart;
+   698→   698→      }),
+   699→   699→      upcoming: open.filter((t) => t.dueDate && parseDate(t.dueDate)!.getTime() > weekEnd),
+   700→   700→      noDue: open.filter((t) => !t.dueDate),
+   701→   701→    };
+   702→   702→  }, [myTasks]);
+   703→   703→
+   704→   704→  const timeStats = useMemo(() => {
+   705→   705→    const todayKey = toYMD(new Date());
+   706→   706→    const weekStart = startOfWeek(new Date()).getTime();
+   707→   707→    let todayH = 0;
+   708→   708→    let weekH = 0;
+   709→   709→    let totalH = 0;
+   710→   710→    const byProject: Record<string, number> = {};
+   711→   711→    for (const t of tasks) {
+   712→   712→      for (const e of t.timeEntries || []) {
+   713→   713→        if (!isMyEntry(e)) continue;
+   714→   714→        const h = Number(e.hours) || 0;
+   715→   715→        totalH += h;
+   716→   716→        const d = parseDate(e.date) || new Date(e.date);
+   717→   717→        if (d && toYMD(d) === todayKey) todayH += h;
+   718→   718→        if (d && d.getTime() >= weekStart) weekH += h;
+   719→   719→        const proj = projects.find((p) => p.id === t.projectId);
+   720→   720→        const label = proj ? proj.name : "Other";
+   721→   721→        byProject[label] = (byProject[label] || 0) + h;
+   722→   722→      }
+   723→   723→    }
+   724→   724→    const byProjectData = Object.entries(byProject)
+   725→   725→      .map(([name, hours]) => ({ name, hours: Math.round(hours * 10) / 10 }))
+   726→   726→      .sort((a, b) => b.hours - a.hours)
+   727→   727→      .slice(0, 5);
+   728→   728→    return {
+   729→   729→      todayH: Math.round(todayH * 10) / 10,
+   730→   730→      weekH: Math.round(weekH * 10) / 10,
+   731→   731→      totalH: Math.round(totalH * 10) / 10,
+   732→   732→      byProjectData,
+   733→   733→    };
+   734→   734→  }, [tasks, projects, myIds, myName]);
+   735→   735→
+   736→   736→  const completeMut = useMutation({
+   737→   737→    mutationFn: (body: { id: string; status: string }) => api.patch("/api/ms/tasks", body),
+   738→   738→    onSuccess: () => {
+   739→   739→      qc.invalidateQueries({ queryKey: ["projects-tasks-all"] });
+   740→   740→      qc.invalidateQueries({ queryKey: ["projects"] });
+   741→   741→    },
+   742→   742→    onError: (e: any) => toast.error(e.message || "Failed"),
+   743→   743→  });
+   744→   744→
+   745→   745→  const renderGroup = (label: string, items: any[], color: string, icon: any) =>
+   746→   746→    items.length > 0 ? (
+   747→   747→      <div key={label}>
+   748→   748→        <div className="mb-1.5 flex items-center gap-1.5">
+   749→   749→          <GroupIcon icon={icon} color={color} />
+   750→   750→          <span className="text-xs font-semibold" style={{ color }}>
+   751→   751→            {label}
+   752→   752→          </span>
+   753→   753→          <span className="rounded-full bg-muted px-1.5 text-[9px] font-semibold text-muted-foreground">
+   754→   754→            {items.length}
+   755→   755→          </span>
+   756→   756→        </div>
+   757→   757→        <div className="space-y-1.5">
+   758→   758→          {items.slice(0, 8).map((t) => (
+   759→   759→            <TaskRow
+   760→   760→              key={t.id}
+   761→   761→              task={t}
+   762→   762→              onOpen={() => onOpenTask(t)}
+   763→   763→              onComplete={(done) =>
+   764→   764→                completeMut.mutate({
+   765→   765→                  id: t.id,
+   766→   766→                  status: done
+   767→   767→                    ? doneStageId(getStages(projects.find((p) => p.id === t.projectId)))
+   768→   768→                    : "todo",
+   769→   769→                })
+   770→   770→              }
+   771→   771→            />
+   772→   772→          ))}
+
+[showing lines 73-772 of 1217; use offset=773 with limit to continue reading]
