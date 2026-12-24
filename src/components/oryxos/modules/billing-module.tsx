@@ -627,8 +627,8 @@ function BillingDashboard({
                         <div className="text-sm font-bold" style={{ color: OFFICE.text }}>
                           {money(Math.max(0, (Number(inv.total) || 0) - (Number(inv.paidAmount) || 0)))}
                         </div>
-                        <Badge variant="secondary" className="rounded-[3px] text-[9px]" style={{ backgroundColor: INV_STATUS_META[st].bg, color: INV_STATUS_META[st].text }}>
-                          {INV_STATUS_META[st].label}
+                        <Badge variant="secondary" className="rounded-[3px] text-[9px]" style={{ backgroundColor: INV_STATUS_META[st]?.bg || "#EDEBE9", color: INV_STATUS_META[st]?.text || "#605E5C" }}>
+                          {INV_STATUS_META[st]?.label || st}
                         </Badge>
                       </div>
                     </button>
