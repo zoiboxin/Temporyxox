@@ -242,7 +242,12 @@ export function ProjectsModule() {
               />
             )}
             {projectsSubTab === "timeline" && (
-              <TimelineTab projects={projects} loading={projectsQ.isLoading} />
+              <TimelineTab
+                projects={projects}
+                tasks={tasks}
+                loading={projectsQ.isLoading}
+                onOpenTask={openTask}
+              />
             )}
             {projectsSubTab === "gantt" && (
               <GanttTab

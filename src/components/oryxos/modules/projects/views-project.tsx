@@ -35,7 +35,6 @@ import {
   CalendarClock,
   CalendarDays,
   CheckCircle2,
-  ChevronLeft,
   ChevronRight,
   CircleDot,
   Flag,
@@ -67,13 +66,13 @@ import {
   getStages,
   isOverdue,
   parseDate,
-  startOfWeek,
   stageIcon,
   toYMD,
   WORKFLOW_PRESETS,
 } from "./constants";
 import { EmptyState, KpiCard, TaskRow } from "./shared";
 import { MilestoneFormPage, ProjectFormPage } from "./dialogs";
+import { CalendarTab, GanttTab } from "./views-time";
 
 // ============================================================
 // LIST TAB (Projects grid + detail)
@@ -1498,7 +1497,14 @@ const TIMELINE_MODES: {
   { id: "milestones", title: "Milestones view", desc: "Milestone-only timeline sorted by due date.", icon: Flag },
 ];
 
-export function TimelineTab({ projects, loading }: { projects: any[]; loading: boolean }) {
+export function TimelineTab({
+  projects, tasks, loading, onOpenTask,
+}: {
+  projects: any[];
+  tasks: any[];
+  loading: boolean;
+  onOpenTask: (t: any) => void;
+}) {
   const milestonesQ = useQuery({
     queryKey: ["projects-milestones-all"],
     queryFn: () => api.get<{ items: any[] }>("/api/ms/milestones"),
@@ -1506,65 +1512,6 @@ export function TimelineTab({ projects, loading }: { projects: any[]; loading: b
   const milestones = milestonesQ.data?.items || [];
 
   const [mode, setMode] = useState<"gantt" | "calendar" | "list" | "milestones">("gantt");
-  const [calRef, setCalRef] = useState(() => new Date());
-
-  // Month-grouped milestones (Upcoming Milestones card in gantt mode)
-  const grouped = useMemo(() => {
-    const map: Record<string, any[]> = {};
-    for (const m of milestones) {
-      const d = parseDate(m.dueDate) || new Date();
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      if (!map[key]) map[key] = [];
-      map[key].push(m);
-    }
-    return Object.entries(map).sort(([a], [b]) => a.localeCompare(b));
-  }, [milestones]);
-
-  // ── Calendar lookups: milestones by day ──
-  const msByDay = useMemo(() => {
-    const map: Record<string, any[]> = {};
-    for (const m of milestones) {
-      const d = parseDate(m.dueDate);
-      if (!d) continue;
-      const k = toYMD(d);
-      if (!map[k]) map[k] = [];
-      map[k].push(m);
-    }
-    return map;
-  }, [milestones]);
-
-  // ── Calendar lookups: project start/due dates by day ──
-  const projByDay = useMemo(() => {
-    const map: Record<string, { project: any; kind: "start" | "due" }[]> = {};
-    const push = (d: Date | null, project: any, kind: "start" | "due") => {
-      if (!d) return;
-      const k = toYMD(d);
-      if (!map[k]) map[k] = [];
-      map[k].push({ project, kind });
-    };
-    for (const p of projects) {
-      push(parseDate(p.startDate), p, "start");
-      push(parseDate(p.dueDate), p, "due");
-    }
-    return map;
-  }, [projects]);
-
-  // ── Calendar cells (Monday-start month grid) ──
-  const calCells = useMemo(() => {
-    const y = calRef.getFullYear();
-    const mo = calRef.getMonth();
-    const first = new Date(y, mo, 1);
-    const gridStart = startOfWeek(first);
-    const daysInMonth = new Date(y, mo + 1, 0).getDate();
-    const lead = (first.getDay() + 6) % 7;
-    const total = Math.ceil((lead + daysInMonth) / 7) * 7;
-    const cells: { date: Date; inMonth: boolean }[] = [];
-    for (let i = 0; i < total; i++) {
-      const d = addDays(gridStart, i);
-      cells.push({ date: d, inMonth: d.getMonth() === mo });
-    }
-    return cells;
-  }, [calRef]);
 
   // ── List mode: every date event, grouped by month ──
   const listGroups = useMemo(() => {
@@ -1631,49 +1578,9 @@ export function TimelineTab({ projects, loading }: { projects: any[]; loading: b
   }, [milestones]);
 
   if (loading) {
-    return (
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Skeleton className="h-72 rounded-[4px] lg:col-span-2" />
-        <Skeleton className="h-72 rounded-[4px]" />
-      </div>
-    );
+    return <Skeleton className="h-96 w-full rounded-[4px]" />;
   }
 
-  const today = new Date();
-  const todayKey = toYMD(today);
-  const ranges = projects
-    .filter((p) => p.startDate && p.dueDate)
-    .map((p) => ({ ...p, start: parseDate(p.startDate)!, due: parseDate(p.dueDate)! }))
-    .sort((a, b) => a.start.getTime() - b.start.getTime());
-
-  const minStart = ranges.length ? new Date(Math.min(...ranges.map((r) => r.start.getTime()))) : today;
-  const maxDue = ranges.length ? new Date(Math.max(...ranges.map((r) => r.due.getTime()))) : today;
-  const span = Math.max(1, maxDue.getTime() - minStart.getTime());
-  const todayPct = ((today.getTime() - minStart.getTime()) / span) * 100;
-
-  // Month labels evenly spread across the gantt range (sampled when very long)
-  let ganttMonths: string[] = [];
-  if (ranges.length > 0) {
-    const labels: string[] = [];
-    const cur = new Date(minStart.getFullYear(), minStart.getMonth(), 1);
-    let guard = 0;
-    while (cur.getTime() <= maxDue.getTime() && guard < 240) {
-      labels.push(cur.toLocaleDateString("en-US", { month: "short" }));
-      cur.setMonth(cur.getMonth() + 1);
-      guard++;
-    }
-    if (labels.length > 12) {
-      const step = Math.ceil(labels.length / 12);
-      ganttMonths = labels.filter((_, i) => i % step === 0);
-      if (ganttMonths[ganttMonths.length - 1] !== labels[labels.length - 1]) {
-        ganttMonths.push(labels[labels.length - 1]);
-      }
-    } else {
-      ganttMonths = labels;
-    }
-  }
-
-  const hasCalData = projects.some((p) => p.startDate || p.dueDate) || milestones.length > 0;
   const activeMode = TIMELINE_MODES.find((m) => m.id === mode) || TIMELINE_MODES[0];
 
   return (
@@ -1709,267 +1616,21 @@ export function TimelineTab({ projects, loading }: { projects: any[]; loading: b
       </div>
 
       {mode === "gantt" && (
-        <>
-          <Card className="rounded-[4px]">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold">Project Timelines</CardTitle>
-              <CardDescription className="text-xs">Start → due date for every project</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {ranges.length === 0 ? (
-                <EmptyState icon={CalendarDays} title="No projects with start & due dates" />
-              ) : (
-                <div>
-                  {/* Month header strip */}
-                  <div className="mb-2 flex justify-between text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
-                    {ganttMonths.map((label, i) => (
-                      <span key={`${label}-${i}`}>{label}</span>
-                    ))}
-                  </div>
-                  <div className="relative pt-4">
-                    <div className="space-y-3">
-                      {ranges.map((r) => {
-                        const left = ((r.start.getTime() - minStart.getTime()) / span) * 100;
-                        const width = Math.max(2, ((r.due.getTime() - r.start.getTime()) / span) * 100);
-                        return (
-                          <div key={r.id} className="space-y-1">
-                            <div className="flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className="flex h-5 w-5 items-center justify-center rounded-[2px] text-[8px] font-bold text-white"
-                                  style={{ backgroundColor: r.color }}
-                                >
-                                  {r.key}
-                                </span>
-                                <span className="font-medium">{r.name}</span>
-                              </div>
-                              <span className="text-[10px] text-muted-foreground">
-                                {fmtDate(r.start)} → {fmtDate(r.due)}
-                              </span>
-                            </div>
-                            <div className="relative h-5 w-full rounded-[4px] bg-muted/50">
-                              <div
-                                className="absolute top-0 h-5 rounded-[4px]"
-                                style={{ left: `${left}%`, width: `${width}%`, backgroundColor: r.color, opacity: 0.85 }}
-                                title={`${r.name}: ${fmtDate(r.start)} → ${fmtDate(r.due)}`}
-                              >
-                                <div className="flex h-full items-center justify-center text-[9px] font-semibold text-white">
-                                  {r.progress}%
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {/* Today marker */}
-                    {todayPct >= 0 && todayPct <= 100 && (
-                      <div
-                        className="pointer-events-none absolute bottom-0 top-0 z-10 w-px"
-                        style={{ left: `${todayPct}%`, backgroundColor: DANGER }}
-                      >
-                        <span
-                          className="absolute left-1 top-0 whitespace-nowrap rounded-[2px] px-1 text-[9px] font-semibold"
-                          style={{ backgroundColor: `${DANGER}12`, color: DANGER }}
-                        >
-                          Today
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="rounded-[4px]">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-semibold">Upcoming Milestones</CardTitle>
-            </CardHeader>
-            <CardContent>
-              {milestonesQ.isLoading ? (
-                <div className="space-y-2">
-                  {Array.from({ length: 4 }).map((_, i) => (
-                    <Skeleton key={i} className="h-10 w-full rounded-[4px]" />
-                  ))}
-                </div>
-              ) : grouped.length === 0 ? (
-                <EmptyState icon={Flag} title="No milestones scheduled" />
-              ) : (
-                <div className="max-h-96 space-y-3 overflow-y-auto pr-1">
-                  {grouped.map(([month, items]) => {
-                    const d = parseDate(`${month}-01`)!;
-                    return (
-                      <div key={month}>
-                        <div className="mb-1 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          <CalendarDays className="h-3.5 w-3.5" />
-                          {d.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
-                        </div>
-                        <div className="space-y-1.5">
-                          {items.map((m) => {
-                            const closed = m.status === "closed" || m.status === "done";
-                            const mOverdue = !closed && isOverdue(m.dueDate);
-                            return (
-                              <div key={m.id} className="flex items-center gap-3 rounded-[4px] border border-border bg-card p-2">
-                                <span
-                                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] text-[9px] font-bold text-white"
-                                  style={{ backgroundColor: m.projectColor || PROJECTS_PURPLE }}
-                                >
-                                  {m.projectKey || "—"}
-                                </span>
-                                <div className="min-w-0 flex-1">
-                                  <div className={`truncate text-sm font-medium ${closed ? "text-muted-foreground line-through" : ""}`}>
-                                    {m.title}
-                                  </div>
-                                  <div className="text-[10px] text-muted-foreground">{m.projectName || ""}</div>
-                                </div>
-                                <div className="text-right">
-                                  <div
-                                    className={`text-[10px] font-medium ${mOverdue ? "" : "text-muted-foreground"}`}
-                                    style={{ color: mOverdue ? DANGER : undefined }}
-                                  >
-                                    {fmtDate(m.dueDate)}
-                                  </div>
-                                  <span
-                                    className="inline-flex items-center rounded-[2px] px-1 py-0 text-[9px] font-semibold"
-                                    style={msChipStyle(closed, mOverdue)}
-                                  >
-                                    {msChipLabel(closed, mOverdue)}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
+        <GanttTab
+          projects={projects}
+          tasks={tasks}
+          loading={loading}
+          onOpenTask={onOpenTask}
+        />
       )}
 
       {mode === "calendar" && (
-        <Card className="rounded-[4px]">
-          <CardHeader className="flex flex-col gap-2 pb-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 w-7 rounded-[4px] p-0"
-                aria-label="Previous month"
-                onClick={() => setCalRef(new Date(calRef.getFullYear(), calRef.getMonth() - 1, 1))}
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7 w-7 rounded-[4px] p-0"
-                aria-label="Next month"
-                onClick={() => setCalRef(new Date(calRef.getFullYear(), calRef.getMonth() + 1, 1))}
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-            <CardTitle className="text-sm font-semibold">
-              {calRef.toLocaleDateString("en-US", { month: "long", year: "numeric" })}
-            </CardTitle>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 rounded-[4px] text-xs"
-              onClick={() => setCalRef(new Date())}
-            >
-              Today
-            </Button>
-          </CardHeader>
-          <CardContent>
-            {!hasCalData ? (
-              <EmptyState
-                icon={CalendarDays}
-                title="Nothing on the calendar"
-                desc="Add project dates or milestones to see them here."
-              />
-            ) : (
-              <>
-                <div className="mb-1 grid grid-cols-7 gap-1">
-                  {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-                    <div
-                      key={d}
-                      className="text-center text-[9px] font-semibold uppercase tracking-wide text-muted-foreground"
-                    >
-                      {d}
-                    </div>
-                  ))}
-                </div>
-                <div className="grid grid-cols-7 gap-1">
-                  {calCells.map((c) => {
-                    const dayKey = toYMD(c.date);
-                    const ms = msByDay[dayKey] || [];
-                    const pevts = projByDay[dayKey] || [];
-                    const chips = [
-                      ...ms.map((m) => ({ key: `m-${m.id}`, label: m.title, color: m.projectColor || PROJECTS_PURPLE })),
-                      ...pevts.map((e, i) => ({
-                        key: `p-${e.kind}-${i}`,
-                        label: `${e.kind === "start" ? "Start" : "Due"}: ${e.project.name}`,
-                        color: e.project.color || NEUTRAL,
-                      })),
-                    ];
-                    const isToday = dayKey === todayKey;
-                    return (
-                      <div
-                        key={dayKey}
-                        className={`min-h-[76px] rounded-[4px] border p-1 ${
-                          c.inMonth ? "border-border/70 bg-card" : "border-border/40 bg-muted/20 opacity-60"
-                        }`}
-                        style={
-                          isToday
-                            ? { borderColor: PROJECTS_PURPLE, boxShadow: `inset 0 0 0 1px ${PROJECTS_PURPLE}40` }
-                            : undefined
-                        }
-                      >
-                        <div className="mb-0.5 flex items-center justify-between">
-                          <span className={`text-[10px] font-semibold ${c.inMonth ? "" : "text-muted-foreground/60"}`}>
-                            {c.date.getDate()}
-                          </span>
-                          {isToday && (
-                            <span
-                              className="rounded-[2px] px-1 text-[8px] font-bold"
-                              style={{ backgroundColor: PROJECTS_PURPLE, color: "#fff" }}
-                            >
-                              Today
-                            </span>
-                          )}
-                        </div>
-                        <div className="space-y-0.5">
-                          {chips.slice(0, 3).map((ch) => (
-                            <div
-                              key={ch.key}
-                              className="flex min-w-0 items-center gap-1 rounded-[2px] px-1 py-[1px]"
-                              style={{ backgroundColor: `${ch.color}12` }}
-                              title={ch.label}
-                            >
-                              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: ch.color }} />
-                              <span className="truncate text-[9px] leading-tight">{ch.label}</span>
-                            </div>
-                          ))}
-                          {chips.length > 3 && (
-                            <div className="px-1 text-[8px] font-semibold text-muted-foreground">
-                              +{chips.length - 3} more
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
+        <CalendarTab
+          tasks={tasks}
+          milestones={milestones}
+          loading={loading}
+          onOpenTask={onOpenTask}
+        />
       )}
 
       {mode === "list" && (
