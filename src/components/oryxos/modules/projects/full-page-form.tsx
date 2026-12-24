@@ -22,15 +22,18 @@
 import * as React from "react";
 const { useEffect } = React;
 import { motion, AnimatePresence } from "framer-motion";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 
 export function FullPageForm({
-  open, onClose, icon: Icon, iconColor = "#5C2D91", title, subtitle,
+  open, onClose, backLabel, onBack, icon: Icon, iconColor = "#5C2D91", title, subtitle,
   children, footer, width = "max-w-2xl",
   variant = "center", toolbar, headerActions,
 }: {
   open: boolean;
   onClose: () => void;
+  /** Optional "← Back to …" affordance shown in the header (reads as page navigation) */
+  backLabel?: string;
+  onBack?: () => void;
   icon?: any;
   iconColor?: string;
   title: React.ReactNode;
@@ -73,6 +76,17 @@ export function FullPageForm({
           {/* Page header */}
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
             <div className="flex min-w-0 items-center gap-3">
+              {backLabel && onBack && (
+                <button
+                  onClick={onBack}
+                  className="flex h-7 shrink-0 items-center gap-1 rounded-[4px] px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  aria-label={backLabel}
+                  title={backLabel}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{backLabel}</span>
+                </button>
+              )}
               {Icon && (
                 <div
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px]"

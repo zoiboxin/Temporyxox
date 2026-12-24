@@ -13,8 +13,13 @@ import {
   ArchiveRestore,
   ArrowLeft,
   BookOpen,
+  Briefcase,
   CheckCircle2,
+  ClipboardList,
+  Eye,
   FileText,
+  GraduationCap,
+  HelpCircle,
   Info,
   Lock,
   LockOpen,
@@ -48,7 +53,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  PROJECTS_PURPLE, INFO, SUCCESS, WARNING, DANGER,
+  PROJECTS_PURPLE, INFO, SUCCESS, WARNING, DANGER, NEUTRAL,
   avatarColor, initials, relTime,
 } from "./constants";
 import { EmptyState } from "./shared";
@@ -178,6 +183,23 @@ function AuthorAvatar({ name, color, size = "h-8 w-8" }: { name?: string | null;
   );
 }
 
+/** Compact filter chip — purple when active; shared by the collab list headers. */
+function FilterChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`rounded-[3px] px-2 py-0.5 text-[10px] font-medium capitalize transition-colors ${
+        active ? "text-white" : "bg-muted/60 text-muted-foreground hover:bg-muted"
+      }`}
+      style={active ? { backgroundColor: PROJECTS_PURPLE } : undefined}
+    >
+      {children}
+    </button>
+  );
+}
+
 /** Two-click delete — first click arms, second confirms. */
 function useConfirmDelete() {
   const [armedId, setArmedId] = useState<string | null>(null);
@@ -202,11 +224,37 @@ function useConfirmDelete() {
 
 const DISCUSSION_CATEGORIES = ["General", "Sprint", "Design", "Engineering", "Team", "Clients"];
 
+// Stable category → color (hash pick) for badges & chips
+const DISCUSSION_CATEGORY_COLORS = [PROJECTS_PURPLE, INFO, SUCCESS, WARNING, DANGER, "#6264A7", "#008575"];
+function categoryColor(cat?: string | null) {
+  if (!cat) return NEUTRAL;
+  let h = 0;
+  for (let i = 0; i < cat.length; i++) h = (h * 31 + cat.charCodeAt(i)) >>> 0;
+  return DISCUSSION_CATEGORY_COLORS[h % DISCUSSION_CATEGORY_COLORS.length];
+}
+
+// Latest activity across the opening post and all replies
+function lastActivityTs(d: any): string | null {
+  let latest: string | null = d.createdAt || null;
+  for (const r of d.replies || []) {
+    if (r.createdAt && (!latest || new Date(r.createdAt).getTime() > new Date(latest).getTime())) {
+      latest = r.createdAt;
+    }
+  }
+  return latest;
+}
+function lastActivityMs(d: any) {
+  const ts = lastActivityTs(d);
+  return ts ? new Date(ts).getTime() : 0;
+}
+
 export function DiscussionsTab({ projects }: { projects: any[] }) {
   const user = useAppStore((s) => s.user);
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
+  const [discSearch, setDiscSearch] = useState("");
+  const [discCat, setDiscCat] = useState("all");
   const [composeOpen, setComposeOpen] = useState(false);
   const [draft, setDraft] = useState({ title: "", body: "", category: "General", projectId: "none" });
   const [reply, setReply] = useState("");
@@ -225,13 +273,32 @@ export function DiscussionsTab({ projects }: { projects: any[] }) {
   }, [discussions, selectedId]);
 
   const selected = discussions.find((d) => d.id === selectedId) || null;
+  const selCatColor = selected ? categoryColor(selected.category) : NEUTRAL;
 
+  // Status × category × text search — all AND-combined
   const filtered = useMemo(() => {
-    if (filter === "pinned") return discussions.filter((d) => d.pinned);
-    if (filter === "open") return discussions.filter((d) => !d.closed);
-    if (filter === "closed") return discussions.filter((d) => d.closed);
-    return discussions;
-  }, [discussions, filter]);
+    const s = discSearch.trim().toLowerCase();
+    return discussions.filter((d) => {
+      if (filter === "pinned" && !d.pinned) return false;
+      if (filter === "open" && d.closed) return false;
+      if (filter === "closed" && !d.closed) return false;
+      if (discCat !== "all" && (d.category || "General") !== discCat) return false;
+      if (!s) return true;
+      return d.title?.toLowerCase().includes(s) || d.body?.toLowerCase().includes(s);
+    });
+  }, [discussions, filter, discCat, discSearch]);
+
+  // Pinned threads first, then by latest activity (last reply, else creation)
+  const sorted = useMemo(
+    () =>
+      [...filtered].sort((a, b) => {
+        const pa = a.pinned ? 1 : 0;
+        const pb = b.pinned ? 1 : 0;
+        if (pa !== pb) return pb - pa;
+        return lastActivityMs(b) - lastActivityMs(a);
+      }),
+    [filtered]
+  );
 
   // Scroll to latest reply
   useEffect(() => {
@@ -356,54 +423,85 @@ export function DiscussionsTab({ projects }: { projects: any[] }) {
                 New
               </Button>
             </div>
+            <div className="relative mt-2">
+              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={discSearch}
+                onChange={(e) => setDiscSearch(e.target.value)}
+                placeholder="Search threads…"
+                aria-label="Search discussions"
+                className="h-8 rounded-[4px] pl-8 text-xs"
+              />
+            </div>
             <div className="mt-2 flex flex-wrap gap-1">
               {["all", "pinned", "open", "closed"].map((f) => (
-                <button
-                  key={f}
-                  onClick={() => setFilter(f)}
-                  className={`rounded-[3px] px-2 py-0.5 text-[10px] font-medium capitalize transition-colors ${
-                    filter === f ? "text-white" : "bg-muted/60 text-muted-foreground hover:bg-muted"
-                  }`}
-                  style={filter === f ? { backgroundColor: PROJECTS_PURPLE } : undefined}
-                >
+                <FilterChip key={f} active={filter === f} onClick={() => setFilter(f)}>
                   {f}
-                </button>
+                </FilterChip>
+              ))}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+              <span className="text-[9px] font-semibold uppercase tracking-wide text-muted-foreground/70">Category</span>
+              {["all", ...DISCUSSION_CATEGORIES].map((c) => (
+                <FilterChip key={c} active={discCat === c} onClick={() => setDiscCat(c)}>
+                  {c === "all" ? "All" : c}
+                </FilterChip>
               ))}
             </div>
           </div>
           <div className="max-h-[520px] flex-1 overflow-y-auto scrollbar-thin">
-            {filtered.length === 0 && (
+            {sorted.length === 0 && (
               <div className="p-4">
-                <EmptyState icon={MessagesSquare} title="No discussions" desc="Start a thread to keep decisions out of DMs." />
+                <EmptyState
+                  icon={MessagesSquare}
+                  title={
+                    discSearch.trim() || filter !== "all" || discCat !== "all"
+                      ? "No matching threads"
+                      : "No discussions"
+                  }
+                  desc={
+                    discSearch.trim() || filter !== "all" || discCat !== "all"
+                      ? "Try a different search or clear the filters."
+                      : "Start a thread to keep decisions out of DMs."
+                  }
+                />
               </div>
             )}
-            {filtered.map((d) => {
+            {sorted.map((d) => {
               const on = selected?.id === d.id;
               const project = projects.find((p) => p.id === d.projectId);
+              const lastTs = lastActivityTs(d);
               return (
                 <button
                   key={d.id}
                   onClick={() => setSelectedId(d.id)}
-                  className={`flex w-full flex-col gap-1 border-b border-border/60 px-3 py-2.5 text-left transition-colors ${
+                  aria-current={on ? "true" : undefined}
+                  className={`flex w-full items-start gap-2.5 border-b border-border/60 px-3 py-2.5 text-left transition-colors ${
                     on ? "bg-muted/60" : "hover:bg-muted/30"
                   }`}
                 >
-                  <div className="flex items-start gap-2">
-                    {d.pinned > 0 && <Pin className="mt-0.5 h-3 w-3 shrink-0" style={{ color: WARNING }} />}
-                    <span className={`line-clamp-2 flex-1 text-xs font-medium ${d.closed ? "text-muted-foreground" : ""}`}>
-                      {d.title}
-                    </span>
-                    {d.closed > 0 && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground" />}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                    <span className="rounded-[2px] bg-muted px-1 py-0 font-medium">{d.category}</span>
-                    {project && (
-                      <span className="font-mono font-semibold" style={{ color: project.color }}>
-                        {project.key}
+                  <AuthorAvatar name={d.authorName} size="h-7 w-7" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start gap-1.5">
+                      {d.pinned > 0 && <Pin className="mt-0.5 h-3 w-3 shrink-0" style={{ color: WARNING }} />}
+                      <span className={`line-clamp-2 flex-1 text-xs font-medium ${d.closed ? "text-muted-foreground" : ""}`}>
+                        {d.title}
                       </span>
-                    )}
-                    <span>{d.replies?.length || 0} replies</span>
-                    <span>· {relTime(d.createdAt)}</span>
+                      {d.closed > 0 && <Lock className="mt-0.5 h-3 w-3 shrink-0 text-muted-foreground" />}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                      <span className="rounded-[2px] bg-muted px-1 py-0 font-medium">{d.category}</span>
+                      {project && (
+                        <span className="font-mono font-semibold" style={{ color: project.color }}>
+                          {project.key}
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-0.5" title={`${d.replies?.length || 0} replies`}>
+                        <MessageCircle className="h-2.5 w-2.5" />
+                        {d.replies?.length || 0}
+                      </span>
+                      {lastTs && <span>· active {relTime(lastTs)}</span>}
+                    </div>
                   </div>
                 </button>
               );
@@ -437,7 +535,12 @@ export function DiscussionsTab({ projects }: { projects: any[] }) {
                       {selected.title}
                     </h3>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                      <span className="rounded-[2px] bg-muted px-1 py-0 font-medium">{selected.category}</span>
+                      <span
+                        className="rounded-[2px] px-1 py-0 text-[9px] font-semibold"
+                        style={{ backgroundColor: `${selCatColor}1A`, color: selCatColor }}
+                      >
+                        {selected.category}
+                      </span>
                       {selected.projectKey && (
                         <span className="font-mono font-semibold" style={{ color: selected.projectColor }}>
                           {selected.projectKey}
@@ -517,6 +620,7 @@ export function DiscussionsTab({ projects }: { projects: any[] }) {
               {/* Reply box */}
               <div className="border-t border-border p-3">
                 <div className="flex items-end gap-2">
+                  <AuthorAvatar name={user?.name || user?.email} size="h-10 w-10" />
                   <Textarea
                     ref={replyBoxRef}
                     value={reply}
@@ -641,25 +745,179 @@ function ChatMessage({
 // WIKI — shared knowledge base
 // ═════════════════════════════════════════════════════════════
 
+// ─────────────────────────────────────────────────────────────
+// Wiki templates — markdown skeletons for the "New page" flow.
+// MiniMarkdown supports ##/### headings, **bold**, `code`,
+// - bullets, 1. numbered lists and - [ ] checklists.
+// ─────────────────────────────────────────────────────────────
+interface WikiTemplate {
+  id: string;
+  name: string;
+  desc: string;
+  icon: any;
+  category: string;
+  accent: string;
+  content: () => string;
+}
+
+function wikiTemplates(): WikiTemplate[] {
+  const today = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return [
+    {
+      id: "blank",
+      name: "Blank page",
+      desc: "A clean slate — just a title and your markdown.",
+      icon: FileText,
+      category: "General",
+      accent: NEUTRAL,
+      content: () => "",
+    },
+    {
+      id: "meeting-notes",
+      name: "Meeting notes",
+      desc: "Agenda, discussion, decisions and action items with owners.",
+      icon: ClipboardList,
+      category: "Meetings",
+      accent: INFO,
+      content: () => [
+        `## Meeting Notes — ${today}`,
+        "",
+        "**Attendees:** ",
+        "**Purpose:** ",
+        "",
+        "### Agenda",
+        "1. ",
+        "2. ",
+        "",
+        "### Discussion",
+        "- ",
+        "",
+        "### Decisions",
+        "- [ ] ",
+        "",
+        "### Action items",
+        "- [ ] **Owner:** assignee — what needs to happen (due YYYY-MM-DD)",
+        "- [ ] ",
+      ].join("\n"),
+    },
+    {
+      id: "how-to-guide",
+      name: "How-to guide",
+      desc: "Step-by-step instructions with prerequisites and troubleshooting.",
+      icon: GraduationCap,
+      category: "Guides",
+      accent: SUCCESS,
+      content: () => [
+        "## How to …",
+        "",
+        "**Goal:** one sentence describing the outcome.",
+        "",
+        "### Prerequisites",
+        "- [ ] Required access or permission",
+        "- [ ] Tools and accounts needed",
+        "",
+        "### Steps",
+        "1. Do the first step — put `commands` and file paths in `code`",
+        "2. Then do this",
+        "3. Finish by verifying the result",
+        "",
+        "### Tips",
+        "- Keep commands copy-paste ready",
+        "",
+        "### Troubleshooting",
+        "- **Symptom:** what you see → **Fix:** what to do about it",
+      ].join("\n"),
+    },
+    {
+      id: "project-brief",
+      name: "Project brief",
+      desc: "Objective, scope, success metrics, risks and milestones.",
+      icon: Briefcase,
+      category: "Planning",
+      accent: PROJECTS_PURPLE,
+      content: () => [
+        "## Project Brief",
+        "",
+        "**Objective:** what this project delivers and why it matters.",
+        "**Owner:** ",
+        "**Timeline:** ",
+        "",
+        "### Background",
+        "- Context and the problem worth solving",
+        "",
+        "### Scope",
+        "- **In scope:** ",
+        "- **Out of scope:** ",
+        "",
+        "### Success metrics",
+        "1. ",
+        "2. ",
+        "",
+        "### Risks",
+        "- [ ] Risk — mitigation plan",
+        "",
+        "### Milestones",
+        "- **Kickoff:** ",
+        "- **Milestone 1:** ",
+        "- **Launch:** ",
+      ].join("\n"),
+    },
+    {
+      id: "faq",
+      name: "FAQ",
+      desc: "Question-and-answer pairs for recurring team questions.",
+      icon: HelpCircle,
+      category: "FAQ",
+      accent: WARNING,
+      content: () => [
+        "## FAQ — Topic",
+        "",
+        "### How do I …?",
+        "Answer here. Use `code` for commands, links and file names.",
+        "",
+        "### Where can I find …?",
+        "Answer here.",
+        "",
+        "### Who owns this?",
+        "- **Team:** ",
+        "- **Escalation:** ",
+      ].join("\n"),
+    },
+  ];
+}
+
 export function WikiTab({ projects }: { projects: any[] }) {
   const user = useAppStore((s) => s.user);
   const qc = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("all");
+  const [picking, setPicking] = useState(false); // template picker replaces the viewer
   const [editing, setEditing] = useState(false);
+  const [previewMode, setPreviewMode] = useState(false);
+  const [tplName, setTplName] = useState<string | null>(null);
   const [draft, setDraft] = useState({ title: "", content: "", category: "General", projectId: "none" });
+  const prevSelRef = useRef<string | null>(null);
 
   const q = useQuery({
     queryKey: ["projects-wiki"],
     queryFn: () => api.get<{ items: any[] }>("/api/ms/wiki"),
   });
   const pages: any[] = q.data?.items || [];
+  const templates = useMemo(() => wikiTemplates(), []);
 
   const categories = useMemo(
     () => Array.from(new Set(pages.map((p) => p.category || "General"))),
     [pages]
   );
+
+  // Category choices for the editor: existing categories + General + current draft value
+  const editorCatOptions = useMemo(() => {
+    const set = new Set<string>(["General"]);
+    categories.forEach((c) => set.add(c));
+    if (draft.category) set.add(draft.category);
+    return Array.from(set);
+  }, [categories, draft.category]);
 
   const filtered = useMemo(() => {
     const s = search.trim().toLowerCase();
@@ -674,16 +932,48 @@ export function WikiTab({ projects }: { projects: any[] }) {
   }, [pages, search, catFilter]);
 
   const selected = pages.find((p) => p.id === selectedId) || null;
+  // Don't auto-select while the template picker / editor owns the right panel
   useEffect(() => {
-    if (!selectedId && filtered.length > 0) setSelectedId(filtered[0].id);
-  }, [filtered, selectedId]);
+    if (!selectedId && !picking && !editing && filtered.length > 0) setSelectedId(filtered[0].id);
+  }, [filtered, selectedId, picking, editing]);
+
+  // Viewer meta — word/char counts and a project color fallback
+  const selContent = selected?.content ? String(selected.content) : "";
+  const selWords = (selContent.trim().match(/\S+/g) || []).length;
+  const selChars = selContent.length;
+  const selProject = selected ? projects.find((p) => p.id === selected.projectId) : null;
+  const selCatColor = selected ? categoryColor(selected.category) : NEUTRAL;
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ["projects-wiki"] });
 
+  // "New" opens the template picker inside the right panel
   const openNew = () => {
-    setDraft({ title: "", content: "", category: "General", projectId: "none" });
-    setEditing(true);
+    prevSelRef.current = selectedId;
     setSelectedId(null);
+    setEditing(false);
+    setPreviewMode(false);
+    setTplName(null);
+    setPicking(true);
+  };
+
+  const applyTemplate = (t: WikiTemplate) => {
+    setDraft({ title: "", content: t.content(), category: t.category, projectId: "none" });
+    setTplName(t.name);
+    setPicking(false);
+    setPreviewMode(false);
+    setEditing(true);
+  };
+
+  const backFromPicker = () => {
+    setPicking(false);
+    setSelectedId(prevSelRef.current);
+  };
+
+  // Cancel: editing an existing page → viewer; a new page → back to the picker
+  const cancelEditor = () => {
+    setEditing(false);
+    setPreviewMode(false);
+    if (!selected) setPicking(true);
   };
 
   const openEdit = () => {
@@ -694,6 +984,8 @@ export function WikiTab({ projects }: { projects: any[] }) {
       category: selected.category || "General",
       projectId: selected.projectId || "none",
     });
+    setTplName(null);
+    setPreviewMode(false);
     setEditing(true);
   };
 
@@ -711,9 +1003,12 @@ export function WikiTab({ projects }: { projects: any[] }) {
         ? api.patch("/api/ms/wiki", { id: selected.id, ...payload })
         : api.post("/api/ms/wiki", payload);
     },
-    onSuccess: (_r: any) => {
+    onSuccess: (res: any) => {
       invalidate();
       setEditing(false);
+      setPreviewMode(false);
+      setTplName(null);
+      if (!selected && res?.item?.id) setSelectedId(res.item.id);
       toast.success(selected ? "Page updated" : "Page created");
     },
     onError: (e: any) => toast.error(e?.message || "Save failed"),
@@ -768,7 +1063,7 @@ export function WikiTab({ projects }: { projects: any[] }) {
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[320px_1fr]">
         {/* Page list */}
-        <div className={`glass-card flex flex-col overflow-hidden ${editing || selected ? "hidden lg:flex" : "flex"}`}>
+        <div className={`glass-card flex flex-col overflow-hidden ${editing || picking || selected ? "hidden lg:flex" : "flex"}`}>
           <div className="border-b border-border p-3">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-sm font-semibold">Wiki</h3>
@@ -792,26 +1087,13 @@ export function WikiTab({ projects }: { projects: any[] }) {
               />
             </div>
             <div className="mt-2 flex flex-wrap gap-1">
-              <button
-                onClick={() => setCatFilter("all")}
-                className={`rounded-[3px] px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                  catFilter === "all" ? "text-white" : "bg-muted/60 text-muted-foreground hover:bg-muted"
-                }`}
-                style={catFilter === "all" ? { backgroundColor: PROJECTS_PURPLE } : undefined}
-              >
+              <FilterChip active={catFilter === "all"} onClick={() => setCatFilter("all")}>
                 All
-              </button>
+              </FilterChip>
               {categories.map((c) => (
-                <button
-                  key={c}
-                  onClick={() => setCatFilter(c)}
-                  className={`rounded-[3px] px-2 py-0.5 text-[10px] font-medium transition-colors ${
-                    catFilter === c ? "text-white" : "bg-muted/60 text-muted-foreground hover:bg-muted"
-                  }`}
-                  style={catFilter === c ? { backgroundColor: PROJECTS_PURPLE } : undefined}
-                >
+                <FilterChip key={c} active={catFilter === c} onClick={() => setCatFilter(c)}>
                   {c}
-                </button>
+                </FilterChip>
               ))}
             </div>
           </div>
@@ -827,7 +1109,7 @@ export function WikiTab({ projects }: { projects: any[] }) {
               return (
                 <button
                   key={p.id}
-                  onClick={() => { setSelectedId(p.id); setEditing(false); }}
+                  onClick={() => { setSelectedId(p.id); setEditing(false); setPicking(false); }}
                   className={`flex w-full flex-col gap-0.5 border-b border-border/60 px-3 py-2.5 text-left transition-colors ${
                     on ? "bg-muted/60" : "hover:bg-muted/30"
                   }`}
@@ -851,13 +1133,76 @@ export function WikiTab({ projects }: { projects: any[] }) {
           </div>
         </div>
 
-        {/* Viewer / editor */}
-        <div className={`glass-card flex min-h-[420px] flex-col overflow-hidden ${editing || selected ? "flex" : "hidden lg:flex"}`}>
-          {editing ? (
+        {/* Picker / Viewer / editor */}
+        <div className={`glass-card flex min-h-[420px] flex-col overflow-hidden ${picking || editing || selected ? "flex" : "hidden lg:flex"}`}>
+          {picking ? (
             <>
-              <div className="flex items-center justify-between border-b border-border p-3">
-                <h3 className="text-sm font-semibold">{selected ? "Edit page" : "New page"}</h3>
-                <Button variant="ghost" size="icon" className="h-7 w-7 rounded-[4px]" onClick={() => setEditing(false)}>
+              {/* Template picker — replaces the viewer for the "New" flow */}
+              <div className="flex items-center gap-2 border-b border-border p-3">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 shrink-0 rounded-[4px] px-2 text-xs"
+                  onClick={backFromPicker}
+                  aria-label="Back to pages"
+                >
+                  <ArrowLeft className="mr-1 h-3 w-3" />
+                  Back to pages
+                </Button>
+                <h3 className="truncate text-sm font-semibold">Start a new page</h3>
+              </div>
+              <div className="flex-1 overflow-y-auto scrollbar-thin p-4">
+                <p className="mb-3 text-[11px] text-muted-foreground">
+                  Pick a template for a ready-made structure, or start blank and write free-form.
+                </p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {templates.map((t, i) => (
+                    <motion.button
+                      key={t.id}
+                      type="button"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, delay: Math.min(i * 0.04, 0.2) }}
+                      onClick={() => applyTemplate(t)}
+                      className="group flex flex-col items-start gap-1.5 rounded-[4px] border border-border bg-background p-4 text-left transition-colors hover:border-foreground/25 hover:bg-muted/40"
+                    >
+                      <div
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px]"
+                        style={{ backgroundColor: `${t.accent}14` }}
+                      >
+                        <t.icon className="h-4 w-4" style={{ color: t.accent }} />
+                      </div>
+                      <p className="text-xs font-semibold">{t.name}</p>
+                      <p className="text-[10px] leading-relaxed text-muted-foreground">{t.desc}</p>
+                      <span className="mt-auto pt-1.5 text-[10px] font-semibold" style={{ color: t.accent }}>
+                        Use template →
+                      </span>
+                    </motion.button>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : editing ? (
+            <>
+              <div className="flex items-center justify-between gap-2 border-b border-border p-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  {!selected && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-7 shrink-0 rounded-[4px] px-2 text-xs"
+                      onClick={cancelEditor}
+                      aria-label="Back to templates"
+                    >
+                      <ArrowLeft className="mr-1 h-3 w-3" />
+                      Back
+                    </Button>
+                  )}
+                  <h3 className="truncate text-sm font-semibold">
+                    {selected ? "Edit page" : tplName ? `New page — ${tplName}` : "New page"}
+                  </h3>
+                </div>
+                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 rounded-[4px]" onClick={cancelEditor} aria-label="Close editor">
                   <X className="h-3.5 w-3.5" />
                 </Button>
               </div>
@@ -870,12 +1215,17 @@ export function WikiTab({ projects }: { projects: any[] }) {
                   className="rounded-[4px] font-semibold"
                 />
                 <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    placeholder="Category"
-                    value={draft.category}
-                    onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-                    className="rounded-[4px]"
-                  />
+                  <Select
+                    value={draft.category || "General"}
+                    onValueChange={(v) => setDraft({ ...draft, category: v })}
+                  >
+                    <SelectTrigger className="rounded-[4px]" aria-label="Category"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {editorCatOptions.map((c) => (
+                        <SelectItem key={c} value={c}>{c}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <Select value={draft.projectId} onValueChange={(v) => setDraft({ ...draft, projectId: v })}>
                     <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
                     <SelectContent>
@@ -886,19 +1236,55 @@ export function WikiTab({ projects }: { projects: any[] }) {
                     </SelectContent>
                   </Select>
                 </div>
-                <Textarea
-                  placeholder={"Markdown supported:\n## Heading\n**bold**  `code`\n- bullet\n1. numbered\n- [ ] checklist"}
-                  value={draft.content}
-                  onChange={(e) => setDraft({ ...draft, content: e.target.value })}
-                  rows={16}
-                  className="resize-none rounded-[4px] font-mono text-xs"
-                />
-                <p className="text-[10px] text-muted-foreground">
-                  Tip: use # headings, **bold**, `code`, - bullets, 1. numbered lists and - [ ] checklists.
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <div
+                    className="flex shrink-0 items-center rounded-[4px] border border-border bg-muted/50 p-0.5"
+                    role="group"
+                    aria-label="Editor mode"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode(false)}
+                      aria-pressed={!previewMode}
+                      className={`flex items-center gap-1 rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        !previewMode ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewMode(true)}
+                      aria-pressed={previewMode}
+                      className={`flex items-center gap-1 rounded-[3px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        previewMode ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      <Eye className="h-3 w-3" />
+                      Preview
+                    </button>
+                  </div>
+                  <p className="hidden truncate text-[10px] text-muted-foreground sm:block">
+                    Markdown: ## headings · **bold** · `code` · - bullets · 1. numbered · - [ ] checklists
+                  </p>
+                </div>
+                {previewMode ? (
+                  <div className="min-h-[320px] rounded-[4px] border border-border bg-background p-4">
+                    <MiniMarkdown text={draft.content} />
+                  </div>
+                ) : (
+                  <Textarea
+                    placeholder={"Markdown supported:\n## Heading\n**bold**  `code`\n- bullet\n1. numbered\n- [ ] checklist"}
+                    value={draft.content}
+                    onChange={(e) => setDraft({ ...draft, content: e.target.value })}
+                    rows={16}
+                    className="resize-none rounded-[4px] font-mono text-xs"
+                  />
+                )}
               </div>
               <div className="flex items-center justify-end gap-2 border-t border-border p-3">
-                <Button variant="outline" size="sm" className="rounded-[4px]" onClick={() => setEditing(false)}>
+                <Button variant="outline" size="sm" className="rounded-[4px]" onClick={cancelEditor}>
                   Cancel
                 </Button>
                 <Button
@@ -930,21 +1316,34 @@ export function WikiTab({ projects }: { projects: any[] }) {
                       <ArrowLeft className="mr-1 h-3 w-3" />
                       Back
                     </Button>
-                    <h3 className="flex items-center gap-2 text-base font-bold tracking-tight">
-                      {selected.pinned > 0 && <Pin className="h-3.5 w-3.5" style={{ color: WARNING }} />}
+                    <h3 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-lg font-bold leading-tight tracking-tight">
+                      {selected.pinned > 0 && <Pin className="h-4 w-4 shrink-0" style={{ color: WARNING }} />}
                       {selected.title}
                     </h3>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
-                      <Badge variant="outline" className="h-4 rounded-[2px] border-0 px-1 py-0 text-[9px]" style={{ backgroundColor: `${PROJECTS_PURPLE}14`, color: PROJECTS_PURPLE }}>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[10px] text-muted-foreground">
+                      <Badge
+                        variant="outline"
+                        className="h-4 rounded-[2px] border-0 px-1 py-0 text-[9px] font-semibold"
+                        style={{ backgroundColor: `${selCatColor}14`, color: selCatColor }}
+                      >
                         {selected.category || "General"}
                       </Badge>
                       {selected.projectKey && (
-                        <span className="font-mono font-semibold" style={{ color: selected.projectColor }}>
+                        <span
+                          className="rounded-[2px] bg-muted px-1 py-0 font-mono font-semibold"
+                          style={{ color: selected.projectColor || selProject?.color }}
+                        >
                           {selected.projectKey}
                         </span>
                       )}
-                      <span>by {selected.authorName || "—"}</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <AuthorAvatar name={selected.authorName} size="h-5 w-5" />
+                        <span className="font-medium text-foreground/80">{selected.authorName || "—"}</span>
+                      </span>
                       <span>· updated {relTime(selected.updatedAt || selected.createdAt)}</span>
+                      <span>
+                        · {selWords} {selWords === 1 ? "word" : "words"} · {selChars} characters
+                      </span>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">

@@ -302,9 +302,11 @@ export function ProjectsModule() {
       </div>
 
       {/* Full-page CRUD forms (render inside the module area only) */}
+      {/* "Back to <section>" reads as page navigation from Board/Tasks/… */}
       <TaskFormPage
         open={!!newTask}
         onOpenChange={(o) => !o && setNewTask(null)}
+        backLabel={`Back to ${section.label}`}
         defaultStatus={newTask?.status || "todo"}
         projectId={newTask?.projectId || ""}
         projects={projects}
@@ -329,6 +331,7 @@ export function ProjectsModule() {
         tasks={tasks}
         projects={projects}
         onClose={() => setEditingTaskId(null)}
+        backLabel={`Back to ${section.label}`}
         currentUser={user}
         team={team}
       />

@@ -205,6 +205,19 @@ export function BoardTab({
             Edit workflow
           </Button>
         )}
+        <span className="flex-1" />
+        {/* Explicit New Task entry — opens the full-page task form */}
+        <Button
+          size="sm"
+          className="rounded-[4px] text-white"
+          style={{ backgroundColor: PROJECTS_PURPLE }}
+          onClick={() =>
+            onNewTask(stages[0]?.id || "todo", selectedProjectId === "all" ? "" : selectedProjectId)
+          }
+        >
+          <Plus className="mr-1.5 h-3.5 w-3.5" />
+          New Task
+        </Button>
       </div>
 
       {loading ? (

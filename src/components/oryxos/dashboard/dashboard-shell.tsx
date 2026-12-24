@@ -1652,7 +1652,7 @@ function ReportIssueModal({
               <Bug className="h-[18px] w-[18px]" />
             </div>
             <div>
-              <h2 className="text-[15px] font-semibold text-foreground">Report a Bug</h2>
+              <DialogTitle className="text-[15px] font-semibold text-foreground">Report a Bug</DialogTitle>
               <p className="text-[11px] text-muted-foreground">Provide details so our team can resolve it</p>
             </div>
           </div>
