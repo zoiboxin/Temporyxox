@@ -1,0 +1,873 @@
+     1→"use client";
+     2→
+     3→import { useEffect, useMemo, useState } from "react";
+     4→import { motion } from "framer-motion";
+     5→import { toast } from "sonner";
+     6→import {
+     7→  Area,
+     8→  AreaChart,
+     9→  Bar,
+    10→  BarChart,
+    11→  CartesianGrid,
+    12→  Cell,
+    13→  Pie,
+    14→  PieChart,
+    15→  ResponsiveContainer,
+    16→  Tooltip,
+    17→  XAxis,
+    18→  YAxis,
+    19→  Legend,
+    20→} from "recharts";
+    21→import {
+    22→  Card,
+    23→  CardContent,
+    24→  CardHeader,
+    25→  CardTitle,
+    26→} from "@/components/ui/card";
+    27→import { Badge } from "@/components/ui/badge";
+    28→import { Button } from "@/components/ui/button";
+    29→import { Input } from "@/components/ui/input";
+    30→import { Label } from "@/components/ui/label";
+    31→import { Textarea } from "@/components/ui/textarea";
+    32→import {
+    33→  Dialog,
+    34→  DialogContent,
+    35→  DialogDescription,
+    36→  DialogFooter,
+    37→  DialogHeader,
+    38→  DialogTitle,
+    39→} from "@/components/ui/dialog";
+    40→import {
+    41→  Select,
+    42→  SelectContent,
+    43→  SelectItem,
+    44→  SelectTrigger,
+    45→  SelectValue,
+    46→} from "@/components/ui/select";
+    47→import {
+    48→  DropdownMenu,
+    49→  DropdownMenuContent,
+    50→  DropdownMenuItem,
+    51→  DropdownMenuTrigger,
+    52→} from "@/components/ui/dropdown-menu";
+    53→import {
+    54→  ShoppingCart,
+    55→  Plus,
+    56→  Search,
+    57→  MoreHorizontal,
+    58→  Trash2,
+    59→  Pencil,
+    60→  Eye,
+    61→  LayoutDashboard,
+    62→  FileText,
+    63→  CreditCard,
+    64→  Users,
+    65→  BarChart3,
+    66→  DollarSign,
+    67→  TrendingUp,
+    68→  TrendingDown,
+    69→  X,
+    70→  Download,
+    71→  Printer,
+    72→  Send,
+    73→  CheckCircle2,
+    74→  Clock,
+    75→  AlertCircle,
+    76→  Receipt,
+    77→  ArrowUpRight,
+    78→  ArrowDownRight,
+    79→} from "lucide-react";
+    80→import { ModuleHeader, ModuleSubTabs, StatCard, OFFICE } from "@/components/oryxos/shared/module-primitives";
+    81→import { cn } from "@/lib/utils";
+    82→
+    83→type Tab = "dashboard" | "orders" | "invoices" | "payments" | "customers" | "reports";
+    84→
+    85→interface OrderLine {
+    86→  id: string;
+    87→  productName: string;
+    88→  qty: number;
+    89→  price: number;
+    90→}
+    91→
+    92→interface Order {
+    93→  id: string;
+    94→  number: string;
+    95→  customer: string;
+    96→  customerId: string;
+    97→  date: string;
+    98→  status: "draft" | "pending" | "confirmed" | "shipped" | "delivered" | "cancelled";
+    99→  lines: OrderLine[];
+   100→  notes: string;
+   101→}
+   102→
+   103→interface Invoice {
+   104→  id: string;
+   105→  number: string;
+   106→  orderId: string;
+   107→  customer: string;
+   108→  date: string;
+   109→  dueDate: string;
+   110→  amount: number;
+   111→  tax: number;
+   112→  status: "draft" | "sent" | "paid" | "overdue" | "void";
+   113→}
+   114→
+   115→interface Payment {
+   116→  id: string;
+   117→  number: string;
+   118→  invoiceId: string;
+   119→  customer: string;
+   120→  amount: number;
+   121→  method: "card" | "bank" | "cash" | "cheque";
+   122→  date: string;
+   123→  status: "pending" | "completed" | "failed";
+   124→}
+   125→
+   126→interface Customer {
+   127→  id: string;
+   128→  name: string;
+   129→  email: string;
+   130→  phone: string;
+   131→  totalOrders: number;
+   132→  totalSpent: number;
+   133→  lastOrder: string;
+   134→  segment: "vip" | "regular" | "new";
+   135→}
+   136→
+   137→const TABS: { id: Tab; label: string; icon: any }[] = [
+   138→  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+   139→  { id: "orders", label: "Orders", icon: ShoppingCart },
+   140→  { id: "invoices", label: "Invoices", icon: FileText },
+   141→  { id: "payments", label: "Payments", icon: CreditCard },
+   142→  { id: "customers", label: "Customers", icon: Users },
+   143→  { id: "reports", label: "Reports", icon: BarChart3 },
+   144→];
+   145→
+   146→const ORDER_STATUS_META: Record<string, { bg: string; text: string; label: string; icon: any }> = {
+   147→  draft: { bg: "#EDEBE9", text: "#605E5C", label: "Draft", icon: FileText },
+   148→  pending: { bg: "#FFF4CE", text: "#806B00", label: "Pending", icon: Clock },
+   149→  confirmed: { bg: "#DEECF9", text: "#0078D4", label: "Confirmed", icon: CheckCircle2 },
+   150→  shipped: { bg: "#EAE3F2", text: "#5C2D91", label: "Shipped", icon: Send },
+   151→  delivered: { bg: "#DFF6DD", text: "#107C10", label: "Delivered", icon: CheckCircle2 },
+   152→  cancelled: { bg: "#FDE7E9", text: "#A4262C", label: "Cancelled", icon: X },
+   153→};
+   154→
+   155→const INVOICE_STATUS_META: Record<string, { bg: string; text: string; label: string }> = {
+   156→  draft: { bg: "#EDEBE9", text: "#605E5C", label: "Draft" },
+   157→  sent: { bg: "#DEECF9", text: "#0078D4", label: "Sent" },
+   158→  paid: { bg: "#DFF6DD", text: "#107C10", label: "Paid" },
+   159→  overdue: { bg: "#FDE7E9", text: "#A4262C", label: "Overdue" },
+   160→  void: { bg: "#EDEBE9", text: "#605E5C", label: "Void" },
+   161→};
+   162→
+   163→const PAYMENT_STATUS_META: Record<string, { bg: string; text: string; label: string }> = {
+   164→  pending: { bg: "#FFF4CE", text: "#806B00", label: "Pending" },
+   165→  completed: { bg: "#DFF6DD", text: "#107C10", label: "Completed" },
+   166→  failed: { bg: "#FDE7E9", text: "#A4262C", label: "Failed" },
+   167→};
+   168→
+   169→const mockCustomers: Customer[] = [
+   170→  { id: "c1", name: "Acme Corp", email: "billing@acme.com", phone: "+1 555 0100", totalOrders: 24, totalSpent: 145000, lastOrder: "2025-12-08", segment: "vip" },
+   171→  { id: "c2", name: "Globex Inc", email: "ap@globex.com", phone: "+1 555 0200", totalOrders: 12, totalSpent: 67000, lastOrder: "2025-12-05", segment: "regular" },
+   172→  { id: "c3", name: "Initech LLC", email: "pay@initech.com", phone: "+1 555 0300", totalOrders: 3, totalSpent: 12500, lastOrder: "2025-11-30", segment: "new" },
+   173→  { id: "c4", name: "Umbrella SA", email: "finance@umbrella.com", phone: "+1 555 0400", totalOrders: 45, totalSpent: 320000, lastOrder: "2025-12-09", segment: "vip" },
+   174→  { id: "c5", name: "Stark Industries", email: "ap@stark.com", phone: "+1 555 0500", totalOrders: 8, totalSpent: 45000, lastOrder: "2025-12-03", segment: "regular" },
+   175→];
+   176→
+   177→const mockOrders: Order[] = [
+   178→  { id: "o1", number: "ORD-001", customer: "Acme Corp", customerId: "c1", date: "2025-12-08", status: "confirmed", lines: [{ id: "l1", productName: "Enterprise License", qty: 1, price: 12000 }, { id: "l2", productName: "Onboarding", qty: 1, price: 3000 }], notes: "Renewal" },
+   179→  { id: "o2", number: "ORD-002", customer: "Globex Inc", customerId: "c2", date: "2025-12-05", status: "shipped", lines: [{ id: "l3", productName: "Hardware Kit", qty: 5, price: 1500 }], notes: "" },
+   180→  { id: "o3", number: "ORD-003", customer: "Umbrella SA", customerId: "c4", date: "2025-12-09", status: "pending", lines: [{ id: "l4", productName: "Cloud Storage 1TB", qty: 10, price: 200 }], notes: "Bulk order" },
+   181→  { id: "o4", number: "ORD-004", customer: "Stark Industries", customerId: "c5", date: "2025-12-03", status: "delivered", lines: [{ id: "l5", productName: "Consulting Hours", qty: 40, price: 250 }], notes: "" },
+   182→  { id: "o5", number: "ORD-005", customer: "Initech LLC", customerId: "c3", date: "2025-11-30", status: "delivered", lines: [{ id: "l6", productName: "Starter Plan", qty: 1, price: 2500 }], notes: "" },
+   183→  { id: "o6", number: "ORD-006", customer: "Acme Corp", customerId: "c1", date: "2025-12-07", status: "draft", lines: [{ id: "l7", productName: "Add-on Module", qty: 2, price: 800 }], notes: "" },
+   184→];
+   185→
+   186→const mockInvoices: Invoice[] = [
+   187→  { id: "i1", number: "INV-001", orderId: "o1", customer: "Acme Corp", date: "2025-12-08", dueDate: "2026-01-07", amount: 15000, tax: 750, status: "sent" },
+   188→  { id: "i2", number: "INV-002", orderId: "o2", customer: "Globex Inc", date: "2025-12-05", dueDate: "2026-01-04", amount: 7500, tax: 375, status: "paid" },
+   189→  { id: "i3", number: "INV-003", orderId: "o4", customer: "Stark Industries", date: "2025-12-03", dueDate: "2025-12-18", amount: 10000, tax: 500, status: "paid" },
+   190→  { id: "i4", number: "INV-004", orderId: "o5", customer: "Initech LLC", date: "2025-11-30", dueDate: "2025-12-15", amount: 2500, tax: 125, status: "overdue" },
+   191→  { id: "i5", number: "INV-005", orderId: "o3", customer: "Umbrella SA", date: "2025-12-09", dueDate: "2026-01-08", amount: 2000, tax: 100, status: "draft" },
+   192→];
+   193→
+   194→const mockPayments: Payment[] = [
+   195→  { id: "p1", number: "PAY-001", invoiceId: "i2", customer: "Globex Inc", amount: 7875, method: "card", date: "2025-12-06", status: "completed" },
+   196→  { id: "p2", number: "PAY-002", invoiceId: "i3", customer: "Stark Industries", amount: 10500, method: "bank", date: "2025-12-10", status: "completed" },
+   197→  { id: "p3", number: "PAY-003", invoiceId: "i1", customer: "Acme Corp", amount: 15750, method: "bank", date: "2025-12-09", status: "pending" },
+   198→  { id: "p4", number: "PAY-004", invoiceId: "i4", customer: "Initech LLC", amount: 2625, method: "cheque", date: "2025-12-01", status: "failed" },
+   199→];
+   200→
+   201→const PIE_COLORS = ["#0078D4", "#107C10", "#A4262C", "#FFB900", "#5C2D91", "#008575"];
+   202→
+   203→export function SalesModule() {
+   204→  const [tab, setTab] = useState<Tab>("dashboard");
+   205→  const [orders, setOrders] = useState<Order[]>(mockOrders);
+   206→  const [invoices, setInvoices] = useState<Invoice[]>(mockInvoices);
+   207→  const [payments, setPayments] = useState<Payment[]>(mockPayments);
+   208→  const [customers] = useState<Customer[]>(mockCustomers);
+   209→  const [orderDialogOpen, setOrderDialogOpen] = useState(false);
+   210→  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+   211→  const [viewOrder, setViewOrder] = useState<Order | null>(null);
+   212→
+   213→  useEffect(() => {
+   214→    const handler = (e: Event) => {
+   215→      const detail = (e as CustomEvent).detail;
+   216→      if (detail?.module === "sales") {
+   217→        setEditingOrder(null);
+   218→        setOrderDialogOpen(true);
+   219→      }
+   220→    };
+   221→    window.addEventListener("oryxos:toolbar-action", handler);
+   222→    return () => window.removeEventListener("oryxos:toolbar-action", handler);
+   223→  }, []);
+   224→
+   225→  const stats = useMemo(() => {
+   226→    const totalRevenue = invoices.filter((i) => i.status === "paid").reduce((s, i) => s + i.amount + i.tax, 0);
+   227→    const outstanding = invoices.filter((i) => i.status === "sent" || i.status === "overdue").reduce((s, i) => s + i.amount + i.tax, 0);
+   228→    return {
+   229→      totalOrders: orders.length,
+   230→      totalRevenue,
+   231→      outstanding,
+   232→      paidInvoices: invoices.filter((i) => i.status === "paid").length,
+   233→      pendingPayments: payments.filter((p) => p.status === "pending").length,
+   234→      totalCustomers: customers.length,
+   235→    };
+   236→  }, [orders, invoices, payments, customers]);
+   237→
+   238→  return (
+   239→    <div className="p-4 sm:p-6">
+   240→      <ModuleHeader
+   241→        icon={ShoppingCart}
+   242→        accent={OFFICE.success}
+   243→        title="Sales"
+   244→        description="Orders, invoices, payments and customer management."
+   245→        actions={
+   246→          <Button
+   247→            onClick={() => {
+   248→              setEditingOrder(null);
+   249→              setOrderDialogOpen(true);
+   250→            }}
+   251→            className="rounded-[4px] bg-[#107C10] hover:bg-[#0B5A0B]"
+   252→          >
+   253→            <Plus className="h-4 w-4" /> New Order
+   254→          </Button>
+   255→        }
+   256→      />
+   257→
+   258→      <ModuleSubTabs tabs={TABS} value={tab} onChange={(t: Tab) => setTab(t)} layoutId="sales-tab-active" />
+   259→
+   260→      <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+   261→        {tab === "dashboard" && <SalesDashboard stats={stats} orders={orders} invoices={invoices} payments={payments} />}
+   262→        {tab === "orders" && (
+   263→          <OrdersTab
+   264→            orders={orders}
+   265→            onEdit={(o) => { setEditingOrder(o); setOrderDialogOpen(true); }}
+   266→            onDelete={(id) => { setOrders((prev) => prev.filter((o) => o.id !== id)); toast.success("Order deleted"); }}
+   267→            onView={setViewOrder}
+   268→          />
+   269→        )}
+   270→        {tab === "invoices" && (
+   271→          <InvoicesTab
+   272→            invoices={invoices}
+   273→            onMarkPaid={(id) => {
+   274→              setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, status: "paid" } : i)));
+   275→              toast.success("Invoice marked as paid");
+   276→            }}
+   277→            onSend={(id) => {
+   278→              setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, status: "sent" } : i)));
+   279→              toast.success("Invoice sent");
+   280→            }}
+   281→            onVoid={(id) => {
+   282→              setInvoices((prev) => prev.map((i) => (i.id === id ? { ...i, status: "void" } : i)));
+   283→              toast.success("Invoice voided");
+   284→            }}
+   285→          />
+   286→        )}
+   287→        {tab === "payments" && (
+   288→          <PaymentsTab
+   289→            payments={payments}
+   290→            invoices={invoices}
+   291→            onMarkCompleted={(id) => {
+   292→              setPayments((prev) => prev.map((p) => (p.id === id ? { ...p, status: "completed" } : p)));
+   293→              toast.success("Payment completed");
+   294→            }}
+   295→          />
+   296→        )}
+   297→        {tab === "customers" && <CustomersTab customers={customers} />}
+   298→        {tab === "reports" && <SalesReports orders={orders} invoices={invoices} customers={customers} />}
+   299→      </motion.div>
+   300→
+   301→      <OrderDialog
+   302→        open={orderDialogOpen}
+   303→        onOpenChange={setOrderDialogOpen}
+   304→        editing={editingOrder}
+   305→        customers={customers}
+   306→        onSave={(data) => {
+   307→          if (editingOrder) {
+   308→            setOrders((prev) => prev.map((o) => (o.id === editingOrder.id ? (data as Order) : o)));
+   309→            toast.success("Order updated");
+   310→          } else {
+   311→            setOrders((prev) => [{ ...data, id: `o${Date.now()}`, number: `ORD-${String(prev.length + 1).padStart(3, "0")}` } as Order, ...prev]);
+   312→            toast.success("Order created");
+   313→          }
+   314→          setOrderDialogOpen(false);
+   315→          setEditingOrder(null);
+   316→        }}
+   317→      />
+   318→
+   319→      <Dialog open={!!viewOrder} onOpenChange={(o) => !o && setViewOrder(null)}>
+   320→        <DialogContent className="rounded-[4px] sm:max-w-[640px]">
+   321→          {viewOrder ? <OrderDetail order={viewOrder} /> : null}
+   322→        </DialogContent>
+   323→      </Dialog>
+   324→    </div>
+   325→  );
+   326→}
+   327→
+   328→// ────────────────────────────────────────────────────────────────────────────
+   329→// Dashboard
+   330→// ────────────────────────────────────────────────────────────────────────────
+   331→function SalesDashboard({ stats, orders, invoices, payments }: any) {
+   332→  const monthly = [
+   333→    { month: "Aug", revenue: 42000 },
+   334→    { month: "Sep", revenue: 51000 },
+   335→    { month: "Oct", revenue: 47000 },
+   336→    { month: "Nov", revenue: 63000 },
+   337→    { month: "Dec", revenue: 78000 },
+   338→  ];
+   339→  const statusBreakdown = Object.entries(ORDER_STATUS_META).map(([k, v]) => ({
+   340→    name: v.label,
+   341→    value: orders.filter((o: Order) => o.status === k).length,
+   342→  })).filter((s: any) => s.value > 0);
+   343→
+   344→  return (
+   345→    <div className="space-y-4">
+   346→      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+   347→        <StatCard icon={DollarSign} label="Revenue" value={`$${(stats.totalRevenue / 1000).toFixed(1)}k`} accent={OFFICE.success} hint="paid invoices" />
+   348→        <StatCard icon={Clock} label="Outstanding" value={`$${(stats.outstanding / 1000).toFixed(1)}k`} accent={OFFICE.warning} hint="awaiting payment" />
+   349→        <StatCard icon={ShoppingCart} label="Orders" value={stats.totalOrders} accent={OFFICE.primary} />
+   350→        <StatCard icon={Users} label="Customers" value={stats.totalCustomers} accent={OFFICE.purple} />
+   351→      </div>
+   352→
+   353→      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+   354→        <Card className="rounded-[4px] border-[#EDEBE9]">
+   355→          <CardHeader className="p-3"><CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Revenue Trend</CardTitle></CardHeader>
+   356→          <CardContent className="p-3">
+   357→            <ResponsiveContainer width="100%" height={260}>
+   358→              <AreaChart data={monthly}>
+   359→                <defs>
+   360→                  <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
+   361→                    <stop offset="5%" stopColor="#107C10" stopOpacity={0.3} />
+   362→                    <stop offset="95%" stopColor="#107C10" stopOpacity={0} />
+   363→                  </linearGradient>
+   364→                </defs>
+   365→                <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" />
+   366→                <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#605E5C" }} />
+   367→                <YAxis tick={{ fontSize: 11, fill: "#605E5C" }} />
+   368→                <Tooltip contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }} />
+   369→                <Area type="monotone" dataKey="revenue" stroke="#107C10" fill="url(#rev)" strokeWidth={2} />
+   370→              </AreaChart>
+   371→            </ResponsiveContainer>
+   372→          </CardContent>
+   373→        </Card>
+   374→
+   375→        <Card className="rounded-[4px] border-[#EDEBE9]">
+   376→          <CardHeader className="p-3"><CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Order Status</CardTitle></CardHeader>
+   377→          <CardContent className="p-3">
+   378→            <ResponsiveContainer width="100%" height={260}>
+   379→              <PieChart>
+   380→                <Pie data={statusBreakdown} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
+   381→                  {statusBreakdown.map((_: any, i: number) => (
+   382→                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+   383→                  ))}
+   384→                </Pie>
+   385→                <Tooltip contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }} />
+   386→                <Legend wrapperStyle={{ fontSize: 11 }} />
+   387→              </PieChart>
+   388→            </ResponsiveContainer>
+   389→          </CardContent>
+   390→        </Card>
+   391→      </div>
+   392→
+   393→      <Card className="rounded-[4px] border-[#EDEBE9]">
+   394→        <CardHeader className="p-3"><CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Recent Payments</CardTitle></CardHeader>
+   395→        <CardContent className="space-y-2 p-3">
+   396→          {payments.slice(0, 5).map((p: Payment) => (
+   397→            <div key={p.id} className="flex items-center gap-3 rounded-[4px] border border-[#EDEBE9] p-2">
+   398→              <span className="flex h-8 w-8 items-center justify-center rounded-[4px]" style={{ backgroundColor: `${PAYMENT_STATUS_META[p.status].text}15` }}>
+   399→                <CreditCard className="h-4 w-4" style={{ color: PAYMENT_STATUS_META[p.status].text }} />
+   400→              </span>
+   401→              <div className="flex-1">
+   402→                <div className="text-sm font-medium" style={{ color: OFFICE.text }}>{p.customer}</div>
+   403→                <div className="text-xs text-muted-foreground">{p.number} • {p.method}</div>
+   404→              </div>
+   405→              <div className="text-sm font-bold" style={{ color: OFFICE.success }}>${p.amount.toLocaleString()}</div>
+   406→              <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: PAYMENT_STATUS_META[p.status].bg, color: PAYMENT_STATUS_META[p.status].text }}>
+   407→                {PAYMENT_STATUS_META[p.status].label}
+   408→              </Badge>
+   409→            </div>
+   410→          ))}
+   411→        </CardContent>
+   412→      </Card>
+   413→    </div>
+   414→  );
+   415→}
+   416→
+   417→// ────────────────────────────────────────────────────────────────────────────
+   418→// Orders tab
+   419→// ────────────────────────────────────────────────────────────────────────────
+   420→function OrdersTab({ orders, onEdit, onDelete, onView }: { orders: Order[]; onEdit: (o: Order) => void; onDelete: (id: string) => void; onView: (o: Order) => void; }) {
+   421→  const [search, setSearch] = useState("");
+   422→  const filtered = orders.filter((o) =>
+   423→    o.number.toLowerCase().includes(search.toLowerCase()) ||
+   424→    o.customer.toLowerCase().includes(search.toLowerCase())
+   425→  );
+   426→  return (
+   427→    <Card className="rounded-[4px] border-[#EDEBE9]">
+   428→      <CardContent className="p-3">
+   429→        <div className="mb-3 flex items-center gap-2">
+   430→          <div className="relative flex-1 max-w-md">
+   431→            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+   432→            <Input placeholder="Search orders..." value={search} onChange={(e) => setSearch(e.target.value)} className="rounded-[4px] border-[#EDEBE9] pl-8" />
+   433→          </div>
+   434→        </div>
+   435→        <div className="overflow-x-auto">
+   436→          <table className="w-full text-sm">
+   437→            <thead>
+   438→              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
+   439→                <th className="px-3 py-2 font-medium">Order #</th>
+   440→                <th className="px-3 py-2 font-medium">Customer</th>
+   441→                <th className="px-3 py-2 font-medium">Date</th>
+   442→                <th className="px-3 py-2 font-medium">Items</th>
+   443→                <th className="px-3 py-2 font-medium">Total</th>
+   444→                <th className="px-3 py-2 font-medium">Status</th>
+   445→                <th className="px-3 py-2"></th>
+   446→              </tr>
+   447→            </thead>
+   448→            <tbody>
+   449→              {filtered.map((o) => {
+   450→                const total = o.lines.reduce((s, l) => s + l.qty * l.price, 0);
+   451→                return (
+   452→                  <tr key={o.id} className="cursor-pointer border-b border-[#EDEBE9] last:border-0 hover:bg-[#FAF9F8]" onClick={() => onView(o)}>
+   453→                    <td className="px-3 py-2.5 font-mono text-xs">{o.number}</td>
+   454→                    <td className="px-3 py-2.5"><div className="font-medium" style={{ color: OFFICE.text }}>{o.customer}</div></td>
+   455→                    <td className="px-3 py-2.5 text-xs">{new Date(o.date).toLocaleDateString()}</td>
+   456→                    <td className="px-3 py-2.5 text-xs">{o.lines.reduce((s, l) => s + l.qty, 0)}</td>
+   457→                    <td className="px-3 py-2.5 font-semibold" style={{ color: OFFICE.success }}>${total.toLocaleString()}</td>
+   458→                    <td className="px-3 py-2.5">
+   459→                      <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: ORDER_STATUS_META[o.status].bg, color: ORDER_STATUS_META[o.status].text }}>
+   460→                        {ORDER_STATUS_META[o.status].label}
+   461→                      </Badge>
+   462→                    </td>
+   463→                    <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+   464→                      <DropdownMenu>
+   465→                        <DropdownMenuTrigger asChild>
+   466→                          <button className="text-[#605E5C] hover:text-[#323130]"><MoreHorizontal className="h-4 w-4" /></button>
+   467→                        </DropdownMenuTrigger>
+   468→                        <DropdownMenuContent align="end" className="rounded-[4px]">
+   469→                          <DropdownMenuItem onClick={() => onView(o)}><Eye className="mr-2 h-3.5 w-3.5" /> View</DropdownMenuItem>
+   470→                          <DropdownMenuItem onClick={() => onEdit(o)}><Pencil className="mr-2 h-3.5 w-3.5" /> Edit</DropdownMenuItem>
+   471→                          <DropdownMenuItem onClick={() => onDelete(o.id)} className="text-[#A4262C]"><Trash2 className="mr-2 h-3.5 w-3.5" /> Delete</DropdownMenuItem>
+   472→                        </DropdownMenuContent>
+   473→                      </DropdownMenu>
+   474→                    </td>
+   475→                  </tr>
+   476→                );
+   477→              })}
+   478→            </tbody>
+   479→          </table>
+   480→        </div>
+   481→      </CardContent>
+   482→    </Card>
+   483→  );
+   484→}
+   485→
+   486→// ────────────────────────────────────────────────────────────────────────────
+   487→// Invoices tab
+   488→// ────────────────────────────────────────────────────────────────────────────
+   489→function InvoicesTab({ invoices, onMarkPaid, onSend, onVoid }: any) {
+   490→  return (
+   491→    <Card className="rounded-[4px] border-[#EDEBE9]">
+   492→      <CardContent className="p-0">
+   493→        <div className="overflow-x-auto">
+   494→          <table className="w-full text-sm">
+   495→            <thead>
+   496→              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
+   497→                <th className="px-3 py-2 font-medium">Invoice #</th>
+   498→                <th className="px-3 py-2 font-medium">Customer</th>
+   499→                <th className="px-3 py-2 font-medium">Date</th>
+   500→                <th className="px-3 py-2 font-medium">Due</th>
+   501→                <th className="px-3 py-2 font-medium">Amount</th>
+   502→                <th className="px-3 py-2 font-medium">Status</th>
+   503→                <th className="px-3 py-2"></th>
+   504→              </tr>
+   505→            </thead>
+   506→            <tbody>
+   507→              {invoices.map((i: Invoice) => (
+   508→                <tr key={i.id} className="border-b border-[#EDEBE9] last:border-0 hover:bg-[#FAF9F8]">
+   509→                  <td className="px-3 py-2.5 font-mono text-xs">{i.number}</td>
+   510→                  <td className="px-3 py-2.5"><div className="font-medium" style={{ color: OFFICE.text }}>{i.customer}</div></td>
+   511→                  <td className="px-3 py-2.5 text-xs">{new Date(i.date).toLocaleDateString()}</td>
+   512→                  <td className="px-3 py-2.5 text-xs">{new Date(i.dueDate).toLocaleDateString()}</td>
+   513→                  <td className="px-3 py-2.5 font-semibold">${(i.amount + i.tax).toLocaleString()}</td>
+   514→                  <td className="px-3 py-2.5">
+   515→                    <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: INVOICE_STATUS_META[i.status].bg, color: INVOICE_STATUS_META[i.status].text }}>
+   516→                      {INVOICE_STATUS_META[i.status].label}
+   517→                    </Badge>
+   518→                  </td>
+   519→                  <td className="px-3 py-2.5 text-right">
+   520→                    <DropdownMenu>
+   521→                      <DropdownMenuTrigger asChild>
+   522→                        <button className="text-[#605E5C] hover:text-[#323130]"><MoreHorizontal className="h-4 w-4" /></button>
+   523→                      </DropdownMenuTrigger>
+   524→                      <DropdownMenuContent align="end" className="rounded-[4px]">
+   525→                        <DropdownMenuItem onClick={() => onSend(i.id)}><Send className="mr-2 h-3.5 w-3.5" /> Send</DropdownMenuItem>
+   526→                        <DropdownMenuItem onClick={() => onMarkPaid(i.id)}><CheckCircle2 className="mr-2 h-3.5 w-3.5" /> Mark Paid</DropdownMenuItem>
+   527→                        <DropdownMenuItem onClick={() => toast.success("Downloading PDF...")}><Download className="mr-2 h-3.5 w-3.5" /> PDF</DropdownMenuItem>
+   528→                        <DropdownMenuItem onClick={() => onVoid(i.id)} className="text-[#A4262C]"><X className="mr-2 h-3.5 w-3.5" /> Void</DropdownMenuItem>
+   529→                      </DropdownMenuContent>
+   530→                    </DropdownMenu>
+   531→                  </td>
+   532→                </tr>
+   533→              ))}
+   534→            </tbody>
+   535→          </table>
+   536→        </div>
+   537→      </CardContent>
+   538→    </Card>
+   539→  );
+   540→}
+   541→
+   542→// ────────────────────────────────────────────────────────────────────────────
+   543→// Payments tab
+   544→// ────────────────────────────────────────────────────────────────────────────
+   545→function PaymentsTab({ payments, invoices, onMarkCompleted }: any) {
+   546→  return (
+   547→    <Card className="rounded-[4px] border-[#EDEBE9]">
+   548→      <CardContent className="p-0">
+   549→        <div className="overflow-x-auto">
+   550→          <table className="w-full text-sm">
+   551→            <thead>
+   552→              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
+   553→                <th className="px-3 py-2 font-medium">Payment #</th>
+   554→                <th className="px-3 py-2 font-medium">Customer</th>
+   555→                <th className="px-3 py-2 font-medium">Invoice</th>
+   556→                <th className="px-3 py-2 font-medium">Amount</th>
+   557→                <th className="px-3 py-2 font-medium">Method</th>
+   558→                <th className="px-3 py-2 font-medium">Date</th>
+   559→                <th className="px-3 py-2 font-medium">Status</th>
+   560→                <th className="px-3 py-2"></th>
+   561→              </tr>
+   562→            </thead>
+   563→            <tbody>
+   564→              {payments.map((p: Payment) => {
+   565→                const inv = invoices.find((i: Invoice) => i.id === p.invoiceId);
+   566→                return (
+   567→                  <tr key={p.id} className="border-b border-[#EDEBE9] last:border-0 hover:bg-[#FAF9F8]">
+   568→                    <td className="px-3 py-2.5 font-mono text-xs">{p.number}</td>
+   569→                    <td className="px-3 py-2.5"><div className="font-medium" style={{ color: OFFICE.text }}>{p.customer}</div></td>
+   570→                    <td className="px-3 py-2.5 text-xs font-mono">{inv?.number || "—"}</td>
+   571→                    <td className="px-3 py-2.5 font-semibold" style={{ color: OFFICE.success }}>${p.amount.toLocaleString()}</td>
+   572→                    <td className="px-3 py-2.5 text-xs capitalize">{p.method}</td>
+   573→                    <td className="px-3 py-2.5 text-xs">{new Date(p.date).toLocaleDateString()}</td>
+   574→                    <td className="px-3 py-2.5">
+   575→                      <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: PAYMENT_STATUS_META[p.status].bg, color: PAYMENT_STATUS_META[p.status].text }}>
+   576→                        {PAYMENT_STATUS_META[p.status].label}
+   577→                      </Badge>
+   578→                    </td>
+   579→                    <td className="px-3 py-2.5 text-right">
+   580→                      {p.status === "pending" ? (
+   581→                        <Button size="sm" variant="outline" className="rounded-[4px]" onClick={() => onMarkCompleted(p.id)}>
+   582→                          <CheckCircle2 className="h-3.5 w-3.5" /> Complete
+   583→                        </Button>
+   584→                      ) : null}
+   585→                    </td>
+   586→                  </tr>
+   587→                );
+   588→              })}
+   589→            </tbody>
+   590→          </table>
+   591→        </div>
+   592→      </CardContent>
+   593→    </Card>
+   594→  );
+   595→}
+   596→
+   597→// ────────────────────────────────────────────────────────────────────────────
+   598→// Customers tab
+   599→// ────────────────────────────────────────────────────────────────────────────
+   600→function CustomersTab({ customers }: { customers: Customer[] }) {
+   601→  const [search, setSearch] = useState("");
+   602→  const filtered = customers.filter((c) => c.name.toLowerCase().includes(search.toLowerCase()));
+   603→  const SEGMENT_META: Record<string, { bg: string; text: string }> = {
+   604→    vip: { bg: "#FFF4CE", text: "#806B00" },
+   605→    regular: { bg: "#DEECF9", text: "#0078D4" },
+   606→    new: { bg: "#DFF6DD", text: "#107C10" },
+   607→  };
+   608→  return (
+   609→    <Card className="rounded-[4px] border-[#EDEBE9]">
+   610→      <CardContent className="p-3">
+   611→        <div className="mb-3 flex items-center gap-2">
+   612→          <div className="relative flex-1 max-w-md">
+   613→            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+   614→            <Input placeholder="Search customers..." value={search} onChange={(e) => setSearch(e.target.value)} className="rounded-[4px] border-[#EDEBE9] pl-8" />
+   615→          </div>
+   616→        </div>
+   617→        <div className="overflow-x-auto">
+   618→          <table className="w-full text-sm">
+   619→            <thead>
+   620→              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
+   621→                <th className="px-3 py-2 font-medium">Customer</th>
+   622→                <th className="px-3 py-2 font-medium">Email</th>
+   623→                <th className="px-3 py-2 font-medium">Orders</th>
+   624→                <th className="px-3 py-2 font-medium">Total Spent</th>
+   625→                <th className="px-3 py-2 font-medium">Last Order</th>
+   626→                <th className="px-3 py-2 font-medium">Segment</th>
+   627→              </tr>
+   628→            </thead>
+   629→            <tbody>
+   630→              {filtered.map((c) => (
+   631→                <tr key={c.id} className="border-b border-[#EDEBE9] last:border-0 hover:bg-[#FAF9F8]">
+   632→                  <td className="px-3 py-2.5"><div className="font-medium" style={{ color: OFFICE.text }}>{c.name}</div></td>
+   633→                  <td className="px-3 py-2.5 text-xs"><a href={`mailto:${c.email}`} className="text-[#0078D4] hover:underline">{c.email}</a></td>
+   634→                  <td className="px-3 py-2.5 text-xs">{c.totalOrders}</td>
+   635→                  <td className="px-3 py-2.5 font-semibold" style={{ color: OFFICE.success }}>${c.totalSpent.toLocaleString()}</td>
+   636→                  <td className="px-3 py-2.5 text-xs">{new Date(c.lastOrder).toLocaleDateString()}</td>
+   637→                  <td className="px-3 py-2.5">
+   638→                    <Badge variant="secondary" className="rounded-[3px] uppercase" style={{ backgroundColor: SEGMENT_META[c.segment].bg, color: SEGMENT_META[c.segment].text }}>
+   639→                      {c.segment}
+   640→                    </Badge>
+   641→                  </td>
+   642→                </tr>
+   643→              ))}
+   644→            </tbody>
+   645→          </table>
+   646→        </div>
+   647→      </CardContent>
+   648→    </Card>
+   649→  );
+   650→}
+   651→
+   652→// ────────────────────────────────────────────────────────────────────────────
+   653→// Reports
+   654→// ────────────────────────────────────────────────────────────────────────────
+   655→function SalesReports({ orders, invoices, customers }: any) {
+   656→  const topCustomers = [...customers].sort((a, b) => b.totalSpent - a.totalSpent).slice(0, 5);
+   657→  return (
+   658→    <div className="space-y-4">
+   659→      <Card className="rounded-[4px] border-[#EDEBE9]">
+   660→        <CardHeader className="p-3"><CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Top Customers</CardTitle></CardHeader>
+   661→        <CardContent className="p-3">
+   662→          <ResponsiveContainer width="100%" height={260}>
+   663→            <BarChart data={topCustomers} layout="vertical">
+   664→              <CartesianGrid strokeDasharray="3 3" stroke="#EDEBE9" />
+   665→              <XAxis type="number" tick={{ fontSize: 10, fill: "#605E5C" }} />
+   666→              <YAxis dataKey="name" type="category" tick={{ fontSize: 10, fill: "#605E5C" }} width={120} />
+   667→              <Tooltip contentStyle={{ borderRadius: 4, border: "1px solid #EDEBE9", fontSize: 12 }} />
+   668→              <Bar dataKey="totalSpent" fill="#107C10" radius={[0, 4, 4, 0]} />
+   669→            </BarChart>
+   670→          </ResponsiveContainer>
+   671→        </CardContent>
+   672→      </Card>
+   673→      <Card className="rounded-[4px] border-[#EDEBE9]">
+   674→        <CardHeader className="flex flex-row items-center justify-between p-3">
+   675→          <CardTitle className="text-sm font-semibold" style={{ color: OFFICE.text }}>Sales Summary</CardTitle>
+   676→          <Button size="sm" variant="outline" className="rounded-[4px]" onClick={() => toast.success("Report exported")}><Download className="h-3.5 w-3.5" /> Export</Button>
+   677→        </CardHeader>
+   678→        <CardContent className="p-3">
+   679→          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+   680→            <div className="rounded-[4px] border border-[#EDEBE9] p-3 text-center">
+   681→              <div className="text-2xl font-bold" style={{ color: OFFICE.primary }}>{orders.length}</div>
+   682→              <div className="text-xs text-muted-foreground">Total orders</div>
+   683→            </div>
+   684→            <div className="rounded-[4px] border border-[#EDEBE9] p-3 text-center">
+   685→              <div className="text-2xl font-bold" style={{ color: OFFICE.success }}>{invoices.filter((i: Invoice) => i.status === "paid").length}</div>
+   686→              <div className="text-xs text-muted-foreground">Paid invoices</div>
+   687→            </div>
+   688→            <div className="rounded-[4px] border border-[#EDEBE9] p-3 text-center">
+   689→              <div className="text-2xl font-bold" style={{ color: OFFICE.warning }}>{invoices.filter((i: Invoice) => i.status === "sent").length}</div>
+   690→              <div className="text-xs text-muted-foreground">Pending invoices</div>
+   691→            </div>
+   692→            <div className="rounded-[4px] border border-[#EDEBE9] p-3 text-center">
+   693→              <div className="text-2xl font-bold" style={{ color: OFFICE.danger }}>{invoices.filter((i: Invoice) => i.status === "overdue").length}</div>
+   694→              <div className="text-xs text-muted-foreground">Overdue</div>
+   695→            </div>
+   696→          </div>
+   697→        </CardContent>
+   698→      </Card>
+   699→    </div>
+   700→  );
+   701→}
+   702→
+   703→// ────────────────────────────────────────────────────────────────────────────
+   704→// Order Dialog (with line items)
+   705→// ────────────────────────────────────────────────────────────────────────────
+   706→function OrderDialog({ open, onOpenChange, editing, customers, onSave }: any) {
+   707→  const [form, setForm] = useState<Partial<Order>>({});
+   708→  useEffect(() => {
+   709→    if (open) {
+   710→      setForm(
+   711→        editing || {
+   712→          number: "",
+   713→          customer: customers[0]?.name || "",
+   714→          customerId: customers[0]?.id || "",
+   715→          date: new Date().toISOString().slice(0, 10),
+   716→          status: "draft",
+   717→          lines: [{ id: `l${Date.now()}`, productName: "", qty: 1, price: 0 }],
+   718→          notes: "",
+   719→        }
+   720→      );
+   721→    }
+   722→  }, [open, editing]);
+   723→
+   724→  const updateLine = (id: string, patch: Partial<OrderLine>) => {
+   725→    setForm({ ...form, lines: (form.lines || []).map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+   726→  };
+   727→  const addLine = () => setForm({ ...form, lines: [...(form.lines || []), { id: `l${Date.now()}`, productName: "", qty: 1, price: 0 }] });
+   728→  const removeLine = (id: string) => setForm({ ...form, lines: (form.lines || []).filter((l) => l.id !== id) });
+   729→
+   730→  const total = (form.lines || []).reduce((s, l) => s + l.qty * l.price, 0);
+   731→
+   732→  return (
+   733→    <Dialog open={open} onOpenChange={onOpenChange}>
+   734→      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-[4px] sm:max-w-[640px]">
+   735→        <DialogHeader>
+   736→          <DialogTitle>{editing ? "Edit Order" : "New Order"}</DialogTitle>
+   737→          <DialogDescription>{editing ? "Update order details and line items." : "Create a new sales order."}</DialogDescription>
+   738→        </DialogHeader>
+   739→        <div className="space-y-3">
+   740→          <div className="grid grid-cols-2 gap-3">
+   741→            <div>
+   742→              <Label className="text-xs">Customer</Label>
+   743→              <Select value={form.customerId} onValueChange={(v) => {
+   744→                const c = customers.find((x: Customer) => x.id === v);
+   745→                setForm({ ...form, customerId: v, customer: c?.name || "" });
+   746→              }}>
+   747→                <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
+   748→                <SelectContent>
+   749→                  {customers.map((c: Customer) => (<SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>))}
+   750→                </SelectContent>
+   751→              </Select>
+   752→            </div>
+   753→            <div>
+   754→              <Label className="text-xs">Date</Label>
+   755→              <Input type="date" value={form.date || ""} onChange={(e) => setForm({ ...form, date: e.target.value })} className="rounded-[4px]" />
+   756→            </div>
+   757→          </div>
+   758→          <div>
+   759→            <Label className="text-xs">Status</Label>
+   760→            <Select value={form.status} onValueChange={(v: any) => setForm({ ...form, status: v })}>
+   761→              <SelectTrigger className="rounded-[4px]"><SelectValue /></SelectTrigger>
+   762→              <SelectContent>
+   763→                {Object.entries(ORDER_STATUS_META).map(([k, v]) => (<SelectItem key={k} value={k}>{v.label}</SelectItem>))}
+   764→              </SelectContent>
+   765→            </Select>
+   766→          </div>
+   767→          <div>
+   768→            <div className="mb-2 flex items-center justify-between">
+   769→              <Label className="text-xs">Line Items</Label>
+   770→              <Button size="sm" variant="outline" className="rounded-[4px]" onClick={addLine}><Plus className="h-3 w-3" /> Add Line</Button>
+   771→            </div>
+   772→            <div className="space-y-2">
+   773→              {(form.lines || []).map((l) => (
+   774→                <div key={l.id} className="grid grid-cols-[1fr_60px_100px_32px] gap-2">
+   775→                  <Input placeholder="Product name" value={l.productName} onChange={(e) => updateLine(l.id, { productName: e.target.value })} className="rounded-[4px]" />
+   776→                  <Input type="number" placeholder="Qty" value={l.qty} onChange={(e) => updateLine(l.id, { qty: Number(e.target.value) })} className="rounded-[4px]" />
+   777→                  <Input type="number" placeholder="Price" value={l.price} onChange={(e) => updateLine(l.id, { price: Number(e.target.value) })} className="rounded-[4px]" />
+   778→                  <Button size="sm" variant="ghost" onClick={() => removeLine(l.id)}><X className="h-3.5 w-3.5" /></Button>
+   779→                </div>
+   780→              ))}
+   781→            </div>
+   782→            <div className="mt-2 text-right text-sm">
+   783→              <span className="text-muted-foreground">Total: </span>
+   784→              <span className="text-lg font-bold" style={{ color: OFFICE.success }}>${total.toLocaleString()}</span>
+   785→            </div>
+   786→          </div>
+   787→          <div>
+   788→            <Label className="text-xs">Notes</Label>
+   789→            <Textarea value={form.notes || ""} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} className="rounded-[4px]" />
+   790→          </div>
+   791→        </div>
+   792→        <DialogFooter>
+   793→          <Button variant="outline" onClick={() => onOpenChange(false)} className="rounded-[4px]">Cancel</Button>
+   794→          <Button
+   795→            onClick={() => {
+   796→              if (!form.customerId) {
+   797→                toast.error("Customer is required");
+   798→                return;
+   799→              }
+   800→              onSave({ ...form, id: editing?.id || "" });
+   801→            }}
+   802→            className="rounded-[4px] bg-[#107C10] hover:bg-[#0B5A0B]"
+   803→          >
+   804→            {editing ? "Save Changes" : "Create Order"}
+   805→          </Button>
+   806→        </DialogFooter>
+   807→      </DialogContent>
+   808→    </Dialog>
+   809→  );
+   810→}
+   811→
+   812→// ────────────────────────────────────────────────────────────────────────────
+   813→// Order detail
+   814→// ────────────────────────────────────────────────────────────────────────────
+   815→function OrderDetail({ order }: { order: Order }) {
+   816→  const total = order.lines.reduce((s, l) => s + l.qty * l.price, 0);
+   817→  return (
+   818→    <div>
+   819→      <DialogHeader>
+   820→        <DialogTitle className="flex items-center gap-2">
+   821→          <span className="font-mono text-base">{order.number}</span>
+   822→          <Badge variant="secondary" className="rounded-[3px]" style={{ backgroundColor: ORDER_STATUS_META[order.status].bg, color: ORDER_STATUS_META[order.status].text }}>
+   823→            {ORDER_STATUS_META[order.status].label}
+   824→          </Badge>
+   825→        </DialogTitle>
+   826→        <DialogDescription>
+   827→          {order.customer} • {new Date(order.date).toLocaleDateString()}
+   828→        </DialogDescription>
+   829→      </DialogHeader>
+   830→      <div className="mt-4 space-y-3">
+   831→        <div className="rounded-[4px] border border-[#EDEBE9]">
+   832→          <table className="w-full text-sm">
+   833→            <thead>
+   834→              <tr className="border-b border-[#EDEBE9] bg-[#FAF9F8] text-left text-xs uppercase tracking-wide text-muted-foreground">
+   835→                <th className="px-3 py-2 font-medium">Product</th>
+   836→                <th className="px-3 py-2 font-medium">Qty</th>
+   837→                <th className="px-3 py-2 font-medium">Price</th>
+   838→                <th className="px-3 py-2 font-medium text-right">Subtotal</th>
+   839→              </tr>
+   840→            </thead>
+   841→            <tbody>
+   842→              {order.lines.map((l) => (
+   843→                <tr key={l.id} className="border-b border-[#EDEBE9] last:border-0">
+   844→                  <td className="px-3 py-2">{l.productName}</td>
+   845→                  <td className="px-3 py-2">{l.qty}</td>
+   846→                  <td className="px-3 py-2">${l.price.toLocaleString()}</td>
+   847→                  <td className="px-3 py-2 text-right font-medium">${(l.qty * l.price).toLocaleString()}</td>
+   848→                </tr>
+   849→              ))}
+   850→            </tbody>
+   851→            <tfoot>
+   852→              <tr className="bg-[#FAF9F8]">
+   853→                <td colSpan={3} className="px-3 py-2 text-right font-medium">Total:</td>
+   854→                <td className="px-3 py-2 text-right text-lg font-bold" style={{ color: OFFICE.success }}>${total.toLocaleString()}</td>
+   855→              </tr>
+   856→            </tfoot>
+   857→          </table>
+   858→        </div>
+   859→        {order.notes ? (
+   860→          <div className="rounded-[4px] border border-[#EDEBE9] p-3">
+   861→            <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Notes</div>
+   862→            <p className="mt-1 text-sm" style={{ color: OFFICE.text }}>{order.notes}</p>
+   863→          </div>
+   864→        ) : null}
+   865→        <div className="flex justify-end gap-2">
+   866→          <Button variant="outline" className="rounded-[4px]" onClick={() => toast.success("Printing...")}><Printer className="h-4 w-4" /> Print</Button>
+   867→          <Button className="rounded-[4px] bg-[#0078D4] hover:bg-[#106EBE]" onClick={() => toast.success("Invoice generated")}><FileText className="h-4 w-4" /> Generate Invoice</Button>
+   868→        </div>
+   869→      </div>
+   870→    </div>
+   871→  );
+   872→}
+   873→
