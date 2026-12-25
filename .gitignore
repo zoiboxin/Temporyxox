@@ -58,3 +58,4 @@ mini-services/assets-service/assets.db-shm
 mini-services/assets-service/assets.db-wal
 mini-services/assets-service/assets.db.backup-*
 
+tool-results/
