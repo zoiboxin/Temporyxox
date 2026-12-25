@@ -73,6 +73,34 @@ db.exec(`
     createdAt TEXT DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS estimates (
+    id TEXT PRIMARY KEY,
+    tenantId TEXT NOT NULL,
+    estimateNo TEXT NOT NULL,
+    customerId TEXT,
+    customerName TEXT,
+    status TEXT DEFAULT 'draft',
+    issueDate TEXT,
+    expiryDate TEXT,
+    subtotal REAL DEFAULT 0,
+    taxRate REAL DEFAULT 0,
+    taxAmount REAL DEFAULT 0,
+    discount REAL DEFAULT 0,
+    total REAL DEFAULT 0,
+    currency TEXT DEFAULT 'USD',
+    notes TEXT,
+    items TEXT,
+    convertedInvoiceId TEXT,
+    createdAt TEXT DEFAULT (datetime('now')),
+    updatedAt TEXT DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS billing_settings (
+    tenantId TEXT PRIMARY KEY,
+    data TEXT NOT NULL,
+    updatedAt TEXT DEFAULT (datetime('now'))
+  );
+
   CREATE INDEX IF NOT EXISTS idx_invoices_tenant ON invoices(tenantId);
   CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
   CREATE INDEX IF NOT EXISTS idx_invoices_type ON invoices(type);
@@ -80,6 +108,8 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_expenses_status ON expenses(status);
   CREATE INDEX IF NOT EXISTS idx_transactions_tenant ON transactions(tenantId);
   CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date);
+  CREATE INDEX IF NOT EXISTS idx_estimates_tenant ON estimates(tenantId);
+  CREATE INDEX IF NOT EXISTS idx_estimates_status ON estimates(status);
 `);
 
 // ═══════════════════════════════════════════════════════════════
@@ -127,6 +157,44 @@ function generateInvoiceNo(type: string): string {
   const count = (db.prepare("SELECT COUNT(*) as c FROM invoices WHERE type = ?").get(type) as any).c;
   const seq = String(count + 1).padStart(4, "0");
   return `${prefix}-${year}-${seq}`;
+}
+
+// Auto estimate number: EST-YYYY-NNN
+function generateEstimateNo(): string {
+  const year = new Date().getFullYear();
+  const count = (db.prepare("SELECT COUNT(*) as c FROM estimates WHERE tenantId = ?").get("default-tenant") as any).c;
+  const seq = String(count + 1).padStart(4, "0");
+  return `EST-${year}-${seq}`;
+}
+
+// Billing settings defaults
+const DEFAULT_BILLING_SETTINGS = {
+  companyName: "Oryx Demo Corp",
+  companyAddress: "",
+  companyEmail: "",
+  companyPhone: "",
+  companyWebsite: "",
+  taxId: "",
+  logo: null as string | null,
+  accentColor: "#0078D4",
+  template: "modern" as "modern" | "classic" | "minimal",
+  invoicePrefix: "INV",
+  nextInvoiceNumber: 8,
+  paymentTermsDays: 15,
+  defaultTaxRate: 5,
+  defaultCurrency: "USD",
+  defaultNotes: "Thank you for your business.",
+  invoiceFooter: "Payment is due within the stated terms. Late payments may incur a 1.5% monthly late fee.",
+};
+
+function getBillingSettings(tid: string) {
+  const row = db.prepare("SELECT data FROM billing_settings WHERE tenantId = ?").get(tid) as any;
+  if (!row) return { ...DEFAULT_BILLING_SETTINGS };
+  try {
+    return { ...DEFAULT_BILLING_SETTINGS, ...JSON.parse(row.data) };
+  } catch {
+    return { ...DEFAULT_BILLING_SETTINGS };
+  }
 }
 
 // Relative date helper — keeps seed data within "last N months" dashboard windows
@@ -356,6 +424,176 @@ const server = createServer(async (req, res) => {
         const item = db.prepare("SELECT * FROM invoices WHERE id = ?").get(id) as any;
         res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
         res.end(JSON.stringify({ item: { ...item, items: safeJsonParse(item.items) } }));
+        return;
+      }
+    }
+
+    // ── Billing settings (invoice customization) ─────────
+    if (path === "/api/billing-settings" && method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
+      res.end(JSON.stringify({ settings: getBillingSettings(tid) }));
+      return;
+    }
+
+    if (path === "/api/billing-settings" && (method === "PUT" || method === "POST" || method === "PATCH")) {
+      const body = await parseBody(req);
+      const current = getBillingSettings(tid);
+      const merged = { ...current };
+      // Only accept known keys, sanitize types
+      for (const key of Object.keys(DEFAULT_BILLING_SETTINGS)) {
+        if (body[key] === undefined) continue;
+        if (key === "nextInvoiceNumber") {
+          const n = Number(body[key]);
+          if (Number.isFinite(n) && n >= 1) (merged as any)[key] = Math.floor(n);
+        } else if (key === "paymentTermsDays" || key === "defaultTaxRate") {
+          const n = Number(body[key]);
+          if (Number.isFinite(n) && n >= 0) (merged as any)[key] = n;
+        } else if (key === "logo") {
+          const v = body[key];
+          (merged as any)[key] = typeof v === "string" && v.length <= 300000 ? v : null;
+        } else if (key === "template") {
+          const v = String(body[key]);
+          if (["modern", "classic", "minimal"].includes(v)) (merged as any)[key] = v;
+        } else if (key === "accentColor") {
+          const v = String(body[key]);
+          if (/^#[0-9a-fA-F]{6}$/.test(v)) (merged as any)[key] = v;
+        } else {
+          (merged as any)[key] = String(body[key]).slice(0, 2000);
+        }
+      }
+      db.prepare(
+        `INSERT INTO billing_settings (tenantId, data, updatedAt) VALUES (?, ?, datetime('now'))
+         ON CONFLICT(tenantId) DO UPDATE SET data = excluded.data, updatedAt = excluded.updatedAt`
+      ).run(tid, JSON.stringify(merged));
+      res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
+      res.end(JSON.stringify({ settings: merged }));
+      return;
+    }
+
+    // ── Estimates (quotes) ───────────────────────────────
+    if (path === "/api/estimates" && method === "GET") {
+      const status = url.searchParams.get("status");
+      let query = "SELECT * FROM estimates WHERE tenantId = ?";
+      const params: any[] = [tid];
+      if (status) { query += " AND status = ?"; params.push(status); }
+      query += " ORDER BY issueDate DESC, createdAt DESC";
+      const items = db.prepare(query).all(...params) as any[];
+      res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
+      res.end(JSON.stringify({ items: items.map(e => ({ ...e, items: safeJsonParse(e.items) })) }));
+      return;
+    }
+
+    if (path === "/api/estimates" && method === "POST") {
+      const body = await parseBody(req);
+      const id = getId();
+      const items = body.items || [];
+      const taxRate = Number(body.taxRate || 0);
+      const discount = Number(body.discount || 0);
+      const totals = computeTotals(items, taxRate, discount);
+      db.prepare(
+        `INSERT INTO estimates (id, tenantId, estimateNo, customerId, customerName, status, issueDate, expiryDate, subtotal, taxRate, taxAmount, discount, total, currency, notes, items)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        id, tid, body.estimateNo || generateEstimateNo(), body.customerId || null,
+        body.customerName || null, body.status || "draft",
+        body.issueDate || new Date().toISOString().slice(0, 10), body.expiryDate || null,
+        totals.subtotal, taxRate, totals.taxAmount, discount, totals.total,
+        body.currency || "USD", body.notes || null, JSON.stringify(items)
+      );
+      const item = db.prepare("SELECT * FROM estimates WHERE id = ?").get(id) as any;
+      res.writeHead(201, { "Content-Type": "application/json", ...corsHeaders() });
+      res.end(JSON.stringify({ item: { ...item, items: safeJsonParse(item.items) } }));
+      return;
+    }
+
+    const estMatch = path.match(/^\/api\/estimates\/([^\/]+)(\/convert)?$/);
+    if (estMatch) {
+      const id = estMatch[1];
+      const isConvert = !!estMatch[2];
+      const current = db.prepare("SELECT * FROM estimates WHERE id = ? AND tenantId = ?").get(id, tid) as any;
+      if (!current) {
+        res.writeHead(404, { "Content-Type": "application/json", ...corsHeaders() });
+        res.end(JSON.stringify({ error: "Not found" }));
+        return;
+      }
+
+      // Convert estimate → invoice
+      if (isConvert && method === "POST") {
+        if (current.convertedInvoiceId) {
+          res.writeHead(409, { "Content-Type": "application/json", ...corsHeaders() });
+          res.end(JSON.stringify({ error: "Estimate already converted", invoiceId: current.convertedInvoiceId }));
+          return;
+        }
+        const items = safeJsonParse(current.items) || [];
+        const invId = getId();
+        const invoiceNo = generateInvoiceNo("sales");
+        db.prepare(
+          `INSERT INTO invoices (id, tenantId, invoiceNo, type, customerId, supplierId, status, issueDate, dueDate, subtotal, taxRate, taxAmount, discount, total, paidAmount, currency, notes, items)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).run(
+          invId, tid, invoiceNo, "sales", current.customerId, null, "draft",
+          new Date().toISOString().slice(0, 10),
+          new Date(Date.now() + 15 * 86400000).toISOString().slice(0, 10),
+          current.subtotal, current.taxRate, current.taxAmount, current.discount, current.total, 0,
+          current.currency, current.notes ? `Converted from estimate ${current.estimateNo}. ${current.notes}` : `Converted from estimate ${current.estimateNo}`,
+          JSON.stringify(items)
+        );
+        db.prepare("UPDATE estimates SET status = 'converted', convertedInvoiceId = ?, updatedAt = datetime('now') WHERE id = ? AND tenantId = ?").run(invId, id, tid);
+        const inv = db.prepare("SELECT * FROM invoices WHERE id = ?").get(invId) as any;
+        const est = db.prepare("SELECT * FROM estimates WHERE id = ?").get(id) as any;
+        res.writeHead(201, { "Content-Type": "application/json", ...corsHeaders() });
+        res.end(JSON.stringify({ invoice: { ...inv, items: safeJsonParse(inv.items) }, estimate: { ...est, items: safeJsonParse(est.items) } }));
+        return;
+      }
+
+      if (method === "GET") {
+        res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
+        res.end(JSON.stringify({ item: { ...current, items: safeJsonParse(current.items) } }));
+        return;
+      }
+
+      if (method === "PATCH") {
+        const body = await parseBody(req);
+        const fields = ["customerId", "customerName", "status", "issueDate", "expiryDate", "currency", "notes"];
+        const updates: string[] = [];
+        const setValues: any[] = [];
+        fields.forEach(f => {
+          if (body[f] !== undefined) {
+            updates.push(`${f} = ?`);
+            setValues.push(body[f]);
+          }
+        });
+        const items = body.items !== undefined ? body.items : safeJsonParse(current.items);
+        const taxRate = body.taxRate !== undefined ? Number(body.taxRate) : Number(current.taxRate);
+        const discount = body.discount !== undefined ? Number(body.discount) : Number(current.discount);
+        if (body.items !== undefined || body.taxRate !== undefined || body.discount !== undefined) {
+          const totals = computeTotals(items, taxRate, discount);
+          updates.push("items = ?", "taxRate = ?", "discount = ?", "subtotal = ?", "taxAmount = ?", "total = ?");
+          setValues.push(JSON.stringify(items), taxRate, discount, totals.subtotal, totals.taxAmount, totals.total);
+        }
+        if (updates.length === 0) {
+          res.writeHead(400, { "Content-Type": "application/json", ...corsHeaders() });
+          res.end(JSON.stringify({ error: "No fields to update" }));
+          return;
+        }
+        updates.push("updatedAt = datetime('now')");
+        setValues.push(id, tid);
+        db.prepare(`UPDATE estimates SET ${updates.join(", ")} WHERE id = ? AND tenantId = ?`).run(...setValues);
+        const item = db.prepare("SELECT * FROM estimates WHERE id = ?").get(id) as any;
+        res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
+        res.end(JSON.stringify({ item: { ...item, items: safeJsonParse(item.items) } }));
+        return;
+      }
+
+      if (method === "DELETE") {
+        if (current.convertedInvoiceId) {
+          res.writeHead(409, { "Content-Type": "application/json", ...corsHeaders() });
+          res.end(JSON.stringify({ error: "Converted estimates cannot be deleted" }));
+          return;
+        }
+        db.prepare("DELETE FROM estimates WHERE id = ? AND tenantId = ?").run(id, tid);
+        res.writeHead(200, { "Content-Type": "application/json", ...corsHeaders() });
+        res.end(JSON.stringify({ ok: true }));
         return;
       }
     }
